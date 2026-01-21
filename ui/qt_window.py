@@ -1020,19 +1020,53 @@ class EyesyMainWindow(QMainWindow):
 
             # Run mode
             if self.emulator._current_mode and self.emulator._current_mode.is_valid:
-                # Initialize if needed
-                if not self.emulator._mode_initialized and self.emulator._current_mode.setup:
-                    self.emulator._current_mode.setup(self.emulator._os)
-                    self.emulator._mode_initialized = True
-
                 # Set screen to our pygame widget's surface
                 self.emulator._os.screen = self._pygame_widget.surface
+                screen = self._pygame_widget.surface
+
+                # Detect calling convention by inspecting function signature
+                # Official C&G v2 modes: setup(screen, etc), draw(screen, etc)
+                # Some modes / v3 modes: setup(etc), draw(etc)
+                import inspect
+
+                def needs_screen_arg(func):
+                    """Check if function expects screen as first argument."""
+                    try:
+                        sig = inspect.signature(func)
+                        params = list(sig.parameters.keys())
+                        # If first param is 'screen' or there are 2+ params, it needs screen
+                        return len(params) >= 2 or (params and params[0] == 'screen')
+                    except (ValueError, TypeError):
+                        return False
+
+                # Initialize if needed
+                if not self.emulator._mode_initialized and self.emulator._current_mode.setup:
+                    try:
+                        if needs_screen_arg(self.emulator._current_mode.setup):
+                            print(f"Calling setup(screen, etc) for {self.emulator._current_mode.name}")
+                            self.emulator._current_mode.setup(screen, self.emulator._os)
+                        else:
+                            print(f"Calling setup(etc) for {self.emulator._current_mode.name}")
+                            self.emulator._current_mode.setup(self.emulator._os)
+                    except Exception as e:
+                        print(f"Mode setup error: {e}")
+                        import traceback
+                        traceback.print_exc()
+                    self.emulator._mode_initialized = True
 
                 # Pre-draw
                 self.emulator._os.pre_draw()
 
-                # Draw
-                self.emulator._current_mode.draw(self.emulator._os)
+                # Draw - check calling convention
+                try:
+                    if needs_screen_arg(self.emulator._current_mode.draw):
+                        self.emulator._current_mode.draw(screen, self.emulator._os)
+                    else:
+                        self.emulator._current_mode.draw(self.emulator._os)
+                except Exception as e:
+                    print(f"Mode draw error: {e}")
+                    import traceback
+                    traceback.print_exc()
 
                 # Post-draw
                 self.emulator._os.post_draw()
@@ -1257,7 +1291,8 @@ class EyesyMainWindow(QMainWindow):
             "Tab: Hide OSD    P: Persist    S: Screenshot",
             "1-5: Select Knob    Up/Down: Adjust    +/-: Gain",
             "Shift+1-4: Save Scene    Ctrl+1-4: Load Scene",
-            "Left/Right: Prev/Next Mode    Space: Trigger"
+            "Left/Right: Prev/Next Mode    Space: Trigger",
+            "Cmd+R: Reload Mode    Cmd+B: Mode Browser"
         ]
         for line in help_lines:
             help_text = self._osd_font_small.render(line, True, (180, 180, 180))

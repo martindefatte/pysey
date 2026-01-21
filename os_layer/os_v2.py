@@ -33,6 +33,73 @@ class ETC(EyesyOS):
         self._mode_name: str = ""
         self._mode_root: str = ""
 
+        # MIDI state (v2 API)
+        self._midi_note_new: bool = False
+        self._midi_note: int = 0
+        self._midi_velocity: int = 0
+        self._midi_ch: int = 0
+        self._midi_clk: bool = False
+
+        # Foot switch
+        self._foot_pressed: bool = False
+        self._foot_released: bool = False
+
+    # MIDI properties (v2 API)
+    @property
+    def midi_note_new(self) -> bool:
+        """True when a new MIDI note was received this frame."""
+        return self._midi_note_new
+
+    @midi_note_new.setter
+    def midi_note_new(self, value: bool) -> None:
+        self._midi_note_new = value
+
+    @property
+    def midi_note(self) -> int:
+        """Last MIDI note number (0-127)."""
+        return self._midi_note
+
+    @midi_note.setter
+    def midi_note(self, value: int) -> None:
+        self._midi_note = value
+
+    @property
+    def midi_velocity(self) -> int:
+        """Last MIDI note velocity (0-127)."""
+        return self._midi_velocity
+
+    @midi_velocity.setter
+    def midi_velocity(self, value: int) -> None:
+        self._midi_velocity = value
+
+    @property
+    def midi_ch(self) -> int:
+        """MIDI channel (0-15)."""
+        return self._midi_ch
+
+    @midi_ch.setter
+    def midi_ch(self, value: int) -> None:
+        self._midi_ch = value
+
+    @property
+    def midi_clk(self) -> bool:
+        """True when MIDI clock tick received."""
+        return self._midi_clk
+
+    @midi_clk.setter
+    def midi_clk(self, value: bool) -> None:
+        self._midi_clk = value
+
+    @property
+    def foot_pressed(self) -> bool:
+        """True when foot switch pressed."""
+        return self._foot_pressed
+
+    @property
+    def foot_released(self) -> bool:
+        """True when foot switch released."""
+        return self._foot_released
+
     @property
     def audio_in(self) -> np.ndarray:
         """Mono audio input buffer (100 samples)."""
@@ -93,18 +160,28 @@ class ETC(EyesyOS):
         r, g, b = colorsys.hsv_to_rgb(h, 1.0, 1.0)
         return (int(r * 255), int(g * 255), int(b * 255))
 
-    def color_picker_bg(self, value: float) -> Tuple[int, int, int]:
-        """Background color picker - darker version.
+    def color_picker_bg(self, value: float) -> None:
+        """Set background color for screen clear (v2 API).
+
+        This sets the color used when auto_clear fills the screen.
+        Modes call this to set a colored background.
 
         Args:
             value: Hue position (0.0 to 1.0)
-
-        Returns:
-            RGB tuple
         """
         h = value % 1.0
         r, g, b = colorsys.hsv_to_rgb(h, 0.8, 0.3)
-        return (int(r * 255), int(g * 255), int(b * 255))
+        self._bg_color = (int(r * 255), int(g * 255), int(b * 255))
+
+    @property
+    def xres(self) -> int:
+        """Screen width in pixels (v2 API)."""
+        return self.SCREEN_WIDTH
+
+    @property
+    def yres(self) -> int:
+        """Screen height in pixels (v2 API)."""
+        return self.SCREEN_HEIGHT
 
     @property
     def persist(self) -> bool:

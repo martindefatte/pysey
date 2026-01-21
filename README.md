@@ -2,7 +2,7 @@
 
 A macOS desktop application that emulates the [Critter & Guitari EYESY](https://www.critterandguitari.com/eyesy) video synthesizer. Run official EYESY modes on your computer with audio-reactive visuals.
 
-![Platform](https://img.shields.io/badge/platform-macOS%20|%20Linux%20|%20Windows-blue)
+![Platform](https://img.shields.io/badge/platform-macOS-blue)
 ![Python](https://img.shields.io/badge/python-3.9+-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -10,388 +10,214 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 
 - **Full EYESY compatibility** - Runs official v2.1 and v3.1 modes unmodified
 - **Audio reactive** - Responds to microphone, audio interfaces, or system audio
-- **Native macOS menus** - DAW-level menu bar access (File, Audio, OS, View, Controllers)
-- **Multiple control modes** - Keyboard, mouse, MIDI controllers (including Push 3)
-- **Hot reload** - Edit modes and reload without restarting
+- **Native macOS menus** - Full menu bar with keyboard shortcuts
+- **Multiple control modes** - Keyboard, mouse, MIDI controllers
+- **Hot reload** - Edit modes and reload without restarting (press R)
 - **Virtual audio support** - Route Spotify, browsers, DAWs via Loopback/BlackHole
-- **Ableton Link support** - Tempo sync with Live and other Link-enabled apps
+- **GitHub mode browser** - Download official C&G modes directly from the app
 
-## System Requirements
+---
 
-- **macOS** 12.0+ (Monterey, Ventura, Sonoma, **Sequoia 15.x supported**)
-- **Python** 3.9 or higher
-- **Audio** (optional) - Built-in mic, USB interface, or virtual audio device
+## Quick Start (Terminal)
 
-> **Sequoia Compatibility Note:** This application uses pygame and sounddevice which are fully compatible with macOS Sequoia. On first run, macOS will prompt for microphone permission if you use live audio input.
-
-## Installation
-
-### 1. Clone the repository
+### 1. Setup (one-time)
 
 ```bash
+# Clone the repository
 git clone https://github.com/yourusername/eyesy-synth-v2-emulator.git
 cd eyesy-synth-v2-emulator
-```
 
-### 2. Create a virtual environment (recommended)
-
-```bash
+# Create virtual environment
 python3 -m venv venv
 source venv/bin/activate
-```
 
-### 3. Install dependencies
-
-```bash
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-**Dependencies:**
-- `pygame` - Graphics and window management
-- `sounddevice` - Audio input (wraps PortAudio)
-- `numpy` - Audio buffer processing
-- `mido` + `python-rtmidi` - MIDI controller support
-- `pyobjc-framework-Cocoa` - Native macOS menus (macOS only)
-
-### 4. Run the emulator
+### 2. Run the Emulator
 
 ```bash
-# Quick start with test signal (no audio hardware needed)
-python main.py --test-signal sine
+# Activate virtual environment (if not already active)
+source venv/bin/activate
 
-# Or with your microphone
-python main.py
+# Run with your saved audio settings
+python main_qt.py
+
+# Run with test signal (no audio hardware needed)
+python main_qt.py --test-signal sine
+
+# Run with specific audio device
+python main_qt.py --audio-device "Loopback Audio"
+
+# Run with OS v2.1 instead of v3.1
+python main_qt.py --os v2
+
+# List available audio devices
+python main_qt.py --list-devices
 ```
 
-## Usage
-
-### Basic Commands
+### 3. All Command-Line Options
 
 ```bash
-# List available audio input devices
-python main.py --list-devices
+python main_qt.py [OPTIONS]
 
-# Use a specific audio device
-python main.py --audio-device "MacBook Pro Microphone"
-
-# Use a virtual audio device (for system audio)
-python main.py --audio-device "BlackHole 2ch"
-
-# Start with OS v2.1 instead of v3.1
-python main.py --os v2
-
-# Use custom modes directory
-python main.py --modes-path /path/to/modes
-
-# Fullscreen mode
-python main.py --fullscreen
+Options:
+  --audio-device, -a NAME   Audio input device name or index
+  --modes-path, -p PATH     Path to modes directory
+  --os, -o [v2|v3|custom]   OS version to emulate (default: v3)
+  --test-signal, -t TYPE    Use test signal: sine, noise, pulse, sweep, silent
+  --fullscreen, -f          Start in fullscreen mode
+  --width, -W PIXELS        Window width (default: 1280)
+  --height, -H PIXELS       Window height (default: 720)
+  --fps FPS                 Target frame rate (default: 30)
+  --list-devices, -l        List audio devices and exit
+  --list-midi, -m           List MIDI devices and exit
+  --config, -c PATH         Path to config file
 ```
 
-### Native macOS Menus
+---
 
-The emulator provides a full native macOS menu bar with:
+## Building Standalone App (Terminal)
 
-- **File**: Open modes folder, reload current mode
-- **Audio**: Select input device, test signals, gain control
-- **OS Version**: Switch between v2.1 (ETC), v3.1 (Eyesy), and Custom
-- **View**: Toggle overlay, mode browser, audio settings, fullscreen
-- **Controllers**: Switch between keyboard/mouse/MIDI, Ableton Link settings
-
-Menu shortcuts use standard macOS conventions (Cmd+key).
-
-### Keyboard Controls
-
-| Key | Action | Menu Equivalent |
-|-----|--------|-----------------|
-| `Tab` | Toggle UI overlay | View → Toggle Overlay |
-| `B` | Open mode browser | View → Mode Browser |
-| `I` | Open audio input settings | View → Audio Settings |
-| `R` | Reload current mode | File → Reload Current Mode |
-| `F1` | Switch to OS v2.1 (ETC) | OS Version → v2.1 (ETC) |
-| `F2` | Switch to OS v3.1 (Eyesy) | OS Version → v3.1 (Eyesy) |
-| `C` | Cycle controller mode | Controllers menu |
-| `F` | Toggle fullscreen | View → Toggle Fullscreen |
-| `←` / `→` | Previous / Next mode | - |
-| `1-5` | Select knob (keyboard mode) | - |
-| `↑` / `↓` | Adjust selected knob | - |
-| `Space` | Manual trigger | - |
-| `Esc` | Quit | EYESY Emulator → Quit |
-
-### MIDI Controller Support
-
-Default CC mapping (matches EYESY hardware):
-- **CC 21-25**: Knobs 1-5
-- **Any Note On**: Trigger
-
-Supported controllers:
-- Generic MIDI (any controller with CC output)
-- Ableton Push 3
-- Ableton Move
-
-## Using Official EYESY Modes
-
-Clone the official mode repositories:
-
-```bash
-# v3.1 modes (recommended)
-git clone https://github.com/critterandguitari/EYESY_Modes_OSv3.git modes/v3
-
-# v2.1/pygame modes
-git clone https://github.com/critterandguitari/EYESY_Modes_Pygame.git modes/v2
-```
-
-Then run:
-
-```bash
-python main.py --modes-path modes/v3
-```
-
-## Routing System Audio (Spotify, Browser, etc.)
-
-To make visuals react to music playing on your computer:
-
-### Option 1: BlackHole (Free)
-
-1. Install [BlackHole](https://existential.audio/blackhole/)
-2. Create a Multi-Output Device in Audio MIDI Setup (your speakers + BlackHole)
-3. Set the Multi-Output as your system output
-4. Run: `python main.py --audio-device "BlackHole 2ch"`
-
-### Option 2: Loopback (Paid)
-
-1. Install [Loopback](https://rogueamoeba.com/loopback/)
-2. Create a virtual device capturing your desired apps
-3. Run: `python main.py --audio-device "Loopback Audio"`
-
-## How It Works
-
-### Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      main.py (CLI)                          │
-└─────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    Emulator (core/)                         │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │ ScreenManager│  │  ModeLoader  │  │   AudioMgr   │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-└─────────────────────────────────────────────────────────────┘
-         │                   │                   │
-         ▼                   ▼                   ▼
-┌──────────────┐    ┌──────────────┐    ┌──────────────┐
-│   pygame     │    │  OS Layer    │    │  Ring Buffer │
-│   display    │    │ (v2.1/v3.1)  │    │ (lock-free)  │
-└──────────────┘    └──────────────┘    └──────────────┘
-                           │
-                           ▼
-                    ┌──────────────┐
-                    │    Mode      │
-                    │  (draw())   │
-                    └──────────────┘
-```
-
-### Mode Execution Flow
-
-1. **Audio thread** captures samples → writes to lock-free ring buffer
-2. **Main thread** reads 100 samples from buffer → updates OS object
-3. **Mode's draw()** function called with OS object
-4. Mode reads `eyesy.audio_in`, `eyesy.knob1-5`, calls `pygame.draw.*`
-5. Frame presented to screen at 30 FPS
-
-### OS API (What Modes See)
-
-**v3.1 (Eyesy class):**
-```python
-def draw(eyesy):
-    eyesy.knob1 - eyesy.knob5    # 0.0 to 1.0
-    eyesy.audio_in               # Left channel (100 samples)
-    eyesy.audio_in_r             # Right channel (100 samples)
-    eyesy.trig                   # True when trigger fires
-    eyesy.color_picker(0.5)      # Returns RGB tuple from palette
-    eyesy.auto_clear = False     # Disable screen clearing for trails
-```
-
-**v2.1 (ETC class):**
-```python
-def draw(etc):
-    etc.knob1 - etc.knob5        # 0.0 to 1.0
-    etc.audio_in                 # Mono (100 samples)
-    etc.audio_trig               # True when trigger fires
-    etc.color_picker(0.5)        # HSV-based color picker
-```
-
-## Writing Your Own Modes
-
-Create a folder in `modes/` with a `main.py`:
-
-```python
-# modes/MyMode/main.py
-import pygame
-
-def setup(eyesy):
-    """Called once when mode loads."""
-    pass
-
-def draw(eyesy):
-    """Called every frame (30 FPS)."""
-    # Get audio level
-    level = abs(eyesy.audio_in).mean()
-
-    # Get color from knob
-    color = eyesy.color_picker(eyesy.knob1)
-
-    # Draw a circle that pulses with audio
-    radius = int(50 + level * 200)
-    center = (640, 360)
-    pygame.draw.circle(eyesy.screen, color, center, radius)
-```
-
-## Troubleshooting
-
-### "No audio input devices found"
-
-```bash
-# Check if sounddevice can see your devices
-python -c "import sounddevice; print(sounddevice.query_devices())"
-```
-
-If empty, install PortAudio:
-```bash
-brew install portaudio
-pip uninstall sounddevice
-pip install sounddevice
-```
-
-### "Permission denied" for microphone (macOS)
-
-Go to **System Settings → Privacy & Security → Microphone** and enable access for Terminal (or your IDE).
-
-### Modes not loading
-
-- Ensure mode folder contains `main.py` with a `draw()` function
-- Check the console for error messages
-- Press `R` to reload after fixing errors
-
-### Low frame rate
-
-- Close other GPU-intensive applications
-- Try a smaller window: `python main.py --width 854 --height 480`
-
-## Building Standalone App
-
-To create a standalone `.app` that non-developers can double-click to run:
+Build a `.app` bundle that can be distributed to users without Python installed.
 
 ### Option 1: py2app (Recommended for macOS)
 
-py2app provides better native menu integration on macOS:
-
 ```bash
-# Create virtual environment and install dependencies
-python3 -m venv venv
+# Activate virtual environment
 source venv/bin/activate
-pip install -r requirements.txt py2app
+
+# Install py2app if not already installed
+pip install py2app
 
 # Build the app
 python setup.py py2app
-```
 
-The app will be created at `dist/EYESY Emulator.app`.
+# The app is created at:
+# dist/EYESY Emulator.app
+```
 
 ### Option 2: PyInstaller (Cross-platform)
 
 ```bash
-# Create virtual environment and install dependencies
-python3 -m venv venv
+# Activate virtual environment
 source venv/bin/activate
-pip install -r requirements.txt pyinstaller
+
+# Install PyInstaller if not already installed
+pip install pyinstaller
 
 # Run the build script
 python build_app.py
+
+# The app is created at:
+# dist/EYESY Emulator.app
 ```
 
-The app will be created at `dist/EYESY Emulator.app` (~37 MB).
-
-### Install & Distribute
+### After Building
 
 ```bash
-# To install locally
+# Test the built app
+open "dist/EYESY Emulator.app"
+
+# Install to Applications folder
 cp -r "dist/EYESY Emulator.app" /Applications/
 
-# To distribute as a zip (~15 MB)
+# Create distributable zip
 cd dist
 zip -r "EYESY-Emulator-macOS.zip" "EYESY Emulator.app"
 ```
 
 ### First Launch (Gatekeeper)
 
-Since the app isn't signed with an Apple Developer certificate, users need to:
-1. **Unzip** the downloaded file
-2. **Drag** `EYESY Emulator.app` to Applications folder
-3. **Right-click** the app → select **Open**
-4. Click **Open** in the security dialog
-5. After the first launch, it will open normally with double-click
+Since the app isn't code-signed, users need to:
+1. Right-click the app → **Open**
+2. Click **Open** in the security dialog
+3. After first launch, it opens normally with double-click
 
-### Optional: Create DMG Installer
+---
 
+## Project Structure
+
+```
+eyesy-synth-v2-emulator/
+├── main_qt.py           # Primary entry point (Qt-based)
+├── main.py              # Legacy entry point (pygame fullscreen)
+├── core/
+│   ├── emulator.py      # Main loop orchestration
+│   └── mode_loader.py   # Dynamic Python module loading
+├── os_layer/
+│   ├── base.py          # Abstract OS API
+│   ├── os_v2.py         # ETC class (v2.1 modes)
+│   └── os_v3.py         # Eyesy class (v3.1 modes)
+├── audio/
+│   ├── manager.py       # Audio source coordination
+│   └── ring_buffer.py   # Lock-free buffer (real-time safe)
+├── controllers/         # Keyboard, mouse, MIDI input
+├── ui/
+│   ├── qt_window.py     # Main Qt window and menus
+│   └── github_browser.py # Mode downloader
+├── config/
+│   └── settings.py      # JSON settings persistence
+├── modes/               # Mode storage
+│   ├── V2/              # OS v2.1 modes
+│   ├── V3/              # OS v3.1 modes
+│   └── Custom/          # User custom modes
+├── requirements.txt
+├── setup.py             # py2app build config
+└── build_app.py         # PyInstaller build script
+```
+
+---
+
+## Modes
+
+### Mode Folder Structure
+
+Modes are organized by OS version:
+
+```
+modes/
+├── V2/                      # OS v2.1 modes (ETC API)
+│   ├── S - Audio Waveform/
+│   │   └── main.py
+│   └── T - Some Effect/
+│       └── main.py
+├── V3/                      # OS v3.1 modes (Eyesy API)
+│   └── S - Circle Grid/
+│       └── main.py
+└── Custom/
+    ├── V2/                  # Your custom v2 modes
+    └── V3/                  # Your custom v3 modes
+```
+
+### Naming Convention
+
+Official Critter & Guitari modes use:
+- `S - ` prefix: Scope/Sound-reactive modes
+- `T - ` prefix: Texture/Trail modes
+- Example: `S - Audio Waveform`, `T - Ball of Mirrors`
+
+### Download Official Modes
+
+From within the app: **File → Download Modes...**
+
+Or manually:
 ```bash
-# Install create-dmg
-brew install create-dmg
+# v3.1 modes
+git clone https://github.com/critterandguitari/EYESY_Modes_OSv3.git
+cp -r EYESY_Modes_OSv3/* modes/V3/
 
-# Build app and create DMG
-python build_app.py --dmg
+# v2.1 modes
+git clone https://github.com/critterandguitari/EYESY_Modes_Pygame.git
+cp -r EYESY_Modes_Pygame/* modes/V2/
 ```
 
-## Adding New Modes
+### Write Your Own Mode
 
-Modes are Python scripts that generate visuals. There are several ways to add modes:
-
-### Option 1: User Modes Folder (Recommended)
-
-Create a folder at `~/EYESY_Modes/` - the app automatically checks this location:
-
-```bash
-mkdir -p ~/EYESY_Modes
-```
-
-Then add mode folders there. Each mode is a folder containing a `main.py`:
-
-```
-~/EYESY_Modes/
-├── MyMode1/
-│   └── main.py
-├── MyMode2/
-│   └── main.py
-└── CoolVisuals/
-    └── main.py
-```
-
-### Option 2: Official EYESY Modes
-
-Download the official Critter & Guitari modes:
-
-```bash
-# v3.1 modes (recommended)
-git clone https://github.com/critterandguitari/EYESY_Modes_OSv3.git ~/EYESY_Modes
-
-# Or v2.1 modes
-git clone https://github.com/critterandguitari/EYESY_Modes_Pygame.git ~/EYESY_Modes
-```
-
-### Option 3: Specify Path at Launch (Development)
-
-```bash
-python main.py --modes-path /path/to/your/modes
-```
-
-### Mode File Structure
-
-Each mode folder must contain a `main.py` with at least a `draw()` function:
+Create `modes/V3/S - My Mode/main.py`:
 
 ```python
-# MyMode/main.py
 import pygame
 
 def setup(eyesy):
@@ -399,59 +225,189 @@ def setup(eyesy):
     pass
 
 def draw(eyesy):
-    """Called every frame (required)."""
-    # Access knobs (0.0 to 1.0)
-    size = eyesy.knob1 * 100
-    hue = eyesy.knob2
+    """Called every frame at 30 FPS (required)."""
+    # Knobs: eyesy.knob1-5 (0.0 to 1.0)
+    # Audio: eyesy.audio_in (100 samples, numpy array)
+    # Trigger: eyesy.trig (bool)
+    # Color: eyesy.color_picker(0.5) → (R, G, B)
+    # Screen: eyesy.screen (pygame.Surface, 1280x720)
 
-    # Get audio (100 samples, -1.0 to 1.0)
-    audio_level = abs(eyesy.audio_in).mean()
+    level = abs(eyesy.audio_in).mean()
+    color = eyesy.color_picker(eyesy.knob1)
+    radius = int(50 + level * 300)
 
-    # Get color from palette
-    color = eyesy.color_picker(hue)
-
-    # Draw with pygame
-    pygame.draw.circle(
-        eyesy.screen,
-        color,
-        (640, 360),
-        int(size + audio_level * 200)
-    )
-
-    # React to trigger
-    if eyesy.trig:
-        pygame.draw.rect(eyesy.screen, color, (0, 0, 1280, 10))
+    pygame.draw.circle(eyesy.screen, color, (640, 360), radius)
 ```
 
-### Mode API Reference
+Press **R** to hot reload after editing.
 
-**Knobs (all 0.0 to 1.0):**
-- `eyesy.knob1` through `eyesy.knob5`
+---
 
-**Audio:**
-- `eyesy.audio_in` - numpy array of 100 samples (left channel)
-- `eyesy.audio_in_r` - right channel (v3 only)
+## Keyboard Controls
 
-**Trigger:**
-- `eyesy.trig` - True when audio trigger fires or Space pressed (v3)
-- `eyesy.audio_trig` - same but for v2 modes
+### Mode Navigation
 
-**Colors:**
-- `eyesy.color_picker(value)` - returns RGB tuple from palette
-- `eyesy.color_picker_lfo(speed)` - cycling color (v3 only)
+| Key | Action |
+|-----|--------|
+| `←` | Previous mode |
+| `→` | Next mode |
+| `[` | Previous item in setlist |
+| `]` | Next item in setlist |
 
-**Screen:**
-- `eyesy.screen` - pygame Surface (1280x720)
-- `eyesy.auto_clear` - set to False for trails/persistence
+### Knob Control
 
-**Constants:**
-- Screen is always 1280x720 pixels
-- Frame rate is 30 FPS
-- Audio buffer is 100 samples
+| Key | Action |
+|-----|--------|
+| `1` | Select knob 1 |
+| `2` | Select knob 2 |
+| `3` | Select knob 3 |
+| `4` | Select knob 4 |
+| `5` | Select knob 5 |
+| `↑` | Increase selected knob value |
+| `↓` | Decrease selected knob value |
 
-### Reloading Modes
+### Audio & Trigger
 
-Press **R** to reload the current mode after editing - no need to restart the app.
+| Key | Action |
+|-----|--------|
+| `Space` | Fire manual trigger |
+| `+` or `=` | Increase input gain (+0.1) |
+| `-` | Decrease input gain (-0.1) |
+
+### Visual Control
+
+| Key | Action |
+|-----|--------|
+| `Tab` | Toggle OSD overlay |
+| `P` | Toggle persist/trails (disables screen clear) |
+
+### Screenshots
+
+| Key | Action |
+|-----|--------|
+| `S` | Save screenshot to grabs folder |
+
+### Scenes (Save/Load Knob States)
+
+| Key | Action |
+|-----|--------|
+| `Shift+1` | Save current knob values to Scene 1 |
+| `Shift+2` | Save current knob values to Scene 2 |
+| `Shift+3` | Save current knob values to Scene 3 |
+| `Shift+4` | Save current knob values to Scene 4 |
+| `Ctrl+1` | Load Scene 1 |
+| `Ctrl+2` | Load Scene 2 |
+| `Ctrl+3` | Load Scene 3 |
+| `Ctrl+4` | Load Scene 4 |
+
+### Menu Shortcuts (Cmd+Key)
+
+| Key | Action |
+|-----|--------|
+| `Cmd+O` | Open modes folder in Finder |
+| `Cmd+D` | Download modes from GitHub |
+| `Cmd+R` | Reload current mode (hot reload) |
+| `Cmd+Shift+S` | Save screenshot |
+| `Cmd+G` | View screen grabs folder |
+| `Cmd+I` | Open audio input settings |
+| `Cmd+B` | Open mode browser |
+| `Cmd+F` | Toggle fullscreen |
+| `Cmd+L` | Manage setlists |
+
+### General
+
+| Key | Action |
+|-----|--------|
+| `Esc` | Exit fullscreen, or quit if windowed |
+
+---
+
+## Audio Setup
+
+### Using System Audio (Spotify, Browser, etc.)
+
+**Option 1: BlackHole (Free)**
+1. Install [BlackHole](https://existential.audio/blackhole/)
+2. Create Multi-Output Device in Audio MIDI Setup (speakers + BlackHole)
+3. Run: `python main_qt.py --audio-device "BlackHole 2ch"`
+
+**Option 2: Loopback (Paid)**
+1. Install [Loopback](https://rogueamoeba.com/loopback/)
+2. Create virtual device capturing desired apps
+3. Run: `python main_qt.py --audio-device "Loopback Audio"`
+
+### Testing Without Audio
+
+```bash
+python main_qt.py --test-signal sine   # Continuous sine wave
+python main_qt.py --test-signal pulse  # Rhythmic pulse
+python main_qt.py --test-signal noise  # White noise
+```
+
+---
+
+## Settings
+
+Settings are saved to: `~/Library/Application Support/EYESY Emulator/config.json`
+
+Includes:
+- Audio device and gain
+- OS version (v2/v3)
+- Modes path
+- Knob positions
+- Trigger threshold
+
+Settings persist across sessions.
+
+---
+
+## Troubleshooting
+
+### Modes not loading ("Mode: None")
+
+1. Check console output for "Found X modes"
+2. Verify `modes/V2/` or `modes/V3/` folders exist and contain mode folders
+3. Each mode folder must have a `main.py` with a `draw()` function
+4. Check `~/Library/Application Support/EYESY Emulator/config.json` - the `modes_path` may be pointing to an invalid location
+
+### No audio input devices found
+
+```bash
+# Check if sounddevice can see devices
+python -c "import sounddevice; print(sounddevice.query_devices())"
+
+# If empty, reinstall PortAudio
+brew install portaudio
+pip uninstall sounddevice && pip install sounddevice
+```
+
+### Permission denied for microphone (macOS)
+
+Go to **System Settings → Privacy & Security → Microphone** and enable Terminal.
+
+### PyQt6 not found
+
+```bash
+pip install PyQt6
+```
+
+---
+
+## Dependencies
+
+```
+pygame>=2.5.0           # Graphics and rendering
+PyQt6>=6.5.0            # Window and native menus
+sounddevice>=0.4.6      # Audio input (PortAudio)
+numpy>=1.24.0           # Audio buffer processing
+mido>=1.3.0             # MIDI input
+python-rtmidi>=1.5.0    # MIDI backend
+```
+
+Optional:
+- `aalink` - Ableton Link tempo sync
+
+---
 
 ## License
 
@@ -460,4 +416,4 @@ MIT License - See LICENSE file for details.
 ## Acknowledgments
 
 - [Critter & Guitari](https://www.critterandguitari.com/) for creating the EYESY
-- Official [EYESY modes](https://github.com/critterandguitari/EYESY_Modes_OSv3) for reference
+- Official [EYESY modes](https://github.com/critterandguitari/EYESY_Modes_OSv3) repositories

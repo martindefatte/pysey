@@ -326,16 +326,49 @@ def main() -> int:
     settings = Settings(str(config_path))
 
     # Set up modes path
+    # Validate that modes_path has the expected V2/V3 structure
+    def is_valid_modes_path(path: Path, os_version: str) -> bool:
+        """Check if path has the expected OS-specific subfolder."""
+        if not path.exists():
+            return False
+        os_folder = "V2" if os_version == "v2" else "V3"
+        return (path / os_folder).exists()
+
     if args.modes_path:
         settings.set("modes_path", args.modes_path)
-    elif settings.modes_path == "modes":
+    else:
+        saved_path = Path(settings.modes_path)
+        os_version = args.os or settings.os_version
         bundled_modes = app_path / "modes"
-        if bundled_modes.exists():
-            settings.set("modes_path", str(bundled_modes))
+        path_was_corrected = False
 
+        print(f"Config: modes_path = {saved_path}")
+        print(f"Config: os_version = {os_version}")
+
+        # Check if saved path is valid for current OS version
+        if not is_valid_modes_path(saved_path, os_version):
+            print(f"  -> Invalid (missing {os_version.upper()} folder)")
+            # Saved path invalid, try bundled modes
+            if is_valid_modes_path(bundled_modes, os_version):
+                print(f"  -> Using bundled: {bundled_modes}")
+                settings.set("modes_path", str(bundled_modes))
+                path_was_corrected = True
+            else:
+                print(f"  -> Warning: No valid modes path found for OS {os_version}")
+        else:
+            print(f"  -> Valid")
+
+        # Check for user modes folder (takes priority if valid)
         user_modes = Path.home() / "EYESY_Modes"
-        if user_modes.exists() and not args.modes_path:
+        if is_valid_modes_path(user_modes, os_version):
+            print(f"  -> User modes found, using: {user_modes}")
             settings.set("modes_path", str(user_modes))
+            path_was_corrected = True
+
+        # Save immediately if we corrected the path (don't wait for app close)
+        if path_was_corrected:
+            settings.save()
+            print(f"  -> Saved corrected config to {config_path}")
 
     # Override settings from command line
     if args.audio_device:

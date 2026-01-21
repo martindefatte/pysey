@@ -103,28 +103,48 @@ class ModeLoader:
         Scans both the OS-specific folder (V2 or V3) and the Custom folder.
         EYESY modes are folders containing a main.py file with draw() function.
 
+        If a mode with the same name exists in both locations, Custom takes
+        priority (user modes override built-in modes).
+
         Returns:
             List of discovered modes (not yet loaded)
         """
-        self._modes = []
         os_folder = self._get_os_folder()
 
         # Scan OS-specific folder (V2 or V3)
         os_path = self.modes_base_path / os_folder
         os_modes = self._scan_directory(os_path)
-        self._modes.extend(os_modes)
 
         # Scan Custom folder for this OS version
         custom_path = self.modes_base_path / "Custom" / os_folder
         custom_modes = self._scan_directory(custom_path)
-        self._modes.extend(custom_modes)
 
-        # Sort all modes by name
+        # Deduplicate: Custom modes take priority over built-in modes
+        # Use a dict to track modes by name (case-insensitive)
+        modes_by_name = {}
+
+        # Add built-in modes first
+        for mode in os_modes:
+            modes_by_name[mode.name.lower()] = mode
+
+        # Custom modes override built-in modes with same name
+        for mode in custom_modes:
+            modes_by_name[mode.name.lower()] = mode
+
+        # Convert back to list and sort
+        self._modes = list(modes_by_name.values())
         self._modes.sort(key=lambda m: m.name.lower())
 
-        print(f"Found {len(self._modes)} modes for OS {os_folder}")
+        # Count unique modes
+        unique_count = len(self._modes)
+        total_scanned = len(os_modes) + len(custom_modes)
+        duplicates = total_scanned - unique_count
+
+        print(f"Found {unique_count} modes for OS {os_folder}")
         print(f"  - {len(os_modes)} from {os_path}")
         print(f"  - {len(custom_modes)} from {custom_path}")
+        if duplicates > 0:
+            print(f"  - {duplicates} duplicates removed (Custom overrides built-in)")
 
         return self._modes
 
