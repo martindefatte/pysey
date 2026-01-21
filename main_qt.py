@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""EYESY Video Synthesizer Emulator - Qt Version
+
+A macOS desktop application that emulates the EYESY video synthesizer,
+with native macOS menus and proper keyboard handling.
+
+Usage:
+    python main_qt.py                      # Run with default settings
+    python main_qt.py --list-devices       # List audio input devices
+    python main_qt.py --audio-device NAME  # Use specific audio device
+    python main_qt.py --modes-path PATH    # Set modes directory
+    python main_qt.py --os v2              # Start with OS v2.1
+    python main_qt.py --test-signal sine   # Use test signal instead of mic
+"""
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import Optional
+
+# Set SDL to use dummy video driver (Qt handles display)
+# Note: We only set video driver to dummy. Audio uses sounddevice/PortAudio, not SDL.
+os.environ['SDL_VIDEODRIVER'] = 'dummy'
+
+
+def get_app_path() -> Path:
+    """Get the application base path, handling both development and bundled app."""
+    if getattr(sys, 'frozen', False):
+        return Path(sys._MEIPASS)
+    else:
+        return Path(__file__).parent.absolute()
+
+
+def get_user_data_path() -> Path:
+    """Get path for user data (writable location for config, custom modes)."""
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "EYESY Emulator"
+    elif sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home())) / "EYESY Emulator"
+    else:
+        base = Path.home() / ".config" / "eyesy-emulator"
+
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def list_audio_devices() -> None:
+    """List available audio input devices and exit."""
+    try:
+        from audio import AudioManager
+        devices = AudioManager.list_devices()
+
+        if not devices:
+            print("No audio input devices found.")
+            print("Make sure sounddevice is installed: pip install sounddevice")
+            return
+
+        print("\nAvailable Audio Input Devices:")
+        print("-" * 60)
+
+        for dev in devices:
+            default = " (default)" if dev.get('is_default') else ""
+            print(f"  [{dev['index']:2d}] {dev['name']}{default}")
+            print(f"       Channels: {dev['channels']}, "
+                  f"Sample Rate: {dev['sample_rate']:.0f} Hz")
+
+        print("-" * 60)
+        print("\nUsage: python main_qt.py --audio-device \"Device Name\"")
+        print("       python main_qt.py --audio-device 2  # Use device index")
+
+    except ImportError as e:
+        print(f"Error: {e}")
+        print("Install required packages: pip install sounddevice numpy")
+
+
+def list_midi_devices() -> None:
+    """List available MIDI input devices."""
+    try:
+        from controllers import ControllerManager
+        devices = ControllerManager.list_midi_devices()
+
+        if not devices:
+            print("No MIDI input devices found.")
+            return
+
+        print("\nAvailable MIDI Input Devices:")
+        print("-" * 60)
+        for i, name in enumerate(devices):
+            print(f"  [{i:2d}] {name}")
+        print("-" * 60)
+
+    except ImportError as e:
+        print(f"Error: {e}")
+        print("Install required packages: pip install mido python-rtmidi")
+
+
+class QtEmulator:
+    """Emulator wrapper adapted for Qt rendering."""
+
+    def __init__(self, settings):
+        self.settings = settings
+
+        # Initialize pygame for offscreen use
+        import pygame
+        pygame.init()
+
+        # Core components (skip screen_manager - Qt handles display)
+        from core.mode_loader import ModeLoader
+        from audio import AudioManager
+        from controllers import ControllerManager
+        from os_layer import create_os
+
+        self.mode_loader = ModeLoader(settings.modes_path, settings.os_version)
+        self.audio_manager = AudioManager(
+            sample_rate=settings.sample_rate,
+            channels=2,
+            buffer_size=settings.buffer_size,
+            trigger_threshold=settings.trigger_threshold,
+        )
+        self.controller_manager = ControllerManager(
+            settings.display_width,
+            settings.display_height
+        )
+
+        # OS instance
+        self._os = create_os(settings.os_version)
+        self._os_version = settings.os_version
+
+        # Current mode
+        self._current_mode = None
+        self._mode_initialized = False
+
+        # Frame timing
+        import time
+        self._frame_count = 0
+        self._last_fps_update = time.time()
+        self._measured_fps = 0.0
+
+    def init(self, surface) -> None:
+        """Initialize components with the Qt-provided surface."""
+        # Set OS screen to the provided surface
+        self._os.screen = surface
+
+        # Initialize controller
+        self.controller_manager.set_active_controller(self.settings.controller_type)
+
+        # Sync knob values from settings
+        for i in range(1, 6):
+            value = self.settings.get_knob(i)
+            self._os.set_knob(i, value)
+            self.controller_manager.set_knob_value(i, value)
+
+        # Scan for modes
+        self.mode_loader.scan_modes()
+        if self.mode_loader.mode_count > 0:
+            self.mode_loader.select_mode(0)
+            self._current_mode = self.mode_loader.current_mode
+
+        # Initialize audio
+        self._init_audio()
+
+    def _init_audio(self) -> None:
+        """Initialize audio source."""
+        device = self.settings.audio_device
+        if device:
+            try:
+                source = self.audio_manager.create_microphone_source(device)
+                self.audio_manager.set_source(source)
+            except Exception as e:
+                print(f"Failed to use device '{device}': {e}")
+                source = self.audio_manager.create_test_source("sine")
+                self.audio_manager.set_source(source)
+        else:
+            source = self.audio_manager.create_test_source("sine")
+            self.audio_manager.set_source(source)
+
+        self.audio_manager.gain = self.settings.audio_gain
+        self.audio_manager.trigger_threshold = self.settings.trigger_threshold
+        self.audio_manager.start()
+
+    def _switch_os(self, version: str) -> None:
+        """Switch to a different OS version."""
+        if version == self._os_version:
+            return
+
+        from os_layer import create_os
+
+        print(f"Switching to OS {version}")
+        self._os_version = version
+        self.settings.os_version = version
+
+        # Preserve knob values and screen
+        knob_values = [self._os.get_knob(i) for i in range(1, 6)]
+        screen = self._os.screen
+
+        # Create new OS instance
+        self._os = create_os(version)
+        self._os.screen = screen
+
+        # Restore knob values
+        for i, value in enumerate(knob_values, 1):
+            self._os.set_knob(i, value)
+
+        # Reset mode initialization
+        self._mode_initialized = False
+
+    def update_fps(self) -> None:
+        """Update FPS counter."""
+        import time
+        self._frame_count += 1
+        now = time.time()
+
+        if now - self._last_fps_update >= 1.0:
+            self._measured_fps = self._frame_count / (now - self._last_fps_update)
+            self._frame_count = 0
+            self._last_fps_update = now
+
+
+def main() -> int:
+    """Main entry point."""
+    parser = argparse.ArgumentParser(
+        description="EYESY Video Synthesizer Emulator (Qt)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=__doc__
+    )
+
+    parser.add_argument(
+        "--list-devices", "-l",
+        action="store_true",
+        help="List available audio input devices and exit"
+    )
+
+    parser.add_argument(
+        "--list-midi", "-m",
+        action="store_true",
+        help="List available MIDI input devices and exit"
+    )
+
+    parser.add_argument(
+        "--audio-device", "-a",
+        type=str,
+        help="Audio input device name or index"
+    )
+
+    parser.add_argument(
+        "--modes-path", "-p",
+        type=str,
+        help="Path to modes directory"
+    )
+
+    parser.add_argument(
+        "--os", "-o",
+        choices=["v2", "v3", "custom"],
+        default=None,
+        help="OS version to emulate (v2, v3, or custom)"
+    )
+
+    parser.add_argument(
+        "--test-signal", "-t",
+        choices=["sine", "noise", "pulse", "sweep", "silent"],
+        help="Use test signal instead of audio input"
+    )
+
+    parser.add_argument(
+        "--fullscreen", "-f",
+        action="store_true",
+        help="Start in fullscreen mode"
+    )
+
+    parser.add_argument(
+        "--width", "-W",
+        type=int,
+        default=None,
+        help="Window width (default: 1280)"
+    )
+
+    parser.add_argument(
+        "--height", "-H",
+        type=int,
+        default=None,
+        help="Window height (default: 720)"
+    )
+
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=None,
+        help="Target frame rate (default: 30)"
+    )
+
+    parser.add_argument(
+        "--config", "-c",
+        type=str,
+        help="Path to config file"
+    )
+
+    args = parser.parse_args()
+
+    # Handle list commands
+    if args.list_devices:
+        list_audio_devices()
+        return 0
+
+    if args.list_midi:
+        list_midi_devices()
+        return 0
+
+    # Set up paths
+    app_path = get_app_path()
+    user_data_path = get_user_data_path()
+    os.chdir(app_path)
+
+    # Load settings
+    from config import Settings
+
+    if args.config:
+        config_path = args.config
+    else:
+        config_path = user_data_path / "config.json"
+        if not config_path.exists():
+            default_config = app_path / "config.json"
+            if default_config.exists():
+                import shutil
+                shutil.copy(default_config, config_path)
+
+    settings = Settings(str(config_path))
+
+    # Set up modes path
+    if args.modes_path:
+        settings.set("modes_path", args.modes_path)
+    elif settings.modes_path == "modes":
+        bundled_modes = app_path / "modes"
+        if bundled_modes.exists():
+            settings.set("modes_path", str(bundled_modes))
+
+        user_modes = Path.home() / "EYESY_Modes"
+        if user_modes.exists() and not args.modes_path:
+            settings.set("modes_path", str(user_modes))
+
+    # Override settings from command line
+    if args.audio_device:
+        settings.audio_device = args.audio_device
+
+    if args.os:
+        settings.os_version = args.os
+
+    if args.fullscreen:
+        settings.fullscreen = True
+
+    if args.width:
+        settings.set("display.width", args.width)
+
+    if args.height:
+        settings.set("display.height", args.height)
+
+    if args.fps:
+        settings.set("display.fps", args.fps)
+
+    # Run Qt application
+    try:
+        from ui.qt_window import run_qt_app
+
+        # Create emulator (Qt version)
+        emulator = QtEmulator(settings)
+
+        # Use test signal if specified
+        if args.test_signal:
+            emulator.audio_manager.stop()
+            source = emulator.audio_manager.create_test_source(args.test_signal)
+            emulator.audio_manager.set_source(source)
+            emulator.audio_manager.start()
+
+        print(f"EYESY Emulator (Qt) started")
+        print(f"  OS: {settings.os_version}")
+        print(f"  Modes: {settings.modes_path}")
+        print(f"  Audio: {emulator.audio_manager.source_name}")
+        print(f"  Resolution: {settings.display_width}x{settings.display_height}")
+        print(f"  FPS: {settings.fps}")
+        print()
+        print("Use the menu bar to control the emulator")
+        print("  Cmd+B: Mode Browser")
+        print("  Cmd+I: Audio Settings")
+        print("  Cmd+R: Reload Mode")
+        print("  Cmd+F: Fullscreen")
+        print("  Esc: Exit fullscreen or quit")
+        print()
+
+        return run_qt_app(emulator)
+
+    except ImportError as e:
+        print(f"Error: Missing dependency: {e}")
+        print("\nInstall required packages:")
+        print("  pip install -r requirements.txt")
+        return 1
+
+    except Exception as e:
+        print(f"Error: {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

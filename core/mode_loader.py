@@ -1,0 +1,278 @@
+"""Dynamic mode loading for EYESY emulator.
+
+Modes are Python files with setup() and draw() functions that render
+visuals using pygame, controlled by the EYESY OS object.
+"""
+import importlib.util
+import os
+import sys
+import traceback
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Optional, List, Any
+
+
+@dataclass
+class Mode:
+    """Represents a loaded EYESY mode."""
+    name: str
+    path: Path
+    setup: Optional[Callable] = None
+    draw: Optional[Callable] = None
+    module: Any = None
+    error: Optional[str] = None
+
+    @property
+    def is_valid(self) -> bool:
+        """Mode is valid if it has at least a draw function."""
+        return self.draw is not None and self.error is None
+
+
+class ModeLoader:
+    """Handles dynamic loading and management of EYESY modes."""
+
+    def __init__(self, modes_path: str = "modes", os_version: str = "v3"):
+        self.modes_base_path = Path(modes_path)
+        self._os_version = os_version
+        self._modes: List[Mode] = []
+        self._current_index: int = 0
+        self._current_mode: Optional[Mode] = None
+
+    @property
+    def modes_path(self) -> Path:
+        """Get the current modes path for compatibility."""
+        return self.modes_base_path
+
+    @property
+    def os_version(self) -> str:
+        """Current OS version."""
+        return self._os_version
+
+    @os_version.setter
+    def os_version(self, value: str) -> None:
+        """Set OS version and clear mode cache."""
+        if value != self._os_version:
+            self._os_version = value
+            self._modes = []
+            self._current_mode = None
+            self._current_index = 0
+
+    def _get_os_folder(self) -> str:
+        """Get the OS-specific folder name."""
+        return "V2" if self._os_version == "v2" else "V3"
+
+    def _scan_directory(self, path: Path) -> List[Mode]:
+        """Scan a directory for modes.
+
+        Args:
+            path: Directory to scan
+
+        Returns:
+            List of discovered modes
+        """
+        modes = []
+
+        if not path.exists():
+            return modes
+
+        # Look for mode folders (directories containing main.py)
+        for item in sorted(path.iterdir()):
+            if item.is_dir():
+                main_py = item / "main.py"
+                if main_py.exists():
+                    mode = Mode(
+                        name=item.name,
+                        path=main_py,
+                    )
+                    modes.append(mode)
+
+        # Also check for standalone .py files (for testing)
+        for item in sorted(path.glob("*.py")):
+            if item.is_file() and item.name != "__init__.py":
+                mode = Mode(
+                    name=item.stem,
+                    path=item,
+                )
+                modes.append(mode)
+
+        return modes
+
+    def scan_modes(self) -> List[Mode]:
+        """Scan the modes directories and find all valid mode folders.
+
+        Scans both the OS-specific folder (V2 or V3) and the Custom folder.
+        EYESY modes are folders containing a main.py file with draw() function.
+
+        Returns:
+            List of discovered modes (not yet loaded)
+        """
+        self._modes = []
+        os_folder = self._get_os_folder()
+
+        # Scan OS-specific folder (V2 or V3)
+        os_path = self.modes_base_path / os_folder
+        os_modes = self._scan_directory(os_path)
+        self._modes.extend(os_modes)
+
+        # Scan Custom folder for this OS version
+        custom_path = self.modes_base_path / "Custom" / os_folder
+        custom_modes = self._scan_directory(custom_path)
+        self._modes.extend(custom_modes)
+
+        # Sort all modes by name
+        self._modes.sort(key=lambda m: m.name.lower())
+
+        print(f"Found {len(self._modes)} modes for OS {os_folder}")
+        print(f"  - {len(os_modes)} from {os_path}")
+        print(f"  - {len(custom_modes)} from {custom_path}")
+
+        return self._modes
+
+    def load_mode(self, mode: Mode) -> Mode:
+        """Load a mode's Python module.
+
+        Args:
+            mode: Mode object with path set
+
+        Returns:
+            Mode object with setup/draw functions populated (or error set)
+        """
+        try:
+            # Add mode's parent directory to path for relative imports
+            mode_dir = str(mode.path.parent)
+            if mode_dir not in sys.path:
+                sys.path.insert(0, mode_dir)
+
+            # Create unique module name to avoid conflicts
+            module_name = f"eyesy_mode_{mode.name}_{id(mode)}"
+
+            # Load the module
+            spec = importlib.util.spec_from_file_location(module_name, mode.path)
+            if spec is None or spec.loader is None:
+                mode.error = f"Could not load module spec from {mode.path}"
+                return mode
+
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[module_name] = module
+
+            # Execute the module
+            spec.loader.exec_module(module)
+
+            mode.module = module
+
+            # Extract setup and draw functions
+            if hasattr(module, 'setup'):
+                mode.setup = module.setup
+            if hasattr(module, 'draw'):
+                mode.draw = module.draw
+            else:
+                mode.error = "Mode missing required draw() function"
+
+        except Exception as e:
+            mode.error = f"Error loading mode: {e}\n{traceback.format_exc()}"
+
+        return mode
+
+    def reload_mode(self, mode: Mode) -> Mode:
+        """Reload a mode from disk.
+
+        Args:
+            mode: Mode to reload
+
+        Returns:
+            Reloaded mode
+        """
+        # Clear previous state
+        mode.setup = None
+        mode.draw = None
+        mode.module = None
+        mode.error = None
+
+        return self.load_mode(mode)
+
+    def get_mode_by_index(self, index: int) -> Optional[Mode]:
+        """Get mode by index."""
+        if 0 <= index < len(self._modes):
+            return self._modes[index]
+        return None
+
+    def get_mode_by_name(self, name: str) -> Optional[Mode]:
+        """Get mode by name."""
+        for mode in self._modes:
+            if mode.name == name:
+                return mode
+        return None
+
+    @property
+    def modes(self) -> List[Mode]:
+        """All discovered modes."""
+        return self._modes
+
+    @property
+    def mode_count(self) -> int:
+        """Number of discovered modes."""
+        return len(self._modes)
+
+    @property
+    def current_index(self) -> int:
+        """Current mode index."""
+        return self._current_index
+
+    @current_index.setter
+    def current_index(self, value: int) -> None:
+        """Set current mode index (wraps around)."""
+        if self._modes:
+            self._current_index = value % len(self._modes)
+
+    @property
+    def current_mode(self) -> Optional[Mode]:
+        """Currently selected mode."""
+        return self._current_mode
+
+    def select_mode(self, index: int) -> Optional[Mode]:
+        """Select and load a mode by index.
+
+        Args:
+            index: Mode index
+
+        Returns:
+            Loaded mode or None if index invalid
+        """
+        mode = self.get_mode_by_index(index)
+        if mode is None:
+            return None
+
+        self._current_index = index
+
+        # Load if not already loaded
+        if mode.draw is None and mode.error is None:
+            self.load_mode(mode)
+
+        self._current_mode = mode
+        return mode
+
+    def select_mode_by_name(self, name: str) -> Optional[Mode]:
+        """Select and load a mode by name."""
+        for i, mode in enumerate(self._modes):
+            if mode.name == name:
+                return self.select_mode(i)
+        return None
+
+    def next_mode(self) -> Optional[Mode]:
+        """Select next mode (wraps around)."""
+        if not self._modes:
+            return None
+        return self.select_mode((self._current_index + 1) % len(self._modes))
+
+    def previous_mode(self) -> Optional[Mode]:
+        """Select previous mode (wraps around)."""
+        if not self._modes:
+            return None
+        return self.select_mode((self._current_index - 1) % len(self._modes))
+
+    def reload_current(self) -> Optional[Mode]:
+        """Reload the current mode from disk."""
+        if self._current_mode:
+            self.reload_mode(self._current_mode)
+            return self._current_mode
+        return None

@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:critterandguitari.github.io)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebSearch",
+      "Bash(python3:*)",
+      "Bash(source:*)",
+      "Bash(pip install:*)",
+      "Bash(python build_app.py:*)",
+      "Bash(open:*)",
+      "Bash(\"dist/EYESY Emulator.app/Contents/MacOS/EYESY Emulator\")",
+      "Bash(pkill:*)",
+      "Bash(kill:*)",
+      "Bash(pip3 install:*)",
+      "Bash(git clone:*)",
+      "Bash(pyinstaller:*)",
+      "Bash(pip3 list:*)",
+      "Bash(head:*)",
+      "Bash(grep:*)",
+      "Bash(find:*)"
+    ]
+  }
+}

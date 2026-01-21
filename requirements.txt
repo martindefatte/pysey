@@ -1,0 +1,14 @@
+pygame>=2.5.0
+sounddevice>=0.4.6
+numpy>=1.24.0
+mido>=1.3.0
+python-rtmidi>=1.5.0
+
+# Qt version (recommended for native menus)
+PyQt6>=6.5.0
+
+# Legacy PyObjC version (optional, experimental)
+# pyobjc-framework-Cocoa>=10.0
+
+# Ableton Link support (optional)
+# aalink>=0.1.0

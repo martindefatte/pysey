@@ -1,0 +1,182 @@
+"""Configuration management for EYESY emulator."""
+import json
+import os
+from pathlib import Path
+from typing import Any, Optional
+
+
+DEFAULT_CONFIG = {
+    "os_version": "v3",
+    "modes_path": "modes",
+    "audio": {
+        "device": None,
+        "sample_rate": 44100,
+        "buffer_size": 512,
+        "gain": 1.0,
+        "trigger_threshold": 0.1
+    },
+    "display": {
+        "width": 1280,
+        "height": 720,
+        "fullscreen": False,
+        "fps": 30
+    },
+    "controller": {
+        "type": "keyboard",
+        "midi_device": None,
+        "midi_channel": 0
+    },
+    "knobs": {
+        "knob1": 0.5,
+        "knob2": 0.5,
+        "knob3": 0.5,
+        "knob4": 0.5,
+        "knob5": 0.5
+    }
+}
+
+
+class Settings:
+    """Manages application settings with JSON persistence."""
+
+    def __init__(self, config_path: Optional[str] = None):
+        if config_path is None:
+            config_path = Path(__file__).parent.parent / "config.json"
+        self.config_path = Path(config_path)
+        self._config = self._load()
+
+    def _load(self) -> dict:
+        """Load config from file, falling back to defaults."""
+        if self.config_path.exists():
+            try:
+                with open(self.config_path, 'r') as f:
+                    loaded = json.load(f)
+                # Merge with defaults to ensure all keys exist
+                return self._deep_merge(DEFAULT_CONFIG.copy(), loaded)
+            except (json.JSONDecodeError, IOError):
+                pass
+        return DEFAULT_CONFIG.copy()
+
+    def _deep_merge(self, base: dict, override: dict) -> dict:
+        """Recursively merge override into base."""
+        result = base.copy()
+        for key, value in override.items():
+            if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+                result[key] = self._deep_merge(result[key], value)
+            else:
+                result[key] = value
+        return result
+
+    def save(self) -> None:
+        """Save current config to file."""
+        with open(self.config_path, 'w') as f:
+            json.dump(self._config, f, indent=4)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Get a config value by dot-notation key (e.g., 'audio.device')."""
+        keys = key.split('.')
+        value = self._config
+        for k in keys:
+            if isinstance(value, dict) and k in value:
+                value = value[k]
+            else:
+                return default
+        return value
+
+    def set(self, key: str, value: Any) -> None:
+        """Set a config value by dot-notation key."""
+        keys = key.split('.')
+        config = self._config
+        for k in keys[:-1]:
+            if k not in config:
+                config[k] = {}
+            config = config[k]
+        config[keys[-1]] = value
+
+    @property
+    def os_version(self) -> str:
+        return self.get("os_version", "v3")
+
+    @os_version.setter
+    def os_version(self, value: str) -> None:
+        self.set("os_version", value)
+
+    @property
+    def modes_path(self) -> str:
+        return self.get("modes_path", "modes")
+
+    @property
+    def audio_device(self) -> Optional[str]:
+        return self.get("audio.device")
+
+    @audio_device.setter
+    def audio_device(self, value: Optional[str]) -> None:
+        self.set("audio.device", value)
+
+    @property
+    def sample_rate(self) -> int:
+        return self.get("audio.sample_rate", 44100)
+
+    @property
+    def buffer_size(self) -> int:
+        return self.get("audio.buffer_size", 512)
+
+    @property
+    def audio_gain(self) -> float:
+        return self.get("audio.gain", 1.0)
+
+    @audio_gain.setter
+    def audio_gain(self, value: float) -> None:
+        self.set("audio.gain", max(0.0, min(2.0, value)))
+
+    @property
+    def trigger_threshold(self) -> float:
+        return self.get("audio.trigger_threshold", 0.1)
+
+    @trigger_threshold.setter
+    def trigger_threshold(self, value: float) -> None:
+        self.set("audio.trigger_threshold", max(0.0, min(1.0, value)))
+
+    @property
+    def display_width(self) -> int:
+        return self.get("display.width", 1280)
+
+    @property
+    def display_height(self) -> int:
+        return self.get("display.height", 720)
+
+    @property
+    def fullscreen(self) -> bool:
+        return self.get("display.fullscreen", False)
+
+    @fullscreen.setter
+    def fullscreen(self, value: bool) -> None:
+        self.set("display.fullscreen", value)
+
+    @property
+    def fps(self) -> int:
+        return self.get("display.fps", 30)
+
+    @property
+    def controller_type(self) -> str:
+        return self.get("controller.type", "keyboard")
+
+    @controller_type.setter
+    def controller_type(self, value: str) -> None:
+        self.set("controller.type", value)
+
+    @property
+    def midi_device(self) -> Optional[str]:
+        return self.get("controller.midi_device")
+
+    @midi_device.setter
+    def midi_device(self, value: Optional[str]) -> None:
+        self.set("controller.midi_device", value)
+
+    def get_knob(self, index: int) -> float:
+        """Get knob value (1-5)."""
+        return self.get(f"knobs.knob{index}", 0.5)
+
+    def set_knob(self, index: int, value: float) -> None:
+        """Set knob value (1-5)."""
+        self.set(f"knobs.knob{index}", max(0.0, min(1.0, value)))
