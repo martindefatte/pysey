@@ -20,6 +20,7 @@
 - Keyboard and mouse controls
 - Native macOS menu bar (Qt-based)
 - Mode browser and GitHub downloader for official C&G modes (including subdirectories)
+- Patchstorage browser for community-contributed modes (auto-detects OS version)
 - Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
 - Ableton Link tempo sync (requires `aalink` library)
 - Python 2 to Python 3 automatic conversion for official v2 modes
@@ -29,6 +30,7 @@
 - MIDI controller support (implemented but needs hardware testing)
 - Push 3 / Move mappings (implemented but untested)
 - CustomOS with FFT/beat detection (stubbed only)
+- Ableton Link tempo sync (requires `pip install aalink`, see README)
 
 ### Known Issues
 - Compiled app (`dist/EYESY Emulator.app`) is outdated - use dev mode
@@ -204,6 +206,32 @@ Qt paints pygame surface to window
 
 ### GitHub Downloader Fix
 7. **Recursive subdirectory download** - Fixed downloader to recursively download subdirectories (like `Images/`, `Font/`, `Logo/`). Previously only downloaded files, ignoring folders (`ui/github_browser.py:163-210`).
+
+### Patchstorage Browser (New)
+8. **Community mode browser** - New dialog to browse and download modes from Patchstorage.com (`ui/patchstorage_browser.py`). Access via File > Browse Patchstorage... (Cmd+Shift+D).
+
+   **Features:**
+   - Browse ETC (v2) and EYESY platforms
+   - Local filtering and sorting (only Platform change triggers API call)
+   - Sort by downloads, likes, date, or name (local, instant)
+   - Search by mode name or author (local, instant)
+   - "Include WIP" checkbox - WIP modes shown in yellow with `[WIP]` label
+   - "Downloaded" checkbox - downloaded modes shown in gray with `[Downloaded]` label
+   - Checkbox states persist across sessions (saved to config)
+   - Download count and like indicators
+   - Auto-detects OS version (v2/v3) by scanning `main.py` for API signatures
+   - Filters out openFrameworks/Lua modes (not compatible with pygame emulator)
+   - **Remove Selected** - delete downloaded modes from local storage
+     - Detects if modes have been modified (timestamp check)
+     - Shows warning listing modified modes before deletion
+   - Retry logic with backoff (3 attempts, 1s/2s delays) for transient network errors
+   - Improved error messages showing HTTP status codes
+
+   **API Details:**
+   - ETC platform ID: 662 (always v2)
+   - EYESY platform ID: 6398 (mixed v2/v3, auto-detected)
+   - Endpoint: `https://patchstorage.com/api/beta/patches`
+   - Uses PHP-style array notation (`platforms[]`, `states[]`) per API spec
 
 ### Mode Fixes
 8. **Image + Circle mode** - Downloaded missing images from C&G GitHub repo (`modes/V2/T - Image + Circle - Img/Images/`).

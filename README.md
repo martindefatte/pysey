@@ -404,8 +404,15 @@ mido>=1.3.0             # MIDI input
 python-rtmidi>=1.5.0    # MIDI backend
 ```
 
-Optional:
-- `aalink` - Ableton Link tempo sync
+### Optional: Ableton Link Support
+
+To enable tempo sync with Ableton Live and other Link-enabled apps:
+
+```bash
+pip install aalink
+```
+
+Once installed, enable Link from the app menu: **Audio → Ableton Link → Enable**
 
 ---
 

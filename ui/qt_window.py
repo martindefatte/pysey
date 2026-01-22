@@ -23,6 +23,7 @@ from PyQt6.QtGui import QImage, QPixmap, QAction, QKeySequence, QSurfaceFormat
 import pygame
 
 from ui.github_browser import GitHubBrowserDialog
+from ui.patchstorage_browser import PatchstorageBrowserDialog
 from ui.setlist_manager import SetlistManager, SetlistManagerDialog
 
 
@@ -419,10 +420,15 @@ class EyesyMainWindow(QMainWindow):
         open_modes_action.triggered.connect(self._open_modes_folder)
         file_menu.addAction(open_modes_action)
 
-        download_modes_action = QAction("Download Modes...", self)
+        download_modes_action = QAction("Download Official Modes...", self)
         download_modes_action.setShortcut(QKeySequence("Ctrl+D"))
         download_modes_action.triggered.connect(self._show_github_browser)
         file_menu.addAction(download_modes_action)
+
+        patchstorage_action = QAction("Browse Patchstorage...", self)
+        patchstorage_action.setShortcut(QKeySequence("Ctrl+Shift+D"))
+        patchstorage_action.triggered.connect(self._show_patchstorage_browser)
+        file_menu.addAction(patchstorage_action)
 
         file_menu.addSeparator()
 
@@ -816,11 +822,19 @@ class EyesyMainWindow(QMainWindow):
         dialog.exec()
 
     def _show_github_browser(self):
-        """Show GitHub mode browser for downloading modes."""
+        """Show GitHub mode browser for downloading official C&G modes."""
         os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
         modes_path = Path(self.emulator.settings.modes_path)
 
         dialog = GitHubBrowserDialog(os_version, modes_path, self)
+        dialog.modes_downloaded.connect(self._refresh_modes)
+        dialog.exec()
+
+    def _show_patchstorage_browser(self):
+        """Show Patchstorage browser for downloading community modes."""
+        modes_path = Path(self.emulator.settings.modes_path)
+
+        dialog = PatchstorageBrowserDialog(modes_path, self.emulator.settings, self)
         dialog.modes_downloaded.connect(self._refresh_modes)
         dialog.exec()
 
