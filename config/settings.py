@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
+# Fixed frame rate to match EYESY hardware (not configurable)
+EYESY_FPS = 30
+
 
 DEFAULT_CONFIG = {
     "os_version": "v3",
@@ -155,7 +158,8 @@ class Settings:
 
     @property
     def fps(self) -> int:
-        return self.get("display.fps", 30)
+        # Locked to match EYESY hardware - see EYESY_FPS constant
+        return EYESY_FPS
 
     @property
     def controller_type(self) -> str:

@@ -96,12 +96,21 @@ main_qt.py
 | Component | File | Purpose |
 |-----------|------|---------|
 | Qt Window | `ui/qt_window.py` | Main window, menus, keyboard handling |
+| Pygame Widget | `ui/qt_window.py:30-98` | Resizable display with 16:9 aspect ratio |
 | Mode Loader | `core/mode_loader.py` | Dynamic Python module loading |
 | OS v2.1 | `os_layer/os_v2.py` | ETC class (mono audio, `audio_trig`) |
 | OS v3.1 | `os_layer/os_v3.py` | Eyesy class (stereo, `trig`, palettes) |
 | Audio | `audio/manager.py` | Coordinates sources, ring buffer |
 | Ring Buffer | `audio/ring_buffer.py` | Lock-free SPSC queue (real-time safe) |
 | Settings | `config/settings.py` | JSON config with dot-notation access |
+
+### Display Constants
+| Constant | Value | Location |
+|----------|-------|----------|
+| Native resolution | 1280x720 | `PygameWidget.NATIVE_WIDTH/HEIGHT` |
+| Aspect ratio | 16:9 | `PygameWidget.ASPECT_RATIO` |
+| Frame rate | 30 FPS | `EYESY_FPS` in `config/settings.py` |
+| Minimum window | 640x390 | `EyesyMainWindow.setMinimumSize()` |
 
 ### Data Flow
 ```
@@ -159,6 +168,29 @@ Qt paints pygame surface to window
 ---
 
 ## Recent Changes (Session 2026-01-22)
+
+### Window and Display
+1. **Resizable window with constrained 16:9 aspect ratio** - Window can be resized but is constrained to valid 16:9 sizes using macOS native API (`NSWindow.setContentAspectRatio_()`). This provides smooth resize behavior with no letterboxing or distortion. Requires `pyobjc-framework-Cocoa` (`ui/qt_window.py:1372-1400`).
+2. **Native resolution rendering** - Modes always render at 1280x720, then scaled to window size (`ui/qt_window.py:30-75`).
+3. **Minimum window size** - 640x390 (half of native + status bar) to prevent unusably small windows.
+4. **Locked FPS to 30** - FPS is now a constant `EYESY_FPS = 30` matching EYESY hardware, not configurable (`config/settings.py:9`, `163-165`). Note: Measured FPS may vary slightly (~31) due to Qt timer precision.
+5. **PyObjC dependency** - Added `pyobjc-framework-Cocoa>=10.0` to requirements.txt for macOS native window features.
+
+### Future: Frame Rate Precision for Syphon/OBS Integration
+
+**Problem:** Qt's `QTimer` has ~1ms precision variance, causing measured FPS to waver around 30-31. When piping frames to OBS or other apps expecting exactly 30 FPS via Syphon, this can cause:
+- Occasional frame drops (1 per second if producing at 31 FPS)
+- Subtle judder in recordings
+- Sync drift over long sessions
+
+**Options to revisit:**
+1. **High-precision timer with drift compensation** - Track cumulative drift and adjust next frame timing to stay on target average
+2. **VSync/display-linked timing** - Sync frame production to display refresh (may require different Qt surface type)
+3. **Pull model (Syphon-driven)** - Let receiving app request frames rather than pushing at fixed rate
+4. **Accept variance** - For live visuals, ~1 FPS variance is often imperceptible; only matters for recording
+5. **Frame timestamping** - Produce frames with timestamps, let receiver handle interpolation/dropping
+
+**Recommendation:** Start with option 1 (drift compensation) when implementing Syphon. If issues persist, explore option 3 (pull model).
 
 ### OSD Overlay Fixes
 1. **Tab key toggle** - Fixed double-toggle bug where Tab was handled by both QAction shortcut and `event()` override. Now handled only in `event()` (`ui/qt_window.py:1336-1341`).

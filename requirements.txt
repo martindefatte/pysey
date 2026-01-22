@@ -7,8 +7,8 @@ python-rtmidi>=1.5.0
 # Qt version (recommended for native menus)
 PyQt6>=6.5.0
 
-# Legacy PyObjC version (optional, experimental)
-# pyobjc-framework-Cocoa>=10.0
+# macOS native window features (aspect ratio constraint)
+pyobjc-framework-Cocoa>=10.0
 
 # Ableton Link support (optional)
 # aalink>=0.1.0

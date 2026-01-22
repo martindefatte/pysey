@@ -27,42 +27,60 @@ from ui.setlist_manager import SetlistManager, SetlistManagerDialog
 
 
 class PygameWidget(QWidget):
-    """Widget that displays pygame surface."""
+    """Widget that displays pygame surface with aspect ratio preservation."""
+
+    # Native EYESY resolution (modes always render at this size)
+    NATIVE_WIDTH = 1280
+    NATIVE_HEIGHT = 720
+    ASPECT_RATIO = NATIVE_WIDTH / NATIVE_HEIGHT  # 16:9
 
     def __init__(self, width: int = 1280, height: int = 720, parent=None):
         super().__init__(parent)
-        self.setFixedSize(width, height)
-        self._width = width
-        self._height = height
+        # Store native dimensions for the pygame surface
+        self._native_width = self.NATIVE_WIDTH
+        self._native_height = self.NATIVE_HEIGHT
         self._image: Optional[QImage] = None
+        self._scaled_image: Optional[QImage] = None
 
         # Prevent Tab key from being consumed by Qt focus system
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        # Initialize pygame for offscreen rendering
+        # Set minimum size to prevent window from getting too small
+        self.setMinimumSize(640, 360)  # Half of native resolution
+
+        # Initialize pygame for offscreen rendering at native resolution
         pygame.init()
-        self._surface = pygame.Surface((width, height))
+        self._surface = pygame.Surface((self._native_width, self._native_height))
         self._surface.fill((0, 0, 0))
+
+        # Set initial size
+        self.resize(width, height)
 
     @property
     def surface(self) -> pygame.Surface:
-        """Get the pygame surface for rendering."""
+        """Get the pygame surface for rendering (always native resolution)."""
         return self._surface
 
     def update_display(self):
         """Convert pygame surface to QImage and update."""
-        # Get raw pixel data from pygame surface
+        # Get raw pixel data from pygame surface (native resolution)
         data = pygame.image.tostring(self._surface, 'RGB')
-        self._image = QImage(data, self._width, self._height,
-                            self._width * 3, QImage.Format.Format_RGB888)
+        self._image = QImage(data, self._native_width, self._native_height,
+                            self._native_width * 3, QImage.Format.Format_RGB888)
         self.update()
 
     def paintEvent(self, event):
-        """Paint the pygame surface."""
+        """Paint the pygame surface scaled to fill widget."""
         from PyQt6.QtGui import QPainter
+        from PyQt6.QtCore import QRect
+
         if self._image:
             painter = QPainter(self)
-            painter.drawImage(0, 0, self._image)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+            # Draw scaled image to fill widget (window is constrained to 16:9 by macOS)
+            target_rect = QRect(0, 0, self.width(), self.height())
+            painter.drawImage(target_rect, self._image)
 
 
 class AudioSettingsDialog(QDialog):
@@ -305,12 +323,15 @@ class EyesyMainWindow(QMainWindow):
         # Ensure main window receives keyboard events including Tab
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        # Central widget with pygame display
+        # Central widget with pygame display (resizable with aspect ratio preservation)
         self._pygame_widget = PygameWidget(
             emulator.settings.display_width,
             emulator.settings.display_height
         )
         self.setCentralWidget(self._pygame_widget)
+
+        # Set minimum window size (half of native 1280x720 + room for status bar)
+        self.setMinimumSize(640, 390)
 
         # Initialize emulator with our surface
         emulator.init(self._pygame_widget.surface)
@@ -1342,6 +1363,49 @@ class EyesyMainWindow(QMainWindow):
     def stop(self):
         """Stop the render loop."""
         self._timer.stop()
+
+    def showEvent(self, event):
+        """Set up native macOS aspect ratio constraint when window is shown."""
+        super().showEvent(event)
+        self._setup_macos_aspect_ratio()
+
+    def _setup_macos_aspect_ratio(self):
+        """Use macOS native API to constrain window to 16:9 aspect ratio."""
+        try:
+            from AppKit import NSSize
+            from Cocoa import NSApplication
+            import objc
+
+            # Get native window ID from Qt
+            win_id = int(self.winId())
+
+            # Find the NSWindow corresponding to this Qt window
+            ns_app = NSApplication.sharedApplication()
+            ns_window = None
+
+            for window in ns_app.windows():
+                if window.windowNumber() == win_id:
+                    ns_window = window
+                    break
+
+            # Fallback: try to find by title if windowNumber didn't work
+            if ns_window is None:
+                for window in ns_app.windows():
+                    if window.title() == self.windowTitle():
+                        ns_window = window
+                        break
+
+            if ns_window:
+                # Set content aspect ratio to 16:9
+                ns_window.setContentAspectRatio_(NSSize(16, 9))
+                print("macOS native 16:9 aspect ratio constraint enabled")
+            else:
+                print("Could not find native window for aspect ratio constraint")
+
+        except ImportError as e:
+            print(f"PyObjC not available - aspect ratio constraint disabled: {e}")
+        except Exception as e:
+            print(f"Could not set aspect ratio constraint: {e}")
 
     def event(self, event):
         """Override to intercept Tab key before Qt's focus handling."""
