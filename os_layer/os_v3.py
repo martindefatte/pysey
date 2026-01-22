@@ -56,6 +56,9 @@ class Eyesy(EyesyOS):
         # Trigger (v3 uses 'trig' instead of 'audio_trig')
         self._trig: bool = False
 
+        # Mode info (for loading assets from mode folder)
+        self._mode_root: str = ""
+
         # Color palettes
         self._palettes: List[List[Tuple[int, int, int]]] = DEFAULT_PALETTES.copy()
         self._palette_index: int = 0
@@ -224,6 +227,36 @@ class Eyesy(EyesyOS):
         """Called after mode's draw function."""
         super().post_draw()
         self._trig = False
+
+    # v2-compatible APIs (official v3 modes use these)
+    @property
+    def xres(self) -> int:
+        """Screen width in pixels."""
+        return self.SCREEN_WIDTH
+
+    @property
+    def yres(self) -> int:
+        """Screen height in pixels."""
+        return self.SCREEN_HEIGHT
+
+    @property
+    def mode_root(self) -> str:
+        """Root path of current mode (for loading assets)."""
+        return self._mode_root
+
+    @mode_root.setter
+    def mode_root(self, value: str) -> None:
+        self._mode_root = value
+
+    def color_picker_bg(self, value: float) -> None:
+        """Set background color for screen clear (v2-compatible API).
+
+        Args:
+            value: Hue position (0.0 to 1.0)
+        """
+        h = value % 1.0
+        r, g, b = colorsys.hsv_to_rgb(h, 0.8, 0.3)
+        self._bg_color = (int(r * 255), int(g * 255), int(b * 255))
 
     @property
     def os_name(self) -> str:

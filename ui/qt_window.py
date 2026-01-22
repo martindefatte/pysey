@@ -36,6 +36,9 @@ class PygameWidget(QWidget):
         self._height = height
         self._image: Optional[QImage] = None
 
+        # Prevent Tab key from being consumed by Qt focus system
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
         # Initialize pygame for offscreen rendering
         pygame.init()
         self._surface = pygame.Surface((width, height))
@@ -299,6 +302,9 @@ class EyesyMainWindow(QMainWindow):
         self.emulator = emulator
         self.setWindowTitle("EYESY Emulator")
 
+        # Ensure main window receives keyboard events including Tab
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
         # Central widget with pygame display
         self._pygame_widget = PygameWidget(
             emulator.settings.display_width,
@@ -341,6 +347,7 @@ class EyesyMainWindow(QMainWindow):
 
         # OSD overlay state
         self._show_osd = False
+        self._osd_was_visible = False  # Track previous state to clear area when hidden
 
         # Controller settings
         self._trigger_source = "audio"  # audio, midi, link
@@ -460,8 +467,8 @@ class EyesyMainWindow(QMainWindow):
         # View menu
         view_menu = menubar.addMenu("View")
 
-        osd_action = QAction("Toggle OSD Overlay", self)
-        osd_action.setShortcut(QKeySequence("Tab"))
+        osd_action = QAction("Toggle OSD Overlay (Tab)", self)
+        # Tab shortcut handled in event() to bypass Qt's focus system
         osd_action.triggered.connect(self._toggle_osd)
         view_menu.addAction(osd_action)
 
@@ -1040,18 +1047,29 @@ class EyesyMainWindow(QMainWindow):
                         return False
 
                 # Initialize if needed
-                if not self.emulator._mode_initialized and self.emulator._current_mode.setup:
-                    try:
-                        if needs_screen_arg(self.emulator._current_mode.setup):
-                            print(f"Calling setup(screen, etc) for {self.emulator._current_mode.name}")
-                            self.emulator._current_mode.setup(screen, self.emulator._os)
-                        else:
-                            print(f"Calling setup(etc) for {self.emulator._current_mode.name}")
-                            self.emulator._current_mode.setup(self.emulator._os)
-                    except Exception as e:
-                        print(f"Mode setup error: {e}")
-                        import traceback
-                        traceback.print_exc()
+                if not self.emulator._mode_initialized:
+                    # Set mode_root so modes can load assets from their folder
+                    mode_dir = str(self.emulator._current_mode.path.parent)
+                    self.emulator._os.mode_root = mode_dir
+
+                    # Reset auto_clear to match UI persist state (not mode's preference)
+                    # This prevents modes that set auto_clear=False from affecting other modes
+                    self.emulator._os.auto_clear = not self._persist
+
+                    # Call setup if it exists
+                    if self.emulator._current_mode.setup:
+                        try:
+                            if needs_screen_arg(self.emulator._current_mode.setup):
+                                print(f"Calling setup(screen, etc) for {self.emulator._current_mode.name}")
+                                self.emulator._current_mode.setup(screen, self.emulator._os)
+                            else:
+                                print(f"Calling setup(etc) for {self.emulator._current_mode.name}")
+                                self.emulator._current_mode.setup(self.emulator._os)
+                        except Exception as e:
+                            print(f"Mode setup error: {e}")
+                            import traceback
+                            traceback.print_exc()
+
                     self.emulator._mode_initialized = True
 
                 # Pre-draw
@@ -1082,9 +1100,15 @@ class EyesyMainWindow(QMainWindow):
             self.emulator._os.trigger = False
             self.emulator.audio_manager.reset_trigger()
 
-            # Render OSD overlay if enabled
+            # Render OSD overlay if enabled, or clear its area if just hidden
             if self._show_osd:
                 self._render_osd()
+                self._osd_was_visible = True
+            elif self._osd_was_visible:
+                # OSD was just hidden - clear its area so it doesn't linger
+                # when mode has auto_clear=False (e.g., Color Bars with persistence)
+                pygame.draw.rect(self._pygame_widget.surface, (0, 0, 0), (20, 20, 400, 520))
+                self._osd_was_visible = False
 
             # Update Qt display
             self._pygame_widget.update_display()
@@ -1299,12 +1323,15 @@ class EyesyMainWindow(QMainWindow):
             overlay.blit(help_text, (10, y))
             y += small_line
 
-        # Draw overlay on surface
+        # Draw overlay on surface with fully opaque background
+        # This ensures OSD is crisp regardless of mode's auto_clear/persist settings
         overlay_height = y + 10
-        final_overlay = pygame.Surface((400, overlay_height), pygame.SRCALPHA)
-        final_overlay.fill((0, 0, 0, 200))  # Slightly more opaque for better contrast
-        final_overlay.blit(overlay, (0, 0))
-        surface.blit(final_overlay, (20, 20))
+
+        # Draw solid black background (no transparency) so mode effects can't bleed through
+        pygame.draw.rect(surface, (0, 0, 0), (20, 20, 400, overlay_height))
+
+        # Blit the text overlay directly (text is already on SRCALPHA surface)
+        surface.blit(overlay, (20, 20))
 
     def start(self):
         """Start the render loop."""
@@ -1316,15 +1343,18 @@ class EyesyMainWindow(QMainWindow):
         """Stop the render loop."""
         self._timer.stop()
 
+    def event(self, event):
+        """Override to intercept Tab key before Qt's focus handling."""
+        from PyQt6.QtCore import QEvent
+        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab:
+            self._toggle_osd()
+            return True  # Event fully handled, don't propagate
+        return super().event(event)
+
     def keyPressEvent(self, event):
         """Handle keyboard input."""
         key = event.key()
         modifiers = event.modifiers()
-
-        # Tab toggles OSD overlay
-        if key == Qt.Key.Key_Tab:
-            self._show_osd = not self._show_osd
-            return
 
         # P toggles persist (trails)
         if key == Qt.Key.Key_P and modifiers == Qt.KeyboardModifier.NoModifier:

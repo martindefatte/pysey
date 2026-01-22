@@ -140,8 +140,10 @@ def draw(screen, etc):
         last_screen_size = (etc.xres, etc.yres)
 
     # --- Background color ---
+    # color_picker_bg sets etc.bg_color, doesn't return a value
     try:
-        bg_color = etc.color_picker_bg(etc.knob5)
+        etc.color_picker_bg(etc.knob5)
+        bg_color = etc.bg_color
     except:
         bg_color = (0, 0, 0)
 

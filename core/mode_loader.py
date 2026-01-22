@@ -5,11 +5,45 @@ visuals using pygame, controlled by the EYESY OS object.
 """
 import importlib.util
 import os
+import re
 import sys
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional, List, Any
+
+
+def convert_python2_to_3(source: str) -> str:
+    """Convert Python 2 print statements to Python 3.
+
+    The official EYESY v2 modes (EYESY_Modes_Pygame) use Python 2 syntax.
+    This function converts common patterns so they run on Python 3.
+
+    Args:
+        source: Python 2 source code
+
+    Returns:
+        Python 3 compatible source code
+    """
+    # Pattern to match Python 2 print statements
+    # Handles: print 'string', print x, print x + y, print x, y
+    # But avoids matching print() which is already Python 3
+    lines = source.split('\n')
+    converted_lines = []
+
+    for line in lines:
+        # Check for Python 2 print statement (not already a function call)
+        # Match 'print' followed by space and something that's not '('
+        match = re.match(r'^(\s*)print\s+(?!\()(.+)$', line)
+        if match:
+            indent = match.group(1)
+            args = match.group(2).rstrip()
+            # Convert to print() function call
+            converted_lines.append(f'{indent}print({args})')
+        else:
+            converted_lines.append(line)
+
+    return '\n'.join(converted_lines)
 
 
 @dataclass
@@ -166,17 +200,25 @@ class ModeLoader:
             # Create unique module name to avoid conflicts
             module_name = f"eyesy_mode_{mode.name}_{id(mode)}"
 
-            # Load the module
-            spec = importlib.util.spec_from_file_location(module_name, mode.path)
-            if spec is None or spec.loader is None:
-                mode.error = f"Could not load module spec from {mode.path}"
-                return mode
+            # Read source and convert Python 2 to Python 3
+            with open(mode.path, 'r', encoding='utf-8') as f:
+                source = f.read()
 
-            module = importlib.util.module_from_spec(spec)
+            # Convert Python 2 print statements to Python 3
+            source = convert_python2_to_3(source)
+
+            # Compile the converted source
+            code = compile(source, str(mode.path), 'exec')
+
+            # Create module and execute
+            import types
+            module = types.ModuleType(module_name)
+            module.__file__ = str(mode.path)
+            module.__loader__ = None
             sys.modules[module_name] = module
 
-            # Execute the module
-            spec.loader.exec_module(module)
+            # Execute the compiled code in the module's namespace
+            exec(code, module.__dict__)
 
             mode.module = module
 

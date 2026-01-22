@@ -161,21 +161,30 @@ class ModeDownloader(QThread):
         self.finished.emit(success_count, fail_count)
 
     def _download_extra_files(self, mode: GitHubMode, repo: Dict, mode_dir: Path):
-        """Try to download extra files for the mode (images, etc.)."""
+        """Try to download extra files for the mode (images, fonts, etc.)."""
         try:
             # List contents of mode directory
             contents_url = f"{repo['api_url']}/{urllib.parse.quote(mode.path)}"
+            self._download_directory_contents(repo, contents_url, mode_dir)
+        except Exception:
+            pass  # Ignore errors listing directory
+
+    def _download_directory_contents(self, repo: Dict, api_url: str, local_dir: Path):
+        """Recursively download directory contents from GitHub."""
+        try:
             req = urllib.request.Request(
-                contents_url,
+                api_url,
                 headers={'User-Agent': 'EYESY-Emulator'}
             )
 
             with urllib.request.urlopen(req, timeout=30) as response:
                 contents = json.loads(response.read().decode('utf-8'))
 
-            # Download any non-main.py files
             for item in contents:
-                if item['type'] == 'file' and item['name'] != 'main.py':
+                item_name = item['name']
+
+                if item['type'] == 'file' and item_name != 'main.py':
+                    # Download file
                     file_url = item.get('download_url')
                     if file_url:
                         try:
@@ -185,12 +194,20 @@ class ModeDownloader(QThread):
                             )
                             with urllib.request.urlopen(req, timeout=30) as response:
                                 content = response.read()
-                            (mode_dir / item['name']).write_bytes(content)
+                            (local_dir / item_name).write_bytes(content)
                         except Exception:
-                            pass  # Ignore errors for extra files
+                            pass  # Ignore errors for individual files
+
+                elif item['type'] == 'dir':
+                    # Create subdirectory and recursively download contents
+                    subdir = local_dir / item_name
+                    subdir.mkdir(parents=True, exist_ok=True)
+                    subdir_api_url = item.get('url')  # GitHub API URL for subdirectory
+                    if subdir_api_url:
+                        self._download_directory_contents(repo, subdir_api_url, subdir)
 
         except Exception:
-            pass  # Ignore errors listing directory
+            pass  # Ignore errors for this directory
 
 
 class GitHubBrowserDialog(QDialog):

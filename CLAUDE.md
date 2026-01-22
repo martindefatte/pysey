@@ -11,7 +11,7 @@
 
 ---
 
-## Current State (2026-01-21)
+## Current State (2026-01-22)
 
 ### What Works
 - Core emulator loop at 30 FPS
@@ -19,9 +19,11 @@
 - Audio input via sounddevice (microphone, virtual devices like Loopback/BlackHole)
 - Keyboard and mouse controls
 - Native macOS menu bar (Qt-based)
-- Mode browser and GitHub downloader for official C&G modes
+- Mode browser and GitHub downloader for official C&G modes (including subdirectories)
 - Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
 - Ableton Link tempo sync (requires `aalink` library)
+- Python 2 to Python 3 automatic conversion for official v2 modes
+- OSD overlay (Tab key) works independently of mode effects
 
 ### What's Partially Working
 - MIDI controller support (implemented but needs hardware testing)
@@ -63,6 +65,15 @@ modes/
 - Example: `S - Audio Waveform`, `T - Ball of Mirrors`
 
 **Important:** The GitHub downloader filters for modes starting with `S -` or `T -`. Local mode loading accepts any folder with `main.py`.
+
+### Modes and auto_clear
+
+Some modes (like `S - Color Bars`) set `eyesy.auto_clear = False` to enable persistence/trail effects. The emulator resets `auto_clear` to match the UI persist state (P key) before each mode's `setup()`, so one mode's setting doesn't affect others.
+
+**If writing modes that use auto_clear:**
+- Set it in `setup()` or `draw()` as needed
+- The emulator will reset it when switching to another mode
+- Use knobs to let users control persistence (see Color Bars for example)
 
 ---
 
@@ -109,6 +120,19 @@ pygame.draw.* → eyesy.screen
 Qt paints pygame surface to window
 ```
 
+### Render Loop Order (important for OSD)
+```
+1. pre_draw()         - Clears screen if auto_clear=True
+2. mode.setup()       - Once per mode load (auto_clear reset beforehand)
+3. mode.draw()        - Every frame (may set auto_clear)
+4. post_draw()        - Cleanup
+5. OSD render         - If visible: solid black bg + text
+                      - If just hidden: clear OSD area
+6. update_display()   - Blit to Qt window
+```
+
+**Key insight:** OSD renders AFTER mode.draw() but modes with `auto_clear=False` can cause previous OSD frames to linger. Solution: OSD uses opaque background and clears its area when hidden.
+
 ---
 
 ## Settings
@@ -131,6 +155,27 @@ Qt paints pygame surface to window
 ```
 
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
+
+---
+
+## Recent Changes (Session 2026-01-22)
+
+### OSD Overlay Fixes
+1. **Tab key toggle** - Fixed double-toggle bug where Tab was handled by both QAction shortcut and `event()` override. Now handled only in `event()` (`ui/qt_window.py:1336-1341`).
+2. **OSD independence from modes** - OSD now renders with solid black background and clears its area when hidden, preventing mode effects (like Color Bars persistence) from causing OSD fade artifacts (`ui/qt_window.py:1103-1112`, `1319-1327`).
+
+### Mode Compatibility Fixes
+3. **auto_clear reset on mode switch** - Modes that set `auto_clear=False` (like Color Bars) no longer affect other modes. Reset happens before each mode's `setup()` (`ui/qt_window.py:1054-1056`).
+4. **Python 2 to 3 conversion** - Added automatic conversion of Python 2 `print` statements to Python 3 `print()` function calls, allowing official C&G v2 modes to run without modification (`core/mode_loader.py:16-45`).
+5. **v3 OS layer additions** - Added missing APIs that official v3 modes expect: `xres`, `yres`, `mode_root`, `color_picker_bg()` (`os_layer/os_v3.py:231-263`).
+6. **mode_root wiring** - Set `mode_root` before calling `setup()` so modes can find their assets (`ui/qt_window.py:1051-1052`).
+
+### GitHub Downloader Fix
+7. **Recursive subdirectory download** - Fixed downloader to recursively download subdirectories (like `Images/`, `Font/`, `Logo/`). Previously only downloaded files, ignoring folders (`ui/github_browser.py:163-210`).
+
+### Mode Fixes
+8. **Image + Circle mode** - Downloaded missing images from C&G GitHub repo (`modes/V2/T - Image + Circle - Img/Images/`).
+9. **They Want Blood Brand** - Fixed `color_picker_bg()` usage (it's a setter, doesn't return a value).
 
 ---
 
@@ -192,3 +237,5 @@ python main_qt.py --test-signal pulse  # Rhythmic pulse
 3. Run `python main_qt.py --test-signal sine` to verify app works
 4. Check console output for "Found X modes" to verify mode loading
 5. If modes not found, check `modes_path` in user config points to valid location with V2/V3 folders
+6. Test Tab key toggles OSD on/off cleanly (even on modes with persistence like Color Bars)
+7. Test mode switching doesn't carry over persist effects (unless P key is pressed)
