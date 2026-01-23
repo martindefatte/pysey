@@ -1,5 +1,6 @@
 """GitHub mode browser for downloading EYESY modes on-demand."""
 import json
+import shutil
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -10,9 +11,11 @@ from dataclasses import dataclass
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QListWidgetItem, QProgressBar, QLineEdit,
-    QCheckBox, QFrame, QMessageBox, QApplication
+    QCheckBox, QFrame, QMessageBox, QComboBox
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
+
+from ui.patchstorage_browser import RichTextDelegate
 
 
 # GitHub repos for EYESY modes
@@ -33,6 +36,20 @@ GITHUB_REPOS = {
     },
 }
 
+# Platform options for dropdown
+PLATFORMS = {
+    "Both": ["v2", "v3"],
+    "EYESY OS v2.1": ["v2"],
+    "EYESY OS v3.1": ["v3"],
+}
+
+# Sort options
+SORT_OPTIONS = {
+    "Name (A-Z)": ("name", "asc"),
+    "Name (Z-A)": ("name", "desc"),
+    "Downloaded First": ("is_downloaded", "desc"),
+}
+
 
 @dataclass
 class GitHubMode:
@@ -40,6 +57,7 @@ class GitHubMode:
     name: str
     path: str
     download_url: str
+    os_version: str = "v3"  # "v2" or "v3"
     is_downloaded: bool = False
 
 
@@ -49,44 +67,48 @@ class GitHubFetcher(QThread):
     finished = pyqtSignal(list)
     error = pyqtSignal(str)
 
-    def __init__(self, os_version: str, local_modes_path: Path):
+    def __init__(self, os_versions: List[str], modes_base_path: Path):
         super().__init__()
-        self._os_version = os_version
-        self._local_modes_path = local_modes_path
+        self._os_versions = os_versions
+        self._modes_base_path = modes_base_path
 
     def run(self):
         try:
-            repo = GITHUB_REPOS.get(self._os_version)
-            if not repo:
-                self.error.emit(f"Unknown OS version: {self._os_version}")
-                return
+            all_modes = []
+            existing_v2 = self._get_existing_modes(self._modes_base_path / 'V2')
+            existing_v3 = self._get_existing_modes(self._modes_base_path / 'V3')
 
-            # Fetch directory listing from GitHub API
-            req = urllib.request.Request(
-                repo['api_url'],
-                headers={'User-Agent': 'EYESY-Emulator'}
-            )
+            for os_version in self._os_versions:
+                repo = GITHUB_REPOS.get(os_version)
+                if not repo:
+                    continue
 
-            with urllib.request.urlopen(req, timeout=30) as response:
-                data = json.loads(response.read().decode('utf-8'))
+                existing_modes = existing_v2 if os_version == 'v2' else existing_v3
 
-            # Filter for mode directories (start with S - or T -)
-            modes = []
-            existing_modes = self._get_existing_modes()
+                # Fetch directory listing from GitHub API
+                req = urllib.request.Request(
+                    repo['api_url'],
+                    headers={'User-Agent': 'EYESY-Emulator'}
+                )
 
-            for item in data:
-                if item['type'] == 'dir' and (item['name'].startswith('S -') or item['name'].startswith('T -')):
-                    mode = GitHubMode(
-                        name=item['name'],
-                        path=item['path'],
-                        download_url=f"{repo['raw_url']}/{urllib.parse.quote(item['path'])}/main.py",
-                        is_downloaded=item['name'] in existing_modes
-                    )
-                    modes.append(mode)
+                with urllib.request.urlopen(req, timeout=30) as response:
+                    data = json.loads(response.read().decode('utf-8'))
 
-            # Sort by name
-            modes.sort(key=lambda m: m.name)
-            self.finished.emit(modes)
+                # Filter for mode directories (start with S - or T -)
+                for item in data:
+                    if item['type'] == 'dir' and (item['name'].startswith('S -') or item['name'].startswith('T -')):
+                        mode = GitHubMode(
+                            name=item['name'],
+                            path=item['path'],
+                            download_url=f"{repo['raw_url']}/{urllib.parse.quote(item['path'])}/main.py",
+                            os_version=os_version,
+                            is_downloaded=item['name'] in existing_modes
+                        )
+                        all_modes.append(mode)
+
+            # Sort by name (default)
+            all_modes.sort(key=lambda m: m.name.lower())
+            self.finished.emit(all_modes)
 
         except urllib.error.URLError as e:
             self.error.emit(f"Network error: {e.reason}")
@@ -95,11 +117,11 @@ class GitHubFetcher(QThread):
         except Exception as e:
             self.error.emit(f"Error: {str(e)}")
 
-    def _get_existing_modes(self) -> Set[str]:
+    def _get_existing_modes(self, local_modes_path: Path) -> Set[str]:
         """Get names of modes already downloaded."""
         existing = set()
-        if self._local_modes_path.exists():
-            for item in self._local_modes_path.iterdir():
+        if local_modes_path.exists():
+            for item in local_modes_path.iterdir():
                 if item.is_dir() and (item / 'main.py').exists():
                     existing.add(item.name)
         return existing
@@ -112,18 +134,12 @@ class ModeDownloader(QThread):
     finished = pyqtSignal(int, int)  # success_count, fail_count
     error = pyqtSignal(str)
 
-    def __init__(self, modes: List[GitHubMode], os_version: str, local_modes_path: Path):
+    def __init__(self, modes: List[GitHubMode], modes_base_path: Path):
         super().__init__()
         self._modes = modes
-        self._os_version = os_version
-        self._local_modes_path = local_modes_path
+        self._modes_base_path = modes_base_path
 
     def run(self):
-        repo = GITHUB_REPOS.get(self._os_version)
-        if not repo:
-            self.error.emit(f"Unknown OS version: {self._os_version}")
-            return
-
         success_count = 0
         fail_count = 0
         total = len(self._modes)
@@ -132,8 +148,16 @@ class ModeDownloader(QThread):
             self.progress.emit(i + 1, total, mode.name)
 
             try:
+                repo = GITHUB_REPOS.get(mode.os_version)
+                if not repo:
+                    fail_count += 1
+                    continue
+
+                # Determine local path based on mode's OS version
+                local_modes_path = self._modes_base_path / ('V2' if mode.os_version == 'v2' else 'V3')
+
                 # Create mode directory
-                mode_dir = self._local_modes_path / mode.name
+                mode_dir = local_modes_path / mode.name
                 mode_dir.mkdir(parents=True, exist_ok=True)
 
                 # Download main.py
@@ -217,17 +241,15 @@ class GitHubBrowserDialog(QDialog):
 
     def __init__(self, os_version: str, modes_base_path: Path, parent=None):
         super().__init__(parent)
-        self._os_version = os_version
+        self._initial_os_version = os_version  # Keep for reference but not used for default
         self._modes_base_path = modes_base_path
-        self._local_modes_path = modes_base_path / ('V2' if os_version == 'v2' else 'V3')
         self._modes: List[GitHubMode] = []
         self._fetcher: Optional[GitHubFetcher] = None
         self._downloader: Optional[ModeDownloader] = None
 
-        os_label = "V2.1" if os_version == 'v2' else "V3.1"
-        self.setWindowTitle(f"Download Modes - EYESY OS {os_label}")
-        self.setMinimumSize(500, 600)
-        self.resize(550, 650)
+        self.setWindowTitle("Download Modes from Official Library")
+        self.setMinimumSize(550, 650)
+        self.resize(600, 700)
 
         self._setup_ui()
         self._fetch_modes()
@@ -238,26 +260,51 @@ class GitHubBrowserDialog(QDialog):
         layout.setSpacing(10)
 
         # Header
-        header = QLabel("Select modes to download from Critter & Guitari's official library:")
+        header = QLabel("Browse and download modes from Critter & Guitari's official library:")
         header.setWordWrap(True)
         layout.addWidget(header)
 
-        # Search box
-        search_layout = QHBoxLayout()
-        search_layout.addWidget(QLabel("Search:"))
+        # Filter row 1: Platform and Sort
+        filter_row1 = QHBoxLayout()
+
+        filter_row1.addWidget(QLabel("Platform:"))
+        self._platform_combo = QComboBox()
+        for platform in PLATFORMS.keys():
+            self._platform_combo.addItem(platform)
+        # Default to "Both"
+        self._platform_combo.setCurrentText("Both")
+        self._platform_combo.currentTextChanged.connect(self._on_platform_changed)
+        filter_row1.addWidget(self._platform_combo)
+
+        filter_row1.addStretch()
+
+        filter_row1.addWidget(QLabel("Sort:"))
+        self._sort_combo = QComboBox()
+        for sort_name in SORT_OPTIONS.keys():
+            self._sort_combo.addItem(sort_name)
+        self._sort_combo.currentTextChanged.connect(self._filter_modes)
+        filter_row1.addWidget(self._sort_combo)
+
+        layout.addLayout(filter_row1)
+
+        # Filter row 2: Search and checkbox
+        filter_row2 = QHBoxLayout()
+        filter_row2.addWidget(QLabel("Search:"))
         self._search_input = QLineEdit()
         self._search_input.setPlaceholderText("Filter modes...")
         self._search_input.textChanged.connect(self._filter_modes)
-        search_layout.addWidget(self._search_input)
+        filter_row2.addWidget(self._search_input)
 
         self._show_downloaded = QCheckBox("Show downloaded")
         self._show_downloaded.setChecked(True)
         self._show_downloaded.stateChanged.connect(self._filter_modes)
-        search_layout.addWidget(self._show_downloaded)
-        layout.addLayout(search_layout)
+        filter_row2.addWidget(self._show_downloaded)
 
-        # Mode list
+        layout.addLayout(filter_row2)
+
+        # Mode list with rich text support for colored badges
         self._mode_list = QListWidget()
+        self._mode_list.setItemDelegate(RichTextDelegate())
         self._mode_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         layout.addWidget(self._mode_list, 1)
 
@@ -288,6 +335,11 @@ class GitHubBrowserDialog(QDialog):
         self._select_none_btn.clicked.connect(self._select_none)
         button_layout.addWidget(self._select_none_btn)
 
+        self._remove_btn = QPushButton("Remove Selected")
+        self._remove_btn.clicked.connect(self._remove_selected)
+        self._remove_btn.setEnabled(False)
+        button_layout.addWidget(self._remove_btn)
+
         button_layout.addStretch()
 
         self._download_btn = QPushButton("Download Selected")
@@ -301,13 +353,24 @@ class GitHubBrowserDialog(QDialog):
 
         layout.addLayout(button_layout)
 
+    def _on_platform_changed(self):
+        """Handle platform change - refetch from GitHub."""
+        self._fetch_modes()
+
     def _fetch_modes(self):
         """Fetch mode list from GitHub."""
         self._mode_list.clear()
+        self._modes = []
         self._status_label.setText("Loading modes from GitHub...")
+        self._status_label.setStyleSheet("color: gray;")
         self._download_btn.setEnabled(False)
+        self._remove_btn.setEnabled(False)
 
-        self._fetcher = GitHubFetcher(self._os_version, self._local_modes_path)
+        # Get selected platform's OS versions
+        platform_name = self._platform_combo.currentText()
+        os_versions = PLATFORMS.get(platform_name, ["v3"])
+
+        self._fetcher = GitHubFetcher(os_versions, self._modes_base_path)
         self._fetcher.finished.connect(self._on_modes_fetched)
         self._fetcher.error.connect(self._on_fetch_error)
         self._fetcher.start()
@@ -318,10 +381,13 @@ class GitHubBrowserDialog(QDialog):
         self._populate_list()
 
         downloaded = sum(1 for m in modes if m.is_downloaded)
+        platform = self._platform_combo.currentText()
         self._status_label.setText(
-            f"Found {len(modes)} modes ({downloaded} already downloaded)"
+            f"Found {len(modes)} {platform} modes ({downloaded} already downloaded)"
         )
+        self._status_label.setStyleSheet("color: gray;")
         self._download_btn.setEnabled(True)
+        self._remove_btn.setEnabled(True)
 
     def _on_fetch_error(self, error: str):
         """Handle fetch error."""
@@ -329,12 +395,27 @@ class GitHubBrowserDialog(QDialog):
         self._status_label.setStyleSheet("color: red;")
 
     def _populate_list(self):
-        """Populate the mode list."""
+        """Populate the mode list with filtering and sorting."""
         self._mode_list.clear()
         search_text = self._search_input.text().lower()
         show_downloaded = self._show_downloaded.isChecked()
 
-        for mode in self._modes:
+        # Get sort settings
+        sort_name = self._sort_combo.currentText()
+        sort_field, sort_order = SORT_OPTIONS.get(sort_name, ("name", "asc"))
+        reverse = (sort_order == "desc")
+
+        # Sort modes
+        def sort_key(m):
+            if sort_field == "name":
+                return m.name.lower()
+            elif sort_field == "is_downloaded":
+                return 1 if m.is_downloaded else 0
+            return m.name.lower()
+
+        sorted_modes = sorted(self._modes, key=sort_key, reverse=reverse)
+
+        for mode in sorted_modes:
             # Filter by search text
             if search_text and search_text not in mode.name.lower():
                 continue
@@ -343,21 +424,31 @@ class GitHubBrowserDialog(QDialog):
             if not show_downloaded and mode.is_downloaded:
                 continue
 
-            item = QListWidgetItem(mode.name)
+            item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, mode)
 
-            if mode.is_downloaded:
-                item.setText(f"{mode.name}  [Downloaded]")
-                item.setForeground(Qt.GlobalColor.gray)
+            # Build HTML with colored badges
+            html_parts = [f"<span>{mode.name}</span>"]
 
+            # Add OS version badge (colored)
+            if mode.os_version == "v2":
+                html_parts.append('<span style="color: #2e8b57;">[v2]</span>')  # Sea green
+            else:
+                html_parts.append('<span style="color: #4169e1;">[v3]</span>')  # Royal blue
+
+            # Add Downloaded badge (gray)
+            if mode.is_downloaded:
+                html_parts.append('<span style="color: #808080;">[Downloaded]</span>')
+
+            item.setText("  ".join(html_parts))
             self._mode_list.addItem(item)
 
     def _filter_modes(self):
-        """Filter the mode list based on search and checkbox."""
+        """Filter the mode list based on search, sort, and checkbox."""
         self._populate_list()
 
     def _select_all(self):
-        """Select all visible items."""
+        """Select all visible items that aren't downloaded."""
         for i in range(self._mode_list.count()):
             item = self._mode_list.item(i)
             mode = item.data(Qt.ItemDataRole.UserRole)
@@ -367,6 +458,91 @@ class GitHubBrowserDialog(QDialog):
     def _select_none(self):
         """Deselect all items."""
         self._mode_list.clearSelection()
+
+    def _is_mode_modified(self, mode_path: Path) -> bool:
+        """Check if any file in mode folder was modified after folder creation."""
+        if not mode_path.exists():
+            return False
+
+        # Get folder creation time
+        folder_ctime = mode_path.stat().st_ctime
+
+        # Check all files recursively
+        for file_path in mode_path.rglob('*'):
+            if file_path.is_file():
+                # 60s buffer for extraction time
+                if file_path.stat().st_mtime > folder_ctime + 60:
+                    return True
+        return False
+
+    def _remove_selected(self):
+        """Remove selected downloaded modes from local storage."""
+        selected_modes = []
+        for item in self._mode_list.selectedItems():
+            mode = item.data(Qt.ItemDataRole.UserRole)
+            if mode.is_downloaded:
+                selected_modes.append(mode)
+
+        if not selected_modes:
+            QMessageBox.information(
+                self, "No Selection",
+                "Please select downloaded modes to remove."
+            )
+            return
+
+        # Find mode paths and check for modifications
+        mode_paths = []
+        modified_modes = []
+        for mode in selected_modes:
+            # Determine path based on mode's OS version
+            if mode.os_version == "v2":
+                target_base = self._modes_base_path / 'V2'
+            else:
+                target_base = self._modes_base_path / 'V3'
+
+            mode_path = target_base / mode.name
+            if mode_path.exists() and mode_path.is_dir():
+                mode_paths.append((mode, mode_path))
+                if self._is_mode_modified(mode_path):
+                    modified_modes.append(mode.name)
+
+        if not mode_paths:
+            return
+
+        # Build confirmation message
+        if modified_modes:
+            modified_list = "\n  • ".join(modified_modes[:5])
+            more_text = f"\n  • ...and {len(modified_modes) - 5} more" if len(modified_modes) > 5 else ""
+            msg = (f"Remove {len(mode_paths)} mode(s) from local storage?\n\n"
+                   f"⚠️ The following mode(s) appear to have been modified:\n"
+                   f"  • {modified_list}{more_text}\n\n"
+                   "Local changes will be lost permanently.")
+        else:
+            msg = (f"Remove {len(mode_paths)} mode(s) from local storage?\n\n"
+                   "This will delete the mode folders permanently.")
+
+        reply = QMessageBox.question(
+            self, "Confirm Removal", msg,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        # Remove modes
+        removed = 0
+        for mode, mode_path in mode_paths:
+            shutil.rmtree(mode_path)
+            removed += 1
+
+        # Update status and refresh
+        self._status_label.setText(f"Removed {removed} mode(s)")
+        self._status_label.setStyleSheet("color: green;")
+
+        # Refresh to update is_downloaded flags
+        self._fetch_modes()
+
+        # Notify main window to rescan modes
+        self.modes_downloaded.emit()
 
     def _download_selected(self):
         """Download selected modes."""
@@ -396,10 +572,7 @@ class GitHubBrowserDialog(QDialog):
                 return
 
         # Disable UI during download
-        self._mode_list.setEnabled(False)
-        self._download_btn.setEnabled(False)
-        self._select_all_btn.setEnabled(False)
-        self._select_none_btn.setEnabled(False)
+        self._set_ui_enabled(False)
 
         # Show progress
         self._progress_bar.setVisible(True)
@@ -407,13 +580,23 @@ class GitHubBrowserDialog(QDialog):
         self._progress_bar.setValue(0)
 
         # Start download
-        self._downloader = ModeDownloader(
-            selected_modes, self._os_version, self._local_modes_path
-        )
+        self._downloader = ModeDownloader(selected_modes, self._modes_base_path)
         self._downloader.progress.connect(self._on_download_progress)
         self._downloader.finished.connect(self._on_download_finished)
         self._downloader.error.connect(self._on_download_error)
         self._downloader.start()
+
+    def _set_ui_enabled(self, enabled: bool):
+        """Enable or disable UI elements."""
+        self._mode_list.setEnabled(enabled)
+        self._download_btn.setEnabled(enabled)
+        self._remove_btn.setEnabled(enabled)
+        self._select_all_btn.setEnabled(enabled)
+        self._select_none_btn.setEnabled(enabled)
+        self._platform_combo.setEnabled(enabled)
+        self._sort_combo.setEnabled(enabled)
+        self._search_input.setEnabled(enabled)
+        self._show_downloaded.setEnabled(enabled)
 
     def _on_download_progress(self, current: int, total: int, mode_name: str):
         """Handle download progress."""
@@ -423,10 +606,7 @@ class GitHubBrowserDialog(QDialog):
     def _on_download_finished(self, success_count: int, fail_count: int):
         """Handle download completion."""
         # Re-enable UI
-        self._mode_list.setEnabled(True)
-        self._download_btn.setEnabled(True)
-        self._select_all_btn.setEnabled(True)
-        self._select_none_btn.setEnabled(True)
+        self._set_ui_enabled(True)
         self._progress_bar.setVisible(False)
 
         if fail_count == 0:
@@ -446,10 +626,7 @@ class GitHubBrowserDialog(QDialog):
 
     def _on_download_error(self, error: str):
         """Handle download error."""
-        self._mode_list.setEnabled(True)
-        self._download_btn.setEnabled(True)
-        self._select_all_btn.setEnabled(True)
-        self._select_none_btn.setEnabled(True)
+        self._set_ui_enabled(True)
         self._progress_bar.setVisible(False)
 
         self._status_label.setText(f"Download error: {error}")
