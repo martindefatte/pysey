@@ -338,3 +338,121 @@ class ModeLoader:
             self.reload_mode(self._current_mode)
             return self._current_mode
         return None
+
+    def preload_all_modes(self, screen=None, os_obj=None) -> None:
+        """Pre-load all modes into sys.modules for meta-mode support.
+
+        Meta-modes like Randomizer access other modes via sys.modules[folder_name].
+        This loads all modes upfront, calls their setup() to initialize variables,
+        and registers them by their folder names.
+
+        Also wraps draw() functions to handle both calling conventions:
+        - v2 style: draw(screen, etc)
+        - v3 style: draw(eyesy)
+
+        Args:
+            screen: Pygame surface for modes that need it during setup
+            os_obj: OS object (ETC/Eyesy) to pass to setup()
+        """
+        import inspect
+
+        def needs_screen_arg(func):
+            """Check if function expects screen as first argument."""
+            try:
+                sig = inspect.signature(func)
+                params = list(sig.parameters.keys())
+                return len(params) >= 2 or (params and params[0] == 'screen')
+            except (ValueError, TypeError):
+                return False
+
+        def make_adaptive_draw(original_draw):
+            """Wrap draw function to accept both (screen, etc) and (eyesy) calls."""
+            if needs_screen_arg(original_draw):
+                # Already v2 style, return as-is
+                return original_draw
+            else:
+                # v3 style - wrap to accept (screen, etc) but only pass etc
+                def adaptive_draw(screen, etc):
+                    # v3-style modes expect eyesy.screen to be set
+                    etc.screen = screen
+                    return original_draw(etc)
+                return adaptive_draw
+
+        print(f"Pre-loading all {len(self._modes)} modes for meta-mode support...")
+
+        # Save original OS state if we have an OS object
+        original_mode_root = None
+        original_auto_clear = None
+        if os_obj:
+            if hasattr(os_obj, 'mode_root'):
+                original_mode_root = os_obj.mode_root
+            if hasattr(os_obj, 'auto_clear'):
+                original_auto_clear = os_obj.auto_clear
+
+        setup_count = 0
+        for mode in self._modes:
+            # Load if not already loaded
+            if mode.draw is None and mode.error is None:
+                self.load_mode(mode)
+
+            # Register by folder name in sys.modules (for meta-mode access)
+            if mode.module is not None:
+                # Wrap the draw function to handle both calling conventions
+                if hasattr(mode.module, 'draw') and mode.module.draw is not None:
+                    mode.module.draw = make_adaptive_draw(mode.module.draw)
+                sys.modules[mode.name] = mode.module
+
+                # Call setup() to initialize mode variables (required for Randomizer)
+                if screen is not None and os_obj is not None and mode.setup is not None:
+                    try:
+                        # Set mode_root to this mode's actual path
+                        mode_path = str(mode.path.parent)
+                        os_obj.mode_root = mode_path
+
+                        # Call setup to initialize mode globals
+                        if needs_screen_arg(mode.setup):
+                            mode.setup(screen, os_obj)
+                        else:
+                            mode.setup(os_obj)
+                        setup_count += 1
+                    except Exception as e:
+                        print(f"  Setup warning for {mode.name}: {e}")
+
+        # Restore original OS state
+        if os_obj:
+            if original_mode_root is not None:
+                os_obj.mode_root = original_mode_root
+            if original_auto_clear is not None:
+                os_obj.auto_clear = original_auto_clear
+
+        loaded_count = sum(1 for m in self._modes if m.module is not None)
+        print(f"  Pre-loaded {loaded_count} modes, called setup() on {setup_count}")
+
+    def get_mode_names(self) -> List[str]:
+        """Get list of all mode folder names (for etc.mode_names)."""
+        return [mode.name for mode in self._modes]
+
+    def get_modes_path(self) -> str:
+        """Get base path to modes directory with trailing slash."""
+        os_folder = self._get_os_folder()
+        path = str(self.modes_base_path / os_folder)
+        if not path.endswith('/'):
+            path += '/'
+        return path
+
+    def get_mode_path(self, mode_name: str) -> str:
+        """Get the actual path for a mode by name.
+
+        This handles modes that may be in different directories
+        (V2/ vs Custom/V2/).
+
+        Args:
+            mode_name: The mode folder name
+
+        Returns:
+            Full path to mode directory, or empty string if not found
+        """
+        for mode in self._modes:
+            if mode.name == mode_name:
+                return str(mode.path.parent)
+        return ""

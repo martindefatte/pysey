@@ -50,25 +50,40 @@ class PygameWidget(QWidget):
         self.setMinimumSize(640, 360)  # Half of native resolution
 
         # Initialize pygame for offscreen rendering at native resolution
+        # Two surfaces: one for modes (clean), one for display (with OSD)
         pygame.init()
-        self._surface = pygame.Surface((self._native_width, self._native_height))
-        self._surface.fill((0, 0, 0))
+        self._mode_surface = pygame.Surface((self._native_width, self._native_height))
+        self._mode_surface.fill((0, 0, 0))
+        self._display_surface = pygame.Surface((self._native_width, self._native_height))
+        self._display_surface.fill((0, 0, 0))
 
         # Set initial size
         self.resize(width, height)
 
     @property
     def surface(self) -> pygame.Surface:
-        """Get the pygame surface for rendering (always native resolution)."""
-        return self._surface
+        """Get the mode surface for rendering (always native resolution).
+
+        This is what modes draw to - it never has OSD on it.
+        """
+        return self._mode_surface
+
+    @property
+    def display_surface(self) -> pygame.Surface:
+        """Get the display surface (mode + OSD composited)."""
+        return self._display_surface
 
     def update_display(self):
-        """Convert pygame surface to QImage and update."""
-        # Get raw pixel data from pygame surface (native resolution)
-        data = pygame.image.tostring(self._surface, 'RGB')
+        """Convert display surface to QImage and update."""
+        # Get raw pixel data from display surface (native resolution)
+        data = pygame.image.tostring(self._display_surface, 'RGB')
         self._image = QImage(data, self._native_width, self._native_height,
                             self._native_width * 3, QImage.Format.Format_RGB888)
         self.update()
+
+    def composite_for_display(self):
+        """Copy mode surface to display surface for OSD overlay."""
+        self._display_surface.blit(self._mode_surface, (0, 0))
 
     def paintEvent(self, event):
         """Paint the pygame surface scaled to fill widget."""
@@ -698,6 +713,7 @@ class EyesyMainWindow(QMainWindow):
         mode = self.emulator.mode_loader.reload_current()
         if mode:
             self.emulator._current_mode = mode
+            self.emulator._os.mode = mode.name
             self.emulator._mode_initialized = False
             self._update_status()
             print(f"Reloaded: {mode.name}")
@@ -811,14 +827,28 @@ class EyesyMainWindow(QMainWindow):
             # Update mode loader to scan correct folder
             self.emulator.mode_loader.os_version = version
             self.emulator.mode_loader.scan_modes()
+
+            # Pre-load all modes for meta-mode support
+            # Pass surface and OS so setup() can be called to initialize mode globals
+            self.emulator.mode_loader.preload_all_modes(
+                self._pygame_widget.surface,
+                self.emulator._os
+            )
+            self.emulator._os.mode_names = self.emulator.mode_loader.get_mode_names()
+            self.emulator._os.MODES_PATH = self.emulator.mode_loader.get_modes_path()
+            if hasattr(self.emulator._os, 'set_mode_path_lookup'):
+                self.emulator._os.set_mode_path_lookup(self.emulator.mode_loader.get_mode_path)
+
             # Select first mode in new list or clear if none
             if self.emulator.mode_loader.mode_count > 0:
                 self.emulator.mode_loader.select_mode(0)
                 self.emulator._current_mode = self.emulator.mode_loader.current_mode
+                self.emulator._os.mode = self.emulator._current_mode.name
                 self.emulator._mode_initialized = False
             else:
                 # No modes for this OS - clear current mode
                 self.emulator._current_mode = None
+                self.emulator._os.mode = ""
                 self.emulator._mode_initialized = False
             self._update_status()
             self._update_setlist_menu()
@@ -853,6 +883,18 @@ class EyesyMainWindow(QMainWindow):
     def _refresh_modes(self):
         """Refresh mode list after downloading new modes."""
         self.emulator.mode_loader.scan_modes()
+
+        # Pre-load all modes for meta-mode support
+        # Pass surface and OS so setup() can be called to initialize mode globals
+        self.emulator.mode_loader.preload_all_modes(
+            self._pygame_widget.surface,
+            self.emulator._os
+        )
+        self.emulator._os.mode_names = self.emulator.mode_loader.get_mode_names()
+        self.emulator._os.MODES_PATH = self.emulator.mode_loader.get_modes_path()
+        if hasattr(self.emulator._os, 'set_mode_path_lookup'):
+            self.emulator._os.set_mode_path_lookup(self.emulator.mode_loader.get_mode_path)
+
         self._update_status()
         self._status_bar.showMessage("Modes refreshed", 2000)
 
@@ -909,6 +951,7 @@ class EyesyMainWindow(QMainWindow):
             if mode.name == item.name:
                 self.emulator.mode_loader.select_mode(i)
                 self.emulator._current_mode = self.emulator.mode_loader.current_mode
+                self.emulator._os.mode = self.emulator._current_mode.name
                 self.emulator._mode_initialized = False
                 self._update_status()
                 return True
@@ -922,6 +965,7 @@ class EyesyMainWindow(QMainWindow):
         mode = self.emulator.mode_loader.select_mode(index)
         if mode:
             self.emulator._current_mode = mode
+            self.emulator._os.mode = mode.name
             self.emulator._mode_initialized = False
             self._update_status()
 
@@ -942,9 +986,12 @@ class EyesyMainWindow(QMainWindow):
         """Toggle persist (trails) mode."""
         self._persist = not self._persist
         self._persist_action.setChecked(self._persist)
-        # Set auto_clear on the OS object (inverse of persist)
+        # Set persist on the OS object (this also syncs auto_clear in V2 OS)
         if self.emulator._os:
-            self.emulator._os.auto_clear = not self._persist
+            if hasattr(self.emulator._os, 'persist'):
+                self.emulator._os.persist = self._persist
+            else:
+                self.emulator._os.auto_clear = not self._persist
         self._status_bar.showMessage(f"Persist: {'ON' if self._persist else 'OFF'}", 2000)
 
     def _save_scene(self, scene_num: int):
@@ -1099,9 +1146,12 @@ class EyesyMainWindow(QMainWindow):
                     mode_dir = str(self.emulator._current_mode.path.parent)
                     self.emulator._os.mode_root = mode_dir
 
-                    # Reset auto_clear to match UI persist state (not mode's preference)
+                    # Reset persist/auto_clear to match UI persist state (not mode's preference)
                     # This prevents modes that set auto_clear=False from affecting other modes
-                    self.emulator._os.auto_clear = not self._persist
+                    if hasattr(self.emulator._os, 'persist'):
+                        self.emulator._os.persist = self._persist
+                    else:
+                        self.emulator._os.auto_clear = not self._persist
 
                     # Call setup if it exists
                     if self.emulator._current_mode.setup:
@@ -1140,36 +1190,22 @@ class EyesyMainWindow(QMainWindow):
                 self._pygame_widget.surface.fill((20, 20, 40))
                 font = pygame.font.SysFont("monospace", 24)
                 text = font.render("EYESY Emulator - Press Cmd+B for modes", True, (100, 100, 150))
-                x = (self._pygame_widget._width - text.get_width()) // 2
+                x = (self._pygame_widget._native_width - text.get_width()) // 2
                 self._pygame_widget.surface.blit(text, (x, 300))
 
             # Reset trigger
             self.emulator._os.trigger = False
             self.emulator.audio_manager.reset_trigger()
 
-            # Render OSD overlay if enabled, or clear its area if just hidden
+            # Composite mode surface to display surface (clean copy)
+            # This ensures modes never see OSD content
+            self._pygame_widget.composite_for_display()
+
+            # Render OSD overlay on display surface (not mode surface)
             if self._show_osd:
                 self._render_osd()
-                self._osd_was_visible = True
-            elif self._osd_was_visible:
-                # OSD was just hidden - clear its area so it doesn't linger
-                # when mode has auto_clear=False (e.g., Color Bars with persistence)
-                pygame.draw.rect(self._pygame_widget.surface, (0, 0, 0), (20, 20, 400, 520))
-                self._osd_was_visible = False
 
-            # Render Help overlay if enabled, or clear its area if just hidden
-            if self._help_visible:
-                self._render_help()
-                self._help_was_visible = True
-            elif self._help_was_visible:
-                # Help was just hidden - clear its area
-                screen_w, screen_h = self._pygame_widget.surface.get_size()
-                help_w, help_h = 480, 280
-                help_x = (screen_w - help_w) // 2
-                help_y = (screen_h - help_h) // 2
-                pygame.draw.rect(self._pygame_widget.surface, (0, 0, 0), (help_x, help_y, help_w, help_h))
-                self._help_was_visible = False
-
+            # Render Help overlay on display surface (not mode surface)
             # Update Qt display
             self._pygame_widget.update_display()
 
@@ -1183,8 +1219,8 @@ class EyesyMainWindow(QMainWindow):
             traceback.print_exc()
 
     def _render_osd(self):
-        """Render the OSD overlay showing settings at a glance."""
-        surface = self._pygame_widget.surface
+        """Render the OSD overlay on display surface (not mode surface)."""
+        surface = self._pygame_widget.display_surface
 
         # Initialize fonts if needed
         if self._osd_font is None:
@@ -1386,11 +1422,11 @@ class EyesyMainWindow(QMainWindow):
         surface.blit(overlay, (20, 20))
 
     def _render_help(self):
-        """Render the keyboard shortcuts help overlay (? key toggle)."""
+        """Render the keyboard shortcuts help overlay on display surface."""
         if not self._help_visible:
             return
 
-        surface = self._pygame_widget.surface
+        surface = self._pygame_widget.display_surface
 
         # Initialize fonts if needed (same as OSD)
         if self._osd_font is None:
@@ -1630,6 +1666,7 @@ class EyesyMainWindow(QMainWindow):
             mode = self.emulator.mode_loader.previous_mode()
             if mode:
                 self.emulator._current_mode = mode
+                self.emulator._os.mode = mode.name
                 self.emulator._mode_initialized = False
                 self._update_status()
             return
@@ -1637,6 +1674,7 @@ class EyesyMainWindow(QMainWindow):
             mode = self.emulator.mode_loader.next_mode()
             if mode:
                 self.emulator._current_mode = mode
+                self.emulator._os.mode = mode.name
                 self.emulator._mode_initialized = False
                 self._update_status()
             return

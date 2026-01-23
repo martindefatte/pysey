@@ -103,6 +103,9 @@ class QtEmulator:
         # Initialize pygame for offscreen use
         import pygame
         pygame.init()
+        # Initialize a dummy display so convert() and convert_alpha() work
+        # This is needed for modes that load images in setup()
+        pygame.display.set_mode((settings.display_width, settings.display_height))
 
         # Core components (skip screen_manager - Qt handles display)
         from core.mode_loader import ModeLoader
@@ -152,9 +155,24 @@ class QtEmulator:
 
         # Scan for modes
         self.mode_loader.scan_modes()
+
+        # Pre-load all modes for meta-mode support (e.g., Randomizer)
+        # Pass surface and OS so setup() can be called to initialize mode globals
+        self.mode_loader.preload_all_modes(surface, self._os)
+
+        # Set OS properties for meta-mode support
+        self._os.mode_names = self.mode_loader.get_mode_names()
+        self._os.MODES_PATH = self.mode_loader.get_modes_path()
+
+        # Set up mode path lookup for meta-modes (handles V2/ vs Custom/V2/)
+        if hasattr(self._os, 'set_mode_path_lookup'):
+            self._os.set_mode_path_lookup(self.mode_loader.get_mode_path)
+
         if self.mode_loader.mode_count > 0:
             self.mode_loader.select_mode(0)
             self._current_mode = self.mode_loader.current_mode
+            # Set current mode name for meta-modes
+            self._os.mode = self._current_mode.name
 
         # Initialize audio
         self._init_audio()
@@ -200,6 +218,14 @@ class QtEmulator:
         # Restore knob values
         for i, value in enumerate(knob_values, 1):
             self._os.set_knob(i, value)
+
+        # Set up meta-mode support on new OS instance
+        if hasattr(self._os, 'mode_names'):
+            self._os.mode_names = self.mode_loader.get_mode_names()
+        if hasattr(self._os, 'MODES_PATH'):
+            self._os.MODES_PATH = self.mode_loader.get_modes_path()
+        if hasattr(self._os, 'set_mode_path_lookup'):
+            self._os.set_mode_path_lookup(self.mode_loader.get_mode_path)
 
         # Reset mode initialization
         self._mode_initialized = False

@@ -4,7 +4,7 @@ This implements the ETC class API as used by OSv2/pygame modes.
 Features: mono audio, audio_trig property, simple HSV color_picker.
 """
 import colorsys
-from typing import Tuple
+from typing import Tuple, List
 import numpy as np
 
 from .base import EyesyOS
@@ -32,6 +32,13 @@ class ETC(EyesyOS):
         # Mode info (v2 stores this)
         self._mode_name: str = ""
         self._mode_root: str = ""
+        self._mode: str = ""  # Current mode folder name (for meta-modes)
+        self._mode_names: List[str] = []  # All mode folder names
+        self._modes_path: str = ""  # Base path to modes directory
+
+        # Resolution (settable for meta-modes that backup/restore)
+        self._xres: int = self.SCREEN_WIDTH
+        self._yres: int = self.SCREEN_HEIGHT
 
         # MIDI state (v2 API)
         self._midi_note_new: bool = False
@@ -175,13 +182,21 @@ class ETC(EyesyOS):
 
     @property
     def xres(self) -> int:
-        """Screen width in pixels (v2 API)."""
-        return self.SCREEN_WIDTH
+        """Screen width in pixels (v2 API, settable for meta-modes)."""
+        return self._xres
+
+    @xres.setter
+    def xres(self, value: int) -> None:
+        self._xres = value
 
     @property
     def yres(self) -> int:
-        """Screen height in pixels (v2 API)."""
-        return self.SCREEN_HEIGHT
+        """Screen height in pixels (v2 API, settable for meta-modes)."""
+        return self._yres
+
+    @yres.setter
+    def yres(self, value: int) -> None:
+        self._yres = value
 
     @property
     def persist(self) -> bool:
@@ -210,7 +225,73 @@ class ETC(EyesyOS):
 
     @mode_root.setter
     def mode_root(self, value: str) -> None:
+        import os
+        # If the path doesn't exist, try to find the correct path
+        # This handles meta-modes like Randomizer that construct paths
+        # assuming all modes are in MODES_PATH, but some may be in Custom/
+        if value and not os.path.isdir(value.rstrip('/')):
+            # Extract mode name from path (last component)
+            mode_name = value.rstrip('/').split('/')[-1]
+            # Try to look up the correct path
+            if hasattr(self, '_mode_path_lookup') and self._mode_path_lookup:
+                correct_path = self._mode_path_lookup(mode_name)
+                if correct_path:
+                    value = correct_path + '/' if not correct_path.endswith('/') else correct_path
         self._mode_root = value
+
+    @property
+    def mode(self) -> str:
+        """Current mode folder name (for meta-modes like Randomizer)."""
+        return self._mode
+
+    @mode.setter
+    def mode(self, value: str) -> None:
+        self._mode = value
+
+    @property
+    def mode_names(self) -> List[str]:
+        """List of all mode folder names (for meta-modes)."""
+        return self._mode_names
+
+    @mode_names.setter
+    def mode_names(self, value: List[str]) -> None:
+        self._mode_names = value
+
+    @property
+    def MODES_PATH(self) -> str:
+        """Base path to modes directory with trailing slash."""
+        return self._modes_path
+
+    @MODES_PATH.setter
+    def MODES_PATH(self, value: str) -> None:
+        self._modes_path = value
+
+    def get_mode_root(self, mode_name: str) -> str:
+        """Get the root path for a mode by name.
+
+        This is used by meta-modes like Randomizer to find the correct
+        path for nested modes, which may be in different directories
+        (V2/ vs Custom/V2/).
+
+        Args:
+            mode_name: The mode folder name
+
+        Returns:
+            Path to mode directory with trailing slash, or empty string if not found
+        """
+        # This is set by the emulator with a lookup function
+        if hasattr(self, '_mode_path_lookup') and self._mode_path_lookup:
+            path = self._mode_path_lookup(mode_name)
+            if path:
+                if not path.endswith('/'):
+                    path += '/'
+                return path
+        # Fallback to basic path construction
+        return self._modes_path + mode_name + "/"
+
+    def set_mode_path_lookup(self, lookup_func) -> None:
+        """Set the function used to look up mode paths by name."""
+        self._mode_path_lookup = lookup_func
 
     def post_draw(self) -> None:
         """Called after mode's draw function."""

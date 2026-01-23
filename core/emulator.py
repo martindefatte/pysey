@@ -179,9 +179,27 @@ class Emulator:
 
         # Scan for modes
         self.mode_loader.scan_modes()
+
+        # Pre-load all modes for meta-mode support (e.g., Randomizer)
+        # Pass screen and OS so setup() can be called to initialize mode globals
+        self.mode_loader.preload_all_modes(
+            self.screen_manager.mode_surface,
+            self._os
+        )
+
+        # Set OS properties for meta-mode support
+        self._os.mode_names = self.mode_loader.get_mode_names()
+        self._os.MODES_PATH = self.mode_loader.get_modes_path()
+
+        # Set up mode path lookup for meta-modes (handles V2/ vs Custom/V2/)
+        if hasattr(self._os, 'set_mode_path_lookup'):
+            self._os.set_mode_path_lookup(self.mode_loader.get_mode_path)
+
         if self.mode_loader.mode_count > 0:
             self.mode_loader.select_mode(0)
             self._current_mode = self.mode_loader.current_mode
+            # Set current mode name for meta-modes
+            self._os.mode = self._current_mode.name
 
         # Initialize audio
         self._init_audio()

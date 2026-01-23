@@ -11,11 +11,12 @@
 
 ---
 
-## Current State (2026-01-22)
+## Current State (2026-01-23)
 
 ### What Works
 - Core emulator loop at 30 FPS
 - OS v2.1 (ETC) and v3.1 (Eyesy) mode compatibility
+- Meta-modes like Randomizer (dynamically load and execute other modes)
 - Audio input via sounddevice (microphone, virtual devices like Loopback/BlackHole)
 - Keyboard and mouse controls
 - Native macOS menu bar (Qt-based)
@@ -170,6 +171,42 @@ Qt paints pygame surface to window
 ---
 
 ## Recent Changes (Session 2026-01-23)
+
+### Meta-Mode Support (Randomizer)
+
+Meta-modes like "Randomizer O+-TR 2" dynamically load and execute other modes. This required several fixes:
+
+1. **Call setup() during preload** - `preload_all_modes()` now accepts `screen` and `os_obj` parameters and calls each mode's `setup()` function to initialize global variables. Without this, modes called by Randomizer would crash with `NameError` (e.g., "x110 is not defined").
+
+2. **Save/restore OS state during preload** - `preload_all_modes()` saves and restores `mode_root` and `auto_clear` so that calling setup() on all modes doesn't corrupt state.
+
+3. **Adaptive draw wrappers** - Mode draw functions are wrapped to handle both v2-style `draw(screen, etc)` and v3-style `draw(eyesy)` calling conventions.
+
+4. **pygame.display.set_mode() for image loading** - Added dummy display initialization so `pygame.image.load().convert()` and `.convert_alpha()` work (required by modes that load images in setup).
+
+**Files modified:**
+- `core/mode_loader.py:342-429` - `preload_all_modes()` implementation
+- `main_qt.py:104-108` - pygame display initialization
+- `main_qt.py:161` - pass surface and OS to preload
+- `ui/qt_window.py` - pass surface and OS after OS switch and mode refresh
+
+### Known Limitation: Persist + Randomizer
+
+**Persist mode (P key) behaves differently when Randomizer is active.** This is expected behavior due to how Randomizer works:
+
+Randomizer has its own "veil" effect (lines 157-161 of its main.py):
+```python
+veil = pygame.Surface((1280,720))
+veil.set_alpha(int(etc.knob4 * 200))
+veil.fill((etc.bg_color[0],etc.bg_color[1],etc.bg_color[2]))
+screen.blit(veil, (0,0))
+```
+
+This veil draws a semi-transparent overlay AFTER each nested mode draws, every frame. When persist is ON:
+- Without Randomizer: Shapes accumulate at full brightness
+- With Randomizer: Shapes accumulate but the veil causes exponential decay (older content fades)
+
+This is by design in Randomizer to create smooth visual transitions between random modes. The persist setting IS working (screen isn't cleared), but the veil's per-frame fade prevents the dense buildup you see with persist on other modes.
 
 ### Typography & OSD Improvements
 1. **JetBrains Mono font** - Replaced system monospace font with JetBrains Mono for improved legibility at small sizes. Font bundled in `assets/fonts/` with OFL license (`ui/qt_window.py:1165-1173`).
