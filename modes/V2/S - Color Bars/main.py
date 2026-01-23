@@ -6,15 +6,17 @@ Knobs:
 - Knob2: Bar width
 - Knob3: Base hue
 - Knob4: Hue spread
-- Knob5: Persistence (trails)
+- Knob5: Fade amount (when persist is on)
+
+Note: Persistence/trails controlled by user via P key (persist toggle),
+not by the mode. This matches C&G hardware behavior.
 """
 import pygame
 
 
 def setup(eyesy):
     """Called once when mode is loaded."""
-    # Enable persistence by default
-    eyesy.auto_clear = False
+    pass
 
 
 def draw(eyesy):
@@ -24,24 +26,19 @@ def draw(eyesy):
     bar_width_ratio = 0.5 + eyesy.knob2 * 0.5  # 0.5-1.0 of available space
     base_hue = eyesy.knob3
     hue_spread = eyesy.knob4  # 0-1 spread across bars
-    persistence = eyesy.knob5  # 0 = no trails, 1 = full trails
+    fade_amount = eyesy.knob5  # 0 = no fade, 1 = heavy fade (only visible with persist on)
 
     # Screen dimensions
     width = eyesy.screen.get_width()
     height = eyesy.screen.get_height()
 
-    # Handle persistence
-    if persistence < 0.5:
-        eyesy.auto_clear = True
-        eyesy.bg_color = (0, 0, 0)
-    else:
-        eyesy.auto_clear = False
-        # Fade effect
-        fade = int((1 - persistence) * 40)
-        if fade > 0:
-            fade_surface = pygame.Surface((width, height), pygame.SRCALPHA)
-            fade_surface.fill((0, 0, 0, fade))
-            eyesy.screen.blit(fade_surface, (0, 0))
+    # Optional fade effect (only meaningful when persist is on)
+    # This lets user control trail decay without mode touching auto_clear
+    if fade_amount > 0:
+        fade = int(fade_amount * 40)
+        fade_surface = pygame.Surface((width, height), pygame.SRCALPHA)
+        fade_surface.fill((0, 0, 0, fade))
+        eyesy.screen.blit(fade_surface, (0, 0))
 
     # Calculate bar dimensions
     bar_spacing = width / num_bars

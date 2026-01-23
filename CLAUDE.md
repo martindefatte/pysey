@@ -22,7 +22,7 @@
 - Native macOS menu bar (Qt-based)
 - Mode browser and GitHub downloader for official C&G modes (including subdirectories)
 - Patchstorage browser for community-contributed modes (auto-detects OS version)
-- Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
+- Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json` (including knob positions)
 - Ableton Link tempo sync (requires `aalink` library)
 - Python 2 to Python 3 automatic conversion for official v2 modes
 - OSD overlay (Tab key) works independently of mode effects
@@ -190,11 +190,9 @@ Meta-modes like "Randomizer O+-TR 2" dynamically load and execute other modes. T
 - `main_qt.py:161` - pass surface and OS to preload
 - `ui/qt_window.py` - pass surface and OS after OS switch and mode refresh
 
-### Known Limitation: Persist + Randomizer
+### Randomizer + Persist Behavior
 
-**Persist mode (P key) behaves differently when Randomizer is active.** This is expected behavior due to how Randomizer works:
-
-Randomizer has its own "veil" effect (lines 157-161 of its main.py):
+Randomizer has a "veil" effect controlled by **Knob 4** (lines 157-161 of its main.py):
 ```python
 veil = pygame.Surface((1280,720))
 veil.set_alpha(int(etc.knob4 * 200))
@@ -202,11 +200,42 @@ veil.fill((etc.bg_color[0],etc.bg_color[1],etc.bg_color[2]))
 screen.blit(veil, (0,0))
 ```
 
-This veil draws a semi-transparent overlay AFTER each nested mode draws, every frame. When persist is ON:
-- Without Randomizer: Shapes accumulate at full brightness
-- With Randomizer: Shapes accumulate but the veil causes exponential decay (older content fades)
+**Knob 4 controls trails opacity:**
+- **Knob 4 = 0** → veil alpha 0 (transparent) → **full persistence** (modes layer at full brightness)
+- **Knob 4 = 1** → veil alpha 200 → **rapid fade** (exponential decay of older content)
 
-This is by design in Randomizer to create smooth visual transitions between random modes. The persist setting IS working (screen isn't cleared), but the veil's per-frame fade prevents the dense buildup you see with persist on other modes.
+**To get dense layered visuals like official Patchstorage screenshots:**
+1. Enable Persist (P key)
+2. Set Knob 4 to 0 (fully left)
+
+### Color Bars Mode Fix
+
+**Problem:** The bundled Color Bars mode was manipulating `auto_clear` based on Knob 5. When Randomizer randomly selected Color Bars with a low Knob 5 value, it would set `auto_clear = True`, killing persist for all subsequent modes.
+
+**Fix:** Removed `auto_clear` manipulation from Color Bars (V2 and V3). The mode now:
+- Leaves persist control to the user (P key)
+- Uses Knob 5 for optional fade effect only (visible when persist is on)
+
+**Design principle:** Modes should NOT manipulate `auto_clear`. This matches C&G hardware behavior where persist is user-controlled, not mode-controlled. Modes developed in the emulator should transfer cleanly to real hardware.
+
+**Files modified:**
+- `modes/V2/S - Color Bars/main.py`
+- `modes/V3/S - Color Bars/main.py`
+
+### Knob Settings Persistence
+
+**Problem:** Knob values were only saved on app exit. If the app crashed or was force-quit, knob positions were lost.
+
+**Fix:** Knob values now update in settings immediately when changed via:
+- Keyboard (1-5 to select, Up/Down arrows to adjust)
+- Mouse controller (drag knobs)
+- MIDI controller events
+
+Settings are written to disk on normal app exit.
+
+**Files modified:**
+- `core/emulator.py:355-358` — Added `settings.set_knob()` in `_process_controller_events()`
+- `ui/qt_window.py:1649-1660` — Added `settings.set_knob()` in keyboard Up/Down handling
 
 ### Typography & OSD Improvements
 1. **JetBrains Mono font** - Replaced system monospace font with JetBrains Mono for improved legibility at small sizes. Font bundled in `assets/fonts/` with OFL license (`ui/qt_window.py:1165-1173`).

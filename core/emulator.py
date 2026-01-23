@@ -355,6 +355,7 @@ class Emulator:
             if event.type == EventType.KNOB_CHANGE:
                 if event.knob_index and event.knob_value is not None:
                     self._os.set_knob(event.knob_index, event.knob_value)
+                    self.settings.set_knob(event.knob_index, event.knob_value)
 
             elif event.type == EventType.TRIGGER:
                 self._os.trigger = True

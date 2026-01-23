@@ -1648,11 +1648,15 @@ class EyesyMainWindow(QMainWindow):
         # Arrow keys adjust selected knob
         if key == Qt.Key.Key_Up:
             value = self.emulator._os.get_knob(self._selected_knob)
-            self.emulator._os.set_knob(self._selected_knob, min(1.0, value + 0.02))
+            new_value = min(1.0, value + 0.02)
+            self.emulator._os.set_knob(self._selected_knob, new_value)
+            self.emulator.settings.set_knob(self._selected_knob, new_value)
             return
         elif key == Qt.Key.Key_Down:
             value = self.emulator._os.get_knob(self._selected_knob)
-            self.emulator._os.set_knob(self._selected_knob, max(0.0, value - 0.02))
+            new_value = max(0.0, value - 0.02)
+            self.emulator._os.set_knob(self._selected_knob, new_value)
+            self.emulator.settings.set_knob(self._selected_knob, new_value)
             return
 
         # Space for trigger
