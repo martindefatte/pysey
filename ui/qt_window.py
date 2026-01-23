@@ -210,8 +210,51 @@ class ModeBrowserDialog(QDialog):
         self.accept()
 
 
+class DraggableImageLabel(QLabel):
+    """QLabel that supports drag-and-drop to Finder."""
+
+    def __init__(self, file_path: Path, parent=None):
+        super().__init__(parent)
+        self._file_path = file_path
+        self._drag_start_pos = None
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_start_pos = event.pos()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if not (event.buttons() & Qt.MouseButton.LeftButton):
+            return
+        if self._drag_start_pos is None:
+            return
+        # Check if we've moved enough to start a drag
+        if (event.pos() - self._drag_start_pos).manhattanLength() < 10:
+            return
+
+        # Start drag operation
+        from PyQt6.QtCore import QMimeData, QUrl
+        from PyQt6.QtGui import QDrag
+
+        drag = QDrag(self)
+        mime_data = QMimeData()
+        mime_data.setUrls([QUrl.fromLocalFile(str(self._file_path))])
+        drag.setMimeData(mime_data)
+
+        # Use thumbnail as drag pixmap
+        if self.pixmap():
+            drag.setPixmap(self.pixmap().scaled(
+                100, 56,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            ))
+
+        drag.exec(Qt.DropAction.CopyAction)
+        self._drag_start_pos = None
+
+
 class GrabsViewerDialog(QDialog):
-    """Dialog for viewing recent screen grabs."""
+    """Dialog for viewing recent screen grabs with selection and drag support."""
 
     def __init__(self, grabs_folder: Path, parent=None):
         super().__init__(parent)
@@ -219,9 +262,17 @@ class GrabsViewerDialog(QDialog):
         self.setMinimumSize(700, 550)
         self.resize(750, 600)
         self._grabs_folder = grabs_folder
+        self._selected_items = set()  # Set of selected file paths
+        self._thumb_widgets = {}  # Map path -> widget for selection styling
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(15, 15, 15, 15)
+
+        # Instructions
+        hint = QLabel("Click to select • Drag to Finder to copy • Cmd+Click for multi-select")
+        hint.setStyleSheet("color: #666; font-size: 11px; margin-bottom: 5px;")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(hint)
 
         # Scroll area for thumbnails
         scroll = QScrollArea()
@@ -240,12 +291,20 @@ class GrabsViewerDialog(QDialog):
         # Buttons
         button_layout = QHBoxLayout()
         button_layout.setContentsMargins(0, 10, 0, 0)
+
+        self._delete_btn = QPushButton("Delete Selected")
+        self._delete_btn.clicked.connect(self._delete_selected)
+        self._delete_btn.setEnabled(False)
+        self._delete_btn.setStyleSheet("QPushButton:disabled { color: #666; }")
+
         open_folder_btn = QPushButton("Open in Finder")
         open_folder_btn.clicked.connect(self._open_folder)
         refresh_btn = QPushButton("Refresh")
-        refresh_btn.clicked.connect(self._load_grabs)
+        refresh_btn.clicked.connect(self._refresh)
         close_btn = QPushButton("Close")
         close_btn.clicked.connect(self.accept)
+
+        button_layout.addWidget(self._delete_btn)
         button_layout.addWidget(open_folder_btn)
         button_layout.addWidget(refresh_btn)
         button_layout.addStretch()
@@ -259,6 +318,8 @@ class GrabsViewerDialog(QDialog):
             item = self._grid.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
+
+        self._thumb_widgets.clear()
 
         # Find grab files
         if not self._grabs_folder.exists():
@@ -287,11 +348,12 @@ class GrabsViewerDialog(QDialog):
 
             # Create thumbnail widget
             thumb_widget = QWidget()
+            thumb_widget.setProperty("grab_path", str(grab_path))
             thumb_layout = QVBoxLayout(thumb_widget)
-            thumb_layout.setContentsMargins(0, 0, 0, 0)
+            thumb_layout.setContentsMargins(5, 5, 5, 5)
             thumb_layout.setSpacing(5)
 
-            # Load and scale image
+            # Load and scale image - use draggable label
             pixmap = QPixmap(str(grab_path))
             if not pixmap.isNull():
                 scaled = pixmap.scaled(
@@ -299,17 +361,10 @@ class GrabsViewerDialog(QDialog):
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation
                 )
-                img_label = QLabel()
+                img_label = DraggableImageLabel(grab_path)
                 img_label.setPixmap(scaled)
                 img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                img_label.setStyleSheet("""
-                    QLabel {
-                        border: 1px solid #444;
-                        border-radius: 4px;
-                        padding: 2px;
-                        background-color: #1a1a1a;
-                    }
-                """)
+                img_label.setCursor(Qt.CursorShape.OpenHandCursor)
                 thumb_layout.addWidget(img_label)
 
             # Filename label (shortened - just show time portion)
@@ -321,7 +376,100 @@ class GrabsViewerDialog(QDialog):
             name_label.setStyleSheet("font-size: 11px; color: #888;")
             thumb_layout.addWidget(name_label)
 
+            # Make widget clickable for selection
+            thumb_widget.mousePressEvent = lambda e, p=grab_path, w=thumb_widget: self._on_thumb_click(e, p, w)
+
+            # Store reference for selection styling
+            self._thumb_widgets[grab_path] = thumb_widget
+            self._update_thumb_style(grab_path)
+
             self._grid.addWidget(thumb_widget, row, col)
+
+    def _on_thumb_click(self, event, path: Path, widget: QWidget):
+        """Handle thumbnail click for selection."""
+        # Check for Cmd/Ctrl modifier for multi-select
+        modifiers = QApplication.keyboardModifiers()
+        multi_select = modifiers & Qt.KeyboardModifier.ControlModifier
+
+        if multi_select:
+            # Toggle selection
+            if path in self._selected_items:
+                self._selected_items.remove(path)
+            else:
+                self._selected_items.add(path)
+        else:
+            # Single select - clear others and select this one
+            if path in self._selected_items and len(self._selected_items) == 1:
+                # Clicking selected item deselects it
+                self._selected_items.clear()
+            else:
+                self._selected_items.clear()
+                self._selected_items.add(path)
+
+        # Update all thumbnail styles
+        for p in self._thumb_widgets:
+            self._update_thumb_style(p)
+
+        # Update delete button state
+        self._delete_btn.setEnabled(len(self._selected_items) > 0)
+
+    def _update_thumb_style(self, path: Path):
+        """Update thumbnail widget style based on selection state."""
+        widget = self._thumb_widgets.get(path)
+        if not widget:
+            return
+
+        if path in self._selected_items:
+            widget.setStyleSheet("""
+                QWidget {
+                    border: 2px solid #0078d4;
+                    border-radius: 6px;
+                    background-color: rgba(0, 120, 212, 0.1);
+                }
+            """)
+        else:
+            widget.setStyleSheet("""
+                QWidget {
+                    border: 2px solid transparent;
+                    border-radius: 6px;
+                    background-color: transparent;
+                }
+                QWidget:hover {
+                    background-color: rgba(255, 255, 255, 0.05);
+                }
+            """)
+
+    def _delete_selected(self):
+        """Delete selected grabs after confirmation."""
+        if not self._selected_items:
+            return
+
+        count = len(self._selected_items)
+        msg = f"Delete {count} screenshot{'s' if count > 1 else ''}?\n\nThis cannot be undone."
+
+        reply = QMessageBox.question(
+            self, "Delete Screenshots",
+            msg,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if reply == QMessageBox.StandardButton.Yes:
+            for path in self._selected_items:
+                try:
+                    path.unlink()
+                except Exception as e:
+                    print(f"Failed to delete {path}: {e}")
+
+            self._selected_items.clear()
+            self._delete_btn.setEnabled(False)
+            self._load_grabs()
+
+    def _refresh(self):
+        """Refresh the grabs list."""
+        self._selected_items.clear()
+        self._delete_btn.setEnabled(False)
+        self._load_grabs()
 
     def _open_folder(self):
         """Open grabs folder in Finder."""

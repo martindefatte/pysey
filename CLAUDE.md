@@ -29,6 +29,7 @@
 - Python 2 to Python 3 automatic conversion for official v2 modes
 - OSD overlay (Tab key) with MIDI device, knob values, and MIDI note visualization
 - Help overlay (? key) with keyboard shortcuts reference
+- Recent Grabs viewer with selection, deletion, and drag-to-Finder support
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -254,6 +255,24 @@ All controller settings now persist across app restarts:
 `_render_help()` was defined but never called in render loop. Added call when `_help_visible` is True. Press **?** (Shift+/) to toggle.
 
 Updated help to show **Cmd+R** instead of **R** for reload mode (matches menu shortcut).
+
+### Recent Grabs Viewer Enhancement
+
+Added selection and drag-to-Finder support in the Recent Grabs dialog (File > View Recent Grabs):
+
+| Feature | Description |
+|---------|-------------|
+| **Selection** | Click thumbnail to select (blue border), Cmd+Click for multi-select |
+| **Delete** | "Delete Selected" button removes selected screenshots with confirmation |
+| **Drag to Finder** | Drag any thumbnail to Finder to copy the full-resolution PNG file |
+| **Visual feedback** | Hover effects, open-hand cursor, instructions hint at top |
+
+**Implementation:**
+- `DraggableImageLabel` class - Custom QLabel supporting drag-and-drop with file URLs
+- Selection state tracked in `_selected_items` set
+- `QDrag` with `QMimeData.setUrls()` for Finder integration
+
+**Files modified:** `ui/qt_window.py` (GrabsViewerDialog class)
 
 ### Custom OS Removed
 
