@@ -593,6 +593,14 @@ class EyesyMainWindow(QMainWindow):
         self._performance_action.setEnabled(False)
         setlist_menu.addAction(self._performance_action)
 
+        # Help menu (macOS convention: last menu)
+        help_menu = menubar.addMenu("Help")
+
+        keyboard_help_action = QAction("Keyboard Shortcuts (?)", self)
+        # Note: ? key handled in event() override, not via QAction shortcut
+        keyboard_help_action.triggered.connect(self._toggle_help)
+        help_menu.addAction(keyboard_help_action)
+
     def _update_setlist_menu(self):
         """Update the setlist selection menu."""
         self._setlist_submenu.clear()
