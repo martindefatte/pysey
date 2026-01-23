@@ -54,8 +54,8 @@ class AudioSource(ABC):
 
     @gain.setter
     def gain(self, value: float) -> None:
-        """Set input gain (clamped to 0-2)."""
-        self._gain = max(0.0, min(2.0, value))
+        """Set input gain (clamped to 0-4 to support exponential curve)."""
+        self._gain = max(0.0, min(4.0, value))
 
     def get_peak_level(self) -> float:
         """Get current peak level (0-1) for metering.

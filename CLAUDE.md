@@ -18,6 +18,7 @@
 - OS v2.1 (ETC) and v3.1 (Eyesy) mode compatibility
 - Meta-modes like Randomizer (dynamically load and execute other modes)
 - Audio input via sounddevice (microphone, virtual devices like Loopback/BlackHole)
+  - Exponential gain curve (200% = 4x actual) matches hardware sensitivity
 - Keyboard controls with comprehensive shortcuts
 - **MIDI controller support** - tested with Akai LPK25 and LPD8
 - Native macOS menu bar (Qt-based)
@@ -273,6 +274,47 @@ Added selection and drag-to-Finder support in the Recent Grabs dialog (File > Vi
 - `QDrag` with `QMimeData.setUrls()` for Finder integration
 
 **Files modified:** `ui/qt_window.py` (GrabsViewerDialog class)
+
+### Exponential Audio Gain Curve
+
+Audio input gain now uses an exponential (quadratic) curve to better match hardware feel. The previous linear gain wasn't "hot" enough even at 200%.
+
+| Display | Actual Gain | Notes |
+|---------|-------------|-------|
+| 0% | 0x | Silent |
+| 50% | 0.25x | Quarter volume |
+| 100% | 1x | Unity gain |
+| 141% | ~2x | Double volume |
+| 200% | 4x | Maximum boost |
+
+**Formula:** `actual_gain = (display_percent / 100)²`
+
+**UI improvements:**
+- Added QDoubleSpinBox alongside slider for exact value input (e.g., type "175.5%")
+- Slider and spinbox stay in sync
+- Display range remains 0-200% for intuitive control
+- **Live preview:** Gain and threshold changes apply immediately as you adjust sliders
+- **Cancel restores:** Original values restored if you cancel the dialog
+
+**Files modified:**
+- `audio/manager.py` - Added `display_to_actual_gain()`, stores both display and actual values
+- `audio/base.py` - Updated gain clamp to allow 0-4x (was 0-2x)
+- `ui/qt_window.py` - Updated `AudioSettingsDialog` with spinbox, live preview, cancel restore
+
+### OSD Trigger Indicator Fix
+
+The "Trigger: ON/OFF" indicator in the OSD now works correctly:
+
+**Problems fixed:**
+1. **Always showed OFF** - The OS layer's `post_draw()` was resetting the trigger before the OSD could read it
+2. **Too fast to read** - Trigger only lasted one frame (33ms)
+
+**Solution:**
+- Save trigger state BEFORE `post_draw()` resets it
+- Hold ON state for 300ms so it's readable
+- Shows green "ON" when Space is pressed, audio triggers, MIDI notes, or Link beats
+
+**Files modified:** `ui/qt_window.py`
 
 ### Custom OS Removed
 

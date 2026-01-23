@@ -16,6 +16,14 @@ class AudioManager:
     - Sample retrieval matching EYESY's 100-sample buffer model
     - Trigger detection based on audio level
     - Audio metering
+
+    Gain uses an exponential curve to match hardware feel:
+    - Display: 0-200% (what user sees in UI)
+    - Actual: quadratic curve where 200% = 4x actual gain
+    - Formula: actual_gain = (display_percent / 100)²
+
+    This gives more headroom in the upper range, matching how
+    audio taper potentiometers work on real hardware.
     """
 
     def __init__(
@@ -31,7 +39,8 @@ class AudioManager:
         self.trigger_threshold = trigger_threshold
 
         self._source: Optional[AudioSource] = None
-        self._gain: float = 1.0
+        self._display_gain: float = 1.0  # Display value (0.0-2.0 = 0-200%)
+        self._actual_gain: float = 1.0   # Actual multiplier after curve
 
         # Pre-allocated buffer for EYESY-style 100 samples
         self._audio_buffer = np.zeros((100, channels), dtype=np.float32)
@@ -54,7 +63,7 @@ class AudioManager:
             self._source.stop()
 
         self._source = source
-        self._source.gain = self._gain
+        self._source.gain = self._actual_gain
 
     def start(self) -> None:
         """Start audio capture."""
@@ -66,17 +75,46 @@ class AudioManager:
         if self._source:
             self._source.stop()
 
+    @staticmethod
+    def display_to_actual_gain(display_value: float) -> float:
+        """Convert display gain (0-2.0) to actual gain using exponential curve.
+
+        Args:
+            display_value: Display value (0.0-2.0 representing 0-200%)
+
+        Returns:
+            Actual gain multiplier (0.0-4.0)
+
+        The quadratic curve gives:
+        - 0% display → 0x actual
+        - 50% display → 0.25x actual
+        - 100% display → 1x actual
+        - 141% display → ~2x actual
+        - 200% display → 4x actual
+        """
+        return display_value ** 2
+
     @property
     def gain(self) -> float:
-        """Audio input gain."""
-        return self._gain
+        """Audio input gain (display value 0.0-2.0 = 0-200%)."""
+        return self._display_gain
+
+    @property
+    def actual_gain(self) -> float:
+        """Actual gain multiplier after exponential curve (0.0-4.0)."""
+        return self._actual_gain
 
     @gain.setter
     def gain(self, value: float) -> None:
-        """Set audio input gain."""
-        self._gain = max(0.0, min(2.0, value))
+        """Set audio input gain (display value).
+
+        Args:
+            value: Display value (0.0-2.0 representing 0-200%)
+        """
+        self._display_gain = max(0.0, min(2.0, value))
+        self._actual_gain = self.display_to_actual_gain(self._display_gain)
         if self._source:
-            self._source.gain = self._gain
+            self._source.gain = self._actual_gain
 
     def get_samples(self) -> np.ndarray:
         """Get audio samples in EYESY format (100 samples).

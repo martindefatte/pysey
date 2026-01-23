@@ -1,6 +1,7 @@
 """PyQt6 main window with native macOS menus and embedded pygame."""
 import os
 import sys
+import time
 import subprocess
 import numpy as np
 from datetime import datetime
@@ -100,13 +101,30 @@ class PygameWidget(QWidget):
 
 
 class AudioSettingsDialog(QDialog):
-    """Dialog for audio settings."""
+    """Dialog for audio settings.
+
+    Input Gain uses an exponential curve to match hardware feel:
+    - Display: 0-200% (what user sees)
+    - Actual: quadratic curve where 200% = 4x actual gain
+    - Formula: actual_gain = (display_percent / 100)²
+
+    This gives more headroom in the upper range, matching how
+    audio taper potentiometers work on real hardware.
+
+    Live preview: Gain and threshold changes are applied immediately
+    as you adjust the sliders. Cancel restores original values.
+    """
 
     def __init__(self, devices: List[Dict], current_device: int,
-                 gain: float, threshold: float, parent=None):
+                 gain: float, threshold: float, audio_manager=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Audio Settings")
         self.setModal(True)
+
+        # Store audio manager for live preview
+        self._audio_manager = audio_manager
+        self._original_gain = gain
+        self._original_threshold = threshold
 
         layout = QFormLayout(self)
 
@@ -119,16 +137,28 @@ class AudioSettingsDialog(QDialog):
         self.device_combo.setCurrentIndex(current_device)
         layout.addRow("Input Device:", self.device_combo)
 
-        # Gain slider
+        # Gain slider + spinbox (exponential curve: display 0-200%, actual 0-4x)
+        # gain parameter is display value (0.0-2.0)
+        self._updating_gain = False  # Prevent feedback loops
+
         self.gain_slider = QSlider(Qt.Orientation.Horizontal)
         self.gain_slider.setRange(0, 200)
         self.gain_slider.setValue(int(gain * 100))
-        self.gain_label = QLabel(f"{gain:.2f}")
-        self.gain_slider.valueChanged.connect(
-            lambda v: self.gain_label.setText(f"{v/100:.2f}"))
+
+        self.gain_spinbox = QDoubleSpinBox()
+        self.gain_spinbox.setRange(0.0, 200.0)
+        self.gain_spinbox.setDecimals(1)
+        self.gain_spinbox.setSuffix("%")
+        self.gain_spinbox.setValue(gain * 100)
+        self.gain_spinbox.setFixedWidth(80)
+
+        # Sync slider and spinbox
+        self.gain_slider.valueChanged.connect(self._on_gain_slider_changed)
+        self.gain_spinbox.valueChanged.connect(self._on_gain_spinbox_changed)
+
         gain_layout = QHBoxLayout()
         gain_layout.addWidget(self.gain_slider)
-        gain_layout.addWidget(self.gain_label)
+        gain_layout.addWidget(self.gain_spinbox)
         gain_widget = QWidget()
         gain_widget.setLayout(gain_layout)
         layout.addRow("Input Gain:", gain_widget)
@@ -138,8 +168,7 @@ class AudioSettingsDialog(QDialog):
         self.threshold_slider.setRange(0, 100)
         self.threshold_slider.setValue(int(threshold * 100))
         self.threshold_label = QLabel(f"{threshold:.2f}")
-        self.threshold_slider.valueChanged.connect(
-            lambda v: self.threshold_label.setText(f"{v/100:.2f}"))
+        self.threshold_slider.valueChanged.connect(self._on_threshold_changed)
         threshold_layout = QHBoxLayout()
         threshold_layout.addWidget(self.threshold_slider)
         threshold_layout.addWidget(self.threshold_label)
@@ -153,14 +182,52 @@ class AudioSettingsDialog(QDialog):
             QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons.rejected.connect(self._on_cancel)
         layout.addRow(buttons)
 
+    def _on_gain_slider_changed(self, value: int):
+        """Sync spinbox when slider changes and apply live preview."""
+        if not self._updating_gain:
+            self._updating_gain = True
+            self.gain_spinbox.setValue(float(value))
+            self._apply_gain_preview(value / 100.0)
+            self._updating_gain = False
+
+    def _on_gain_spinbox_changed(self, value: float):
+        """Sync slider when spinbox changes and apply live preview."""
+        if not self._updating_gain:
+            self._updating_gain = True
+            self.gain_slider.setValue(int(value))
+            self._apply_gain_preview(value / 100.0)
+            self._updating_gain = False
+
+    def _apply_gain_preview(self, display_gain: float):
+        """Apply gain change immediately for live preview."""
+        if self._audio_manager:
+            self._audio_manager.gain = display_gain
+
+    def _on_threshold_changed(self, value: int):
+        """Update threshold label and apply live preview."""
+        self.threshold_label.setText(f"{value/100:.2f}")
+        if self._audio_manager:
+            self._audio_manager.trigger_threshold = value / 100.0
+
+    def _on_cancel(self):
+        """Restore original values on cancel."""
+        if self._audio_manager:
+            self._audio_manager.gain = self._original_gain
+            self._audio_manager.trigger_threshold = self._original_threshold
+        self.reject()
+
     def get_values(self) -> Dict:
-        """Get dialog values."""
+        """Get dialog values.
+
+        Returns gain as display value (0.0-2.0 representing 0-200%).
+        The AudioManager will apply the exponential curve.
+        """
         return {
             'device_index': self.device_combo.currentData(),
-            'gain': self.gain_slider.value() / 100.0,
+            'gain': self.gain_spinbox.value() / 100.0,  # Display value (0.0-2.0)
             'threshold': self.threshold_slider.value() / 100.0,
         }
 
@@ -956,7 +1023,8 @@ class EyesyMainWindow(QMainWindow):
             devices, current_index,
             self.emulator.audio_manager.gain,
             self.emulator.audio_manager.trigger_threshold,
-            self
+            audio_manager=self.emulator.audio_manager,
+            parent=self
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             values = dialog.get_values()
@@ -969,12 +1037,8 @@ class EyesyMainWindow(QMainWindow):
                         self._select_audio_device(dev)
                         break
 
-            # Update gain
-            self.emulator.audio_manager.gain = values['gain']
+            # Save to settings (live preview already applied the changes)
             self.emulator.settings.audio_gain = values['gain']
-
-            # Update threshold
-            self.emulator.audio_manager.trigger_threshold = values['threshold']
             self.emulator.settings.trigger_threshold = values['threshold']
 
     def _select_os(self, version: str):
@@ -1399,7 +1463,13 @@ class EyesyMainWindow(QMainWindow):
                     import traceback
                     traceback.print_exc()
 
-                # Post-draw
+                # Save trigger state for OSD display BEFORE post_draw resets it
+                # Hold the ON state for ~300ms so it's readable
+                if self.emulator._os.trigger:
+                    self._trigger_on_until = time.time() + 0.3
+                self._trigger_state_for_osd = time.time() < getattr(self, '_trigger_on_until', 0)
+
+                # Post-draw (this resets trigger in the OS layer)
                 self.emulator._os.post_draw()
             else:
                 # Fallback display
@@ -1408,9 +1478,10 @@ class EyesyMainWindow(QMainWindow):
                 text = font.render("EYESY Emulator - Press Cmd+B for modes", True, (100, 100, 150))
                 x = (self._pygame_widget._native_width - text.get_width()) // 2
                 self._pygame_widget.surface.blit(text, (x, 300))
+                # Still show trigger state even without a mode
+                self._trigger_state_for_osd = time.time() < getattr(self, '_trigger_on_until', 0)
 
-            # Reset trigger
-            self.emulator._os.trigger = False
+            # Reset audio manager trigger state
             self.emulator.audio_manager.reset_trigger()
 
             # Composite mode surface to display surface (clean copy)
@@ -1537,12 +1608,13 @@ class EyesyMainWindow(QMainWindow):
         pygame.draw.rect(overlay, level_color, (15, y, level_width, 12))
         y += small_line + 5
 
-        # Trigger indicator
+        # Trigger indicator (uses saved state from before reset)
         trig_text = "Trigger: "
-        trig_state = "ON" if self.emulator._os.trigger else "OFF"
+        trig_active = getattr(self, '_trigger_state_for_osd', False)
+        trig_state = "ON" if trig_active else "OFF"
         text = self._osd_font.render(trig_text, True, (255, 255, 255))
         overlay.blit(text, (10, y))
-        state_color = (0, 255, 0) if self.emulator._os.trigger else (100, 100, 100)
+        state_color = (0, 255, 0) if trig_active else (100, 100, 100)
         state_text = self._osd_font.render(trig_state, True, state_color)
         overlay.blit(state_text, (100, y))
         y += line_height
