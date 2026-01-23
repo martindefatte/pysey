@@ -349,6 +349,9 @@ class EyesyMainWindow(QMainWindow):
         # Set minimum window size (half of native 1280x720 + room for status bar)
         self.setMinimumSize(640, 390)
 
+        # Restore saved window size
+        self.resize(emulator.settings.display_width, emulator.settings.display_height)
+
         # Initialize emulator with our surface
         emulator.init(self._pygame_widget.surface)
 
@@ -368,6 +371,12 @@ class EyesyMainWindow(QMainWindow):
         setlists_path = Path(self.emulator.settings.modes_path) / "Setlists"
         self._setlist_manager = SetlistManager(setlists_path)
         self._setlist_index = 0  # Current position in active setlist
+
+        # Settings that must be initialized before _create_menus()
+        self._midi_channel = emulator.settings.midi_channel
+        self._midi_device = emulator.settings.midi_device
+        self._trigger_source = emulator.settings.trigger_source
+        self._link_enabled = emulator.settings.link_enabled
 
         # Create menus
         self._create_menus()
@@ -390,10 +399,6 @@ class EyesyMainWindow(QMainWindow):
         self._help_visible = False
         self._help_was_visible = False
 
-        # Controller settings
-        self._trigger_source = "audio"  # audio, midi, link
-        self._midi_channel = 0  # 0 = omni
-
         # Persist (trails) mode
         self._persist = False
 
@@ -414,7 +419,6 @@ class EyesyMainWindow(QMainWindow):
             pass
 
         # Link status (updated from link_manager)
-        self._link_enabled = False
         self._link_peers = 0
         self._link_tempo = 120.0
         self._link_last_beat = -1  # For beat trigger tracking
@@ -501,8 +505,7 @@ class EyesyMainWindow(QMainWindow):
         os_menu = menubar.addMenu("OS Version")
         self._os_actions = {}
         current_os = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
-        for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.1"),
-                               ("custom", "Custom")]:
+        for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.1")]:
             action = QAction(display, self)
             action.setCheckable(True)
             action.setChecked(os_id == current_os)
@@ -542,15 +545,6 @@ class EyesyMainWindow(QMainWindow):
         # Controllers menu
         ctrl_menu = menubar.addMenu("Controllers")
 
-        self._ctrl_actions = {}
-        for ctrl_id, display in [("keyboard", "Keyboard"), ("mouse", "Mouse")]:
-            action = QAction(display, self)
-            action.setCheckable(True)
-            action.triggered.connect(lambda checked, c=ctrl_id: self._select_controller(c))
-            ctrl_menu.addAction(action)
-            self._ctrl_actions[ctrl_id] = action
-        self._ctrl_actions["keyboard"].setChecked(True)
-
         # MIDI device submenu
         self._midi_menu = ctrl_menu.addMenu("MIDI Device")
         self._update_midi_menu()
@@ -558,10 +552,12 @@ class EyesyMainWindow(QMainWindow):
         # MIDI Channel submenu
         self._midi_channel_menu = ctrl_menu.addMenu("MIDI Channel")
         self._midi_channel_actions = {}
+        # Determine which channel should be checked based on saved setting
+        saved_ch = "Omni" if self._midi_channel == -1 else str(self._midi_channel + 1)
         for ch in ["Omni"] + [str(i) for i in range(1, 17)]:
             action = QAction(ch, self)
             action.setCheckable(True)
-            action.setChecked(ch == "Omni")
+            action.setChecked(ch == saved_ch)
             action.triggered.connect(lambda checked, c=ch: self._select_midi_channel(c))
             self._midi_channel_menu.addAction(action)
             self._midi_channel_actions[ch] = action
@@ -574,7 +570,7 @@ class EyesyMainWindow(QMainWindow):
         for src_id, display in [("audio", "Audio Level"), ("midi", "MIDI Note"), ("link", "Ableton Link")]:
             action = QAction(display, self)
             action.setCheckable(True)
-            action.setChecked(src_id == "audio")
+            action.setChecked(src_id == self._trigger_source)
             action.triggered.connect(lambda checked, s=src_id: self._select_trigger_source(s))
             self._trigger_menu.addAction(action)
             self._trigger_actions[src_id] = action
@@ -584,6 +580,7 @@ class EyesyMainWindow(QMainWindow):
         # Ableton Link
         self._link_action = QAction("Enable Ableton Link", self)
         self._link_action.setCheckable(True)
+        self._link_action.setChecked(self._link_enabled)
         self._link_action.triggered.connect(self._toggle_link)
         ctrl_menu.addAction(self._link_action)
 
@@ -689,19 +686,34 @@ class EyesyMainWindow(QMainWindow):
     def _update_midi_menu(self):
         """Update MIDI device menu."""
         self._midi_menu.clear()
+        self._midi_device_actions = {}
         from controllers import ControllerManager
         devices = ControllerManager.list_midi_devices()
 
+        # Always add "None" option first
+        none_action = QAction("None", self)
+        none_action.setCheckable(True)
+        none_action.setChecked(self._midi_device is None)
+        none_action.triggered.connect(lambda checked: self._select_midi_device("None"))
+        self._midi_menu.addAction(none_action)
+        self._midi_device_actions["None"] = none_action
+
         if not devices:
-            action = QAction("No MIDI devices", self)
+            # Add disabled message
+            action = QAction("No MIDI devices found", self)
             action.setEnabled(False)
             self._midi_menu.addAction(action)
             return
 
+        self._midi_menu.addSeparator()
+
         for name in devices:
             action = QAction(name, self)
+            action.setCheckable(True)
+            action.setChecked(self._midi_device == name)
             action.triggered.connect(lambda checked, n=name: self._select_midi_device(n))
             self._midi_menu.addAction(action)
+            self._midi_device_actions[name] = action
 
     def _open_modes_folder(self):
         """Open modes folder in Finder."""
@@ -709,14 +721,17 @@ class EyesyMainWindow(QMainWindow):
         subprocess.run(["open", self.emulator.settings.modes_path])
 
     def _reload_mode(self):
-        """Reload current mode."""
+        """Reload current mode (hot reload for development)."""
         mode = self.emulator.mode_loader.reload_current()
         if mode:
             self.emulator._current_mode = mode
             self.emulator._os.mode = mode.name
             self.emulator._mode_initialized = False
             self._update_status()
+            self._status_bar.showMessage(f"Reloaded: {mode.name}", 2000)
             print(f"Reloaded: {mode.name}")
+        else:
+            self._status_bar.showMessage("No mode to reload", 2000)
 
     def _capture_screen(self):
         """Save current frame as screenshot."""
@@ -1012,34 +1027,84 @@ class EyesyMainWindow(QMainWindow):
         else:
             self._status_bar.showMessage(f"Scene {scene_num} not saved", 2000)
 
-    def _select_controller(self, controller: str):
-        """Select controller type."""
-        for ctrl_id, action in self._ctrl_actions.items():
-            action.setChecked(ctrl_id == controller)
-        self.emulator.controller_manager.set_active_controller(controller)
-
     def _select_midi_device(self, name: str):
-        """Select MIDI device."""
-        # TODO: Implement MIDI device selection
-        print(f"MIDI device: {name}")
+        """Select and activate MIDI device."""
+        try:
+            # Update menu checkmarks
+            for device_name, action in self._midi_device_actions.items():
+                action.setChecked(device_name == name)
+
+            # Activate MIDI device
+            if name == "None":
+                # Deactivate MIDI
+                self._midi_device = None
+                self.emulator.settings.midi_device = None
+                print("MIDI device: None")
+            else:
+                success = self.emulator.controller_manager.set_midi_device(name)
+                if success:
+                    self._midi_device = name
+                    self.emulator.settings.midi_device = name
+                    print(f"MIDI device connected: {name}")
+                else:
+                    QMessageBox.warning(self, "MIDI Error", f"Failed to open MIDI device: {name}")
+                    # Reset checkmark to None
+                    self._midi_device = None
+                    if "None" in self._midi_device_actions:
+                        self._midi_device_actions["None"].setChecked(True)
+        except Exception as e:
+            print(f"Error selecting MIDI device: {e}")
+            import traceback
+            traceback.print_exc()
 
     def _select_midi_channel(self, channel: str):
         """Select MIDI channel."""
         for ch, action in self._midi_channel_actions.items():
             action.setChecked(ch == channel)
-        # Store in emulator settings
+
+        # Convert to int (-1 for omni)
         if channel == "Omni":
-            self._midi_channel = 0  # 0 = omni/all channels
+            ch_int = -1  # -1 = omni (all channels)
         else:
-            self._midi_channel = int(channel)
-        print(f"MIDI channel: {channel}")
+            ch_int = int(channel) - 1  # MIDI channels are 0-indexed internally
+
+        self._midi_channel = ch_int
+        self.emulator.settings.midi_channel = ch_int
+        self.emulator.controller_manager.set_midi_channel(ch_int)
+        print(f"MIDI channel: {channel} (internal: {ch_int})")
 
     def _select_trigger_source(self, source: str):
         """Select trigger source."""
         for src_id, action in self._trigger_actions.items():
             action.setChecked(src_id == source)
         self._trigger_source = source
+        self.emulator.settings.trigger_source = source
         print(f"Trigger source: {source}")
+
+    def _process_midi_events(self, events):
+        """Process MIDI controller events."""
+        from controllers.base import EventType
+
+        for event in events:
+            if event.type == EventType.TRIGGER:
+                # Note on - update display
+                if event.note_number is not None:
+                    self._midi_notes[event.note_number] = True
+
+                # Fire trigger if MIDI trigger source selected
+                if self._trigger_source == "midi":
+                    self.emulator._os.trigger = True
+
+            elif event.type == EventType.NOTE_OFF:
+                # Note off - update display
+                if event.note_number is not None:
+                    self._midi_notes[event.note_number] = False
+
+            elif event.type == EventType.KNOB_CHANGE:
+                # CC message - update knob
+                if event.knob_index and event.knob_value is not None:
+                    self.emulator._os.set_knob(event.knob_index, event.knob_value)
+                    self.emulator.settings.set_knob(event.knob_index, event.knob_value)
 
     def _toggle_link(self):
         """Toggle Ableton Link."""
@@ -1068,12 +1133,14 @@ class EyesyMainWindow(QMainWindow):
         if self._link_enabled:
             self._link_manager.disable()
             self._link_enabled = False
+            self.emulator.settings.link_enabled = False
             self._link_peers = 0
             self._link_action.setChecked(False)
             self._status_bar.showMessage("Ableton Link disabled", 2000)
         else:
             if self._link_manager.enable():
                 self._link_enabled = True
+                self.emulator.settings.link_enabled = True
                 self._link_action.setChecked(True)
                 self._status_bar.showMessage("Ableton Link enabled", 2000)
             else:
@@ -1096,6 +1163,10 @@ class EyesyMainWindow(QMainWindow):
             samples = self.emulator.audio_manager.get_samples()
             self.emulator._os.update_audio(samples)
 
+            # Poll MIDI controller for events
+            midi_events = self.emulator.controller_manager.update()
+            self._process_midi_events(midi_events)
+
             # Update Link state if enabled
             if self._link_manager and self._link_enabled:
                 link_state = self._link_manager.update()
@@ -1107,10 +1178,7 @@ class EyesyMainWindow(QMainWindow):
                 # Audio level trigger
                 if self.emulator.audio_manager.trigger:
                     self.emulator._os.trigger = True
-            elif self._trigger_source == "midi":
-                # MIDI trigger - handled by controller manager
-                # (manual triggers from MIDI note-on go through fire_manual_trigger)
-                pass
+            # Note: MIDI triggers are handled in _process_midi_events()
             elif self._trigger_source == "link":
                 # Link trigger - fires once per beat
                 if self._link_manager and self._link_enabled:
@@ -1206,6 +1274,9 @@ class EyesyMainWindow(QMainWindow):
                 self._render_osd()
 
             # Render Help overlay on display surface (not mode surface)
+            if self._help_visible:
+                self._render_help()
+
             # Update Qt display
             self._pygame_widget.update_display()
 
@@ -1267,16 +1338,16 @@ class EyesyMainWindow(QMainWindow):
 
         y += 5
 
-        # Knobs (vertical bars arranged horizontally)
+        # Knobs (vertical bars arranged horizontally, on same line as label)
         text = self._osd_font.render("Knobs:", True, (255, 255, 255))
         overlay.blit(text, (10, y))
 
         # Draw 5 vertical knob bars in a horizontal row
         bar_width = 16
-        bar_height = 30
-        bar_spacing = 8
-        knob_start_x = 70
-        knob_y = y
+        bar_height = 60
+        bar_spacing = 28  # Space between columns
+        knob_start_x = 95  # Start after "Knobs:" label with spacing
+        knob_y = y + 3  # Visually align with top of "K" in Knobs
 
         for i in range(1, 6):
             value = self.emulator._os.get_knob(i)
@@ -1298,7 +1369,13 @@ class EyesyMainWindow(QMainWindow):
                 pygame.draw.rect(overlay, (255, 255, 255),
                                (x_pos, knob_y, bar_width, bar_height), 1)
 
-        y += bar_height + 8
+            # Value label below bar (centered)
+            val_text = self._osd_font_small.render(f"{value:.2f}", True, (180, 180, 180))
+            text_width = val_text.get_width()
+            text_x = x_pos + (bar_width - text_width) // 2
+            overlay.blit(val_text, (text_x, knob_y + bar_height + 2))
+
+        y = knob_y + bar_height + small_line + 5  # Account for visual offset
 
         # Input Level
         level = self.emulator.audio_manager.peak_level
@@ -1335,8 +1412,14 @@ class EyesyMainWindow(QMainWindow):
         overlay.blit(text, (10, y))
         y += line_height
 
+        # MIDI Device
+        midi_dev = self._midi_device if self._midi_device else "None"
+        text = self._osd_font.render(f"MIDI Device: {midi_dev}", True, (255, 255, 255))
+        overlay.blit(text, (10, y))
+        y += line_height
+
         # MIDI Channel
-        ch_text = "Omni" if self._midi_channel == 0 else str(self._midi_channel)
+        ch_text = "Omni" if self._midi_channel == -1 else str(self._midi_channel + 1)
         text = self._osd_font.render(f"MIDI Ch: {ch_text}", True, (255, 255, 255))
         overlay.blit(text, (10, y))
         y += line_height
@@ -1377,17 +1460,17 @@ class EyesyMainWindow(QMainWindow):
         y += line_height
 
         # MIDI Notes visualization (4-row grid, 32 notes per row)
-        y += 5
+        y += 10
         text = self._osd_font_small.render("MIDI Notes:", True, (180, 180, 180))
         overlay.blit(text, (10, y))
-        y += small_line
+        y += small_line + 5  # Extra spacing before grid
 
         # Draw 128 MIDI notes as a 4x32 grid
         notes_per_row = 32
         note_width = 9
         note_height = 8
         row_spacing = 2
-        grid_x = 15
+        grid_x = 10  # Align with text
 
         for note in range(128):
             row = note // notes_per_row
@@ -1476,7 +1559,7 @@ class EyesyMainWindow(QMainWindow):
             ]),
             ("DISPLAY", [
                 ("Tab", "Toggle OSD"),
-                ("R", "Reload mode"),
+                ("Cmd+R", "Reload mode"),
             ]),
         ]
 
@@ -1534,6 +1617,32 @@ class EyesyMainWindow(QMainWindow):
     def start(self):
         """Start the render loop."""
         self._update_status()
+
+        # Restore saved MIDI device connection
+        if self._midi_device:
+            success = self.emulator.controller_manager.set_midi_device(self._midi_device)
+            if success:
+                print(f"Restored MIDI device: {self._midi_device}")
+                # Update menu checkmarks
+                if hasattr(self, '_midi_device_actions'):
+                    for name, action in self._midi_device_actions.items():
+                        action.setChecked(name == self._midi_device)
+            else:
+                print(f"Failed to restore MIDI device: {self._midi_device}")
+                self._midi_device = None
+
+        # Restore saved MIDI channel
+        if self._midi_channel != -1:
+            self.emulator.controller_manager.set_midi_channel(self._midi_channel)
+
+        # Restore Link if it was enabled
+        if self._link_enabled and self._link_manager:
+            if self._link_manager.enable():
+                print("Restored Ableton Link")
+            else:
+                self._link_enabled = False
+                self._link_action.setChecked(False)
+
         fps = self.emulator.settings.fps
         self._timer.start(1000 // fps)  # Convert FPS to milliseconds
 
@@ -1710,6 +1819,15 @@ class EyesyMainWindow(QMainWindow):
             return
 
         super().keyPressEvent(event)
+
+    def resizeEvent(self, event):
+        """Handle window resize - save size to settings."""
+        super().resizeEvent(event)
+        # Don't save if fullscreen (we want to restore windowed size)
+        if not self._is_fullscreen:
+            size = event.size()
+            self.emulator.settings.display_width = size.width()
+            self.emulator.settings.display_height = size.height()
 
     def closeEvent(self, event):
         """Handle window close."""

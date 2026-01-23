@@ -67,7 +67,7 @@ python main_qt.py [OPTIONS]
 Options:
   --audio-device, -a NAME   Audio input device name or index
   --modes-path, -p PATH     Path to modes directory
-  --os, -o [v2|v3|custom]   OS version to emulate (default: v3)
+  --os, -o [v2|v3]          OS version to emulate (default: v3)
   --test-signal, -t TYPE    Use test signal: sine, noise, pulse, sweep, silent
   --fullscreen, -f          Start in fullscreen mode
   --width, -W PIXELS        Window width (default: 1280)

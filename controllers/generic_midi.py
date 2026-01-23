@@ -52,14 +52,14 @@ class GenericMIDIController(ControllerInput):
     def __init__(
         self,
         port_name: Optional[str] = None,
-        channel: int = 0,
+        channel: int = -1,
         cc_map: Optional[Dict[int, int]] = None,
     ):
         """Initialize MIDI controller.
 
         Args:
             port_name: MIDI port name, None for auto-detect
-            channel: MIDI channel to listen on (0-15), -1 for all
+            channel: MIDI channel to listen on (0-15), -1 for omni (all channels)
             cc_map: Custom CC to knob mapping {cc_number: knob_index}
         """
         super().__init__()
@@ -68,7 +68,7 @@ class GenericMIDIController(ControllerInput):
             raise RuntimeError("mido not available. Install with: pip install mido python-rtmidi")
 
         self._port_name = port_name
-        self._channel = channel
+        self._channel = channel  # -1 = omni (all channels), 0-15 = specific channel
         self._cc_map = cc_map or self.DEFAULT_CC_MAP.copy()
 
         self._port: Optional[mido.ports.BaseInput] = None
@@ -118,7 +118,7 @@ class GenericMIDIController(ControllerInput):
 
         # Non-blocking read of all pending messages
         for msg in self._port.iter_pending():
-            # Filter by channel if specified
+            # Filter by channel if specified (-1 = omni, accept all)
             if hasattr(msg, 'channel'):
                 if self._channel >= 0 and msg.channel != self._channel:
                     continue
@@ -138,8 +138,19 @@ class GenericMIDIController(ControllerInput):
                     ))
 
             elif msg.type == 'note_on' and msg.velocity > 0:
-                # Any note on triggers
-                events.append(ControllerEvent(type=EventType.TRIGGER))
+                # Note on - trigger with note info
+                events.append(ControllerEvent(
+                    type=EventType.TRIGGER,
+                    note_number=msg.note,
+                    note_velocity=msg.velocity
+                ))
+
+            elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
+                # Note off
+                events.append(ControllerEvent(
+                    type=EventType.NOTE_OFF,
+                    note_number=msg.note
+                ))
 
         return events
 
@@ -174,3 +185,16 @@ class GenericMIDIController(ControllerInput):
         if self._port_name:
             return f"MIDI ({self._port_name})"
         return "MIDI (Generic)"
+
+    def set_channel(self, channel: int) -> None:
+        """Set MIDI channel filter.
+
+        Args:
+            channel: -1 for omni (all channels), 0-15 for specific channel
+        """
+        self._channel = channel
+
+    @property
+    def channel(self) -> int:
+        """Current MIDI channel filter (-1 = omni)."""
+        return self._channel

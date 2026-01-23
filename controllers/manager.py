@@ -225,6 +225,46 @@ class ControllerManager:
         """Check if MIDI is available."""
         return MIDO_AVAILABLE
 
+    def set_midi_device(self, port_name: str) -> bool:
+        """Set and activate a specific MIDI device by port name.
+
+        Args:
+            port_name: MIDI port name to open
+
+        Returns:
+            True if successfully opened
+        """
+        if not MIDO_AVAILABLE:
+            return False
+
+        # Stop existing MIDI if running
+        if self._midi:
+            self._midi.stop()
+            self._midi = None
+
+        try:
+            self._midi = GenericMIDIController(port_name=port_name)
+            self._midi.start()
+            self._active_type = "midi"
+            return self._midi.enabled
+        except Exception as e:
+            print(f"Failed to open MIDI device '{port_name}': {e}")
+            return False
+
+    def set_midi_channel(self, channel: int) -> None:
+        """Set MIDI channel filter.
+
+        Args:
+            channel: -1 for omni (all channels), 0-15 for specific channel
+        """
+        if self._midi:
+            self._midi.set_channel(channel)
+
+    @property
+    def midi_controller(self) -> Optional[GenericMIDIController]:
+        """Current MIDI controller instance (if any)."""
+        return self._midi
+
     def stop_all(self) -> None:
         """Stop all controllers."""
         self._keyboard.stop()

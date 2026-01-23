@@ -10,6 +10,7 @@ class EventType(Enum):
     """Types of controller events."""
     KNOB_CHANGE = "knob_change"
     TRIGGER = "trigger"
+    NOTE_OFF = "note_off"
     MODE_NEXT = "mode_next"
     MODE_PREV = "mode_prev"
     PALETTE_NEXT = "palette_next"
@@ -22,6 +23,8 @@ class ControllerEvent:
     type: EventType
     knob_index: Optional[int] = None  # 1-5 for knob events
     knob_value: Optional[float] = None  # 0.0-1.0
+    note_number: Optional[int] = None  # 0-127 for MIDI notes
+    note_velocity: Optional[int] = None  # 0-127 for note velocity
 
 
 class ControllerInput(ABC):

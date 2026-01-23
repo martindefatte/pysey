@@ -170,9 +170,9 @@ def main() -> int:
 
     parser.add_argument(
         "--os", "-o",
-        choices=["v2", "v3", "custom"],
+        choices=["v2", "v3"],
         default=None,
-        help="OS version to emulate (v2, v3, or custom)"
+        help="OS version to emulate (v2 or v3)"
     )
 
     parser.add_argument(

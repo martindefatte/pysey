@@ -18,24 +18,28 @@
 - OS v2.1 (ETC) and v3.1 (Eyesy) mode compatibility
 - Meta-modes like Randomizer (dynamically load and execute other modes)
 - Audio input via sounddevice (microphone, virtual devices like Loopback/BlackHole)
-- Keyboard and mouse controls
+- Keyboard controls with comprehensive shortcuts
+- **MIDI controller support** - tested with Akai LPK25 and LPD8
 - Native macOS menu bar (Qt-based)
 - Mode browser and GitHub downloader for official C&G modes (including subdirectories)
 - Patchstorage browser for community-contributed modes (auto-detects OS version)
-- Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json` (including knob positions)
+- Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
+  - Knob positions, window size, MIDI device/channel, trigger source, Link status
 - Ableton Link tempo sync (requires `aalink` library)
 - Python 2 to Python 3 automatic conversion for official v2 modes
-- OSD overlay (Tab key) works independently of mode effects
+- OSD overlay (Tab key) with MIDI device, knob values, and MIDI note visualization
+- Help overlay (? key) with keyboard shortcuts reference
 
 ### What's Partially Working
-- MIDI controller support (implemented but needs hardware testing)
 - Push 3 / Move mappings (implemented but untested)
-- CustomOS with FFT/beat detection (stubbed only)
 - Ableton Link tempo sync (requires `pip install aalink`, see README)
 
 ### Known Issues
 - Compiled app (`dist/EYESY Emulator.app`) is outdated - use dev mode
 - User config may have stale `modes_path` pointing to old compiled app location
+
+### Removed Features
+- **Custom OS** - Removed from menus (was stubbed only, not functional). Will revisit after v2/v3 are solid.
 
 ---
 
@@ -160,6 +164,16 @@ Qt paints pygame surface to window
         "gain": 1.0,
         "trigger_threshold": 0.1
     },
+    "display": {
+        "width": 1280,            // Window size persists across restarts
+        "height": 720
+    },
+    "controller": {
+        "midi_device": "LPK25",   // Auto-reconnects on startup
+        "midi_channel": -1,       // -1 = omni (all channels), 0-15 = specific
+        "trigger_source": "audio", // "audio", "midi", or "link"
+        "link_enabled": false
+    },
     "knobs": {
         "knob1": 0.5, ...
     }
@@ -168,9 +182,88 @@ Qt paints pygame surface to window
 
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
+**Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
 ---
 
-## Recent Changes (Session 2026-01-23)
+## Recent Changes (Session 2026-01-23, Part 2)
+
+### MIDI Controller Support (Now Working)
+
+MIDI support was implemented but had several bugs preventing it from working. All fixed:
+
+1. **Device selection crash** - `_midi_device_actions` dictionary was never initialized. Fixed by initializing it in `_update_midi_menu()` and populating with device actions.
+
+2. **Events not polled** - `controller_manager.update()` was never called in the render loop. Added call in `_render_frame()` with `_process_midi_events()` handler.
+
+3. **Channel "Omni" bug** - Used `0` for omni mode but MIDI channels are 0-indexed, so it only listened to channel 1. Changed to `-1` for true omni (all channels).
+
+4. **Missing event fields** - Added `note_number` and `note_velocity` fields to `ControllerEvent` dataclass. Added `NOTE_OFF` event type.
+
+**Files modified:**
+- `controllers/base.py` - Added NOTE_OFF, note_number, note_velocity
+- `controllers/generic_midi.py` - Fixed channel logic, added set_channel()
+- `controllers/manager.py` - Added set_midi_device(), set_midi_channel()
+- `ui/qt_window.py` - Implemented device selection, event polling
+
+**Tested with:** Akai LPK25 (keys), Akai LPD8 (pads)
+
+### Controllers Menu Cleanup
+
+Removed "Keyboard" and "Mouse" from Controllers menu. These were confusing:
+- Keyboard shortcuts (1-5, arrows, space) always work regardless of setting
+- Mouse controller had no visible UI (virtual knobs were never rendered)
+
+Controllers menu now only shows:
+- MIDI Device (submenu)
+- MIDI Channel (submenu)
+- Trigger Source (submenu)
+- Enable Ableton Link
+
+### Settings Persistence (Controller State)
+
+All controller settings now persist across app restarts:
+
+| Setting | Behavior |
+|---------|----------|
+| MIDI Device | Saved on selection, auto-reconnects on startup |
+| MIDI Channel | Saved on selection, restored on startup |
+| Trigger Source | Saved on selection (audio/midi/link) |
+| Link Enabled | Saved on toggle, re-enables Link on startup |
+| Window Size | Saved on resize, restored on startup |
+
+**Implementation:** Added properties to `config/settings.py`, load in `__init__`, save on change, restore in `start()`.
+
+### OSD Improvements
+
+1. **Added MIDI Device display** - Shows "MIDI Device: LPK25" or "None"
+
+2. **Improved knob visualization:**
+   - Doubled bar height (60px)
+   - Added numeric value below each bar (e.g., "0.50")
+   - Increased column spacing for readability
+   - Bars aligned with "Knobs:" label on same line
+   - Values centered under bars
+
+3. **MIDI notes grid:**
+   - Added spacing between label and grid
+   - Left-aligned grid with text (x=10)
+
+### Help Overlay Fix
+
+`_render_help()` was defined but never called in render loop. Added call when `_help_visible` is True. Press **?** (Shift+/) to toggle.
+
+Updated help to show **Cmd+R** instead of **R** for reload mode (matches menu shortcut).
+
+### Custom OS Removed
+
+Removed "Custom" OS option from menus and code. It was stubbed only (no implementation). Will revisit after v2 and v3 are solid.
+
+**Files modified:** `os_layer/factory.py`, `os_layer/__init__.py`, `ui/native_menu.py`, `ui/qt_window.py`, `main.py`, `main_qt.py`, `README.md`
+
+---
+
+## Recent Changes (Session 2026-01-23, Part 1)
 
 ### Meta-Mode Support (Randomizer)
 
@@ -345,11 +438,10 @@ python main_qt.py --os v2            # Force OS v2.1
 
 | Task | Command/File |
 |------|--------------|
-| Add new OS feature | Edit `os_layer/os_custom.py` |
 | Add controller | Create class in `controllers/`, register in `manager.py` |
 | Modify audio pipeline | `audio/ring_buffer.py` (no allocations!) |
 | Add UI component | `ui/qt_window.py` or create new in `ui/` |
-| Debug modes | Press `R` to hot reload, check console for errors |
+| Debug modes | Press `Cmd+R` to hot reload, check console for errors |
 
 ### Testing Without Audio Hardware
 ```bash
@@ -378,4 +470,7 @@ python main_qt.py --test-signal pulse  # Rhythmic pulse
 4. Check console output for "Found X modes" to verify mode loading
 5. If modes not found, check `modes_path` in user config points to valid location with V2/V3 folders
 6. Test Tab key toggles OSD on/off cleanly (even on modes with persistence like Color Bars)
-7. Test mode switching doesn't carry over persist effects (unless P key is pressed)
+7. Test ? key toggles Help overlay with keyboard shortcuts
+8. Test mode switching doesn't carry over persist effects (unless P key is pressed)
+9. If MIDI device connected, verify it appears in Controllers > MIDI Device menu
+10. Verify settings persist: change window size, restart app, confirm size restored

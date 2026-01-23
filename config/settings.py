@@ -27,7 +27,9 @@ DEFAULT_CONFIG = {
     "controller": {
         "type": "keyboard",
         "midi_device": None,
-        "midi_channel": 0
+        "midi_channel": -1,
+        "trigger_source": "audio",
+        "link_enabled": False
     },
     "knobs": {
         "knob1": 0.5,
@@ -145,9 +147,17 @@ class Settings:
     def display_width(self) -> int:
         return self.get("display.width", 1280)
 
+    @display_width.setter
+    def display_width(self, value: int) -> None:
+        self.set("display.width", value)
+
     @property
     def display_height(self) -> int:
         return self.get("display.height", 720)
+
+    @display_height.setter
+    def display_height(self, value: int) -> None:
+        self.set("display.height", value)
 
     @property
     def fullscreen(self) -> bool:
@@ -177,6 +187,33 @@ class Settings:
     @midi_device.setter
     def midi_device(self, value: Optional[str]) -> None:
         self.set("controller.midi_device", value)
+
+    @property
+    def midi_channel(self) -> int:
+        """MIDI channel: -1 for omni, 0-15 for specific channel."""
+        return self.get("controller.midi_channel", -1)
+
+    @midi_channel.setter
+    def midi_channel(self, value: int) -> None:
+        self.set("controller.midi_channel", value)
+
+    @property
+    def trigger_source(self) -> str:
+        """Trigger source: 'audio', 'midi', or 'link'."""
+        return self.get("controller.trigger_source", "audio")
+
+    @trigger_source.setter
+    def trigger_source(self, value: str) -> None:
+        self.set("controller.trigger_source", value)
+
+    @property
+    def link_enabled(self) -> bool:
+        """Whether Ableton Link is enabled."""
+        return self.get("controller.link_enabled", False)
+
+    @link_enabled.setter
+    def link_enabled(self, value: bool) -> None:
+        self.set("controller.link_enabled", value)
 
     def get_knob(self, index: int) -> float:
         """Get knob value (1-5)."""
