@@ -15,17 +15,66 @@ from dataclasses import dataclass
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QListWidgetItem, QProgressBar, QLineEdit,
-    QCheckBox, QFrame, QMessageBox, QComboBox
+    QCheckBox, QFrame, QMessageBox, QComboBox, QStyledItemDelegate,
+    QStyleOptionViewItem, QStyle
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QRect
+from PyQt6.QtGui import QTextDocument, QPalette, QAbstractTextDocumentLayout
+
+
+class RichTextDelegate(QStyledItemDelegate):
+    """Custom delegate for rendering rich text (HTML) in list items."""
+
+    def paint(self, painter, option, index):
+        options = QStyleOptionViewItem(option)
+        self.initStyleOption(options, index)
+
+        # Get the text and create a document
+        doc = QTextDocument()
+        doc.setHtml(options.text)
+        doc.setTextWidth(options.rect.width())
+
+        # Clear text from options so default painting doesn't draw it
+        options.text = ""
+
+        # Draw the background and focus rect using style
+        style = options.widget.style() if options.widget else QStyle()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, options, painter, options.widget)
+
+        # Calculate text position
+        text_rect = style.subElementRect(
+            QStyle.SubElement.SE_ItemViewItemText, options, options.widget
+        )
+
+        painter.save()
+        painter.translate(text_rect.topLeft())
+        painter.setClipRect(QRect(0, 0, text_rect.width(), text_rect.height()))
+
+        # Draw the rich text
+        ctx = QAbstractTextDocumentLayout.PaintContext()
+        if option.state & QStyle.StateFlag.State_Selected:
+            ctx.palette.setColor(QPalette.ColorRole.Text, option.palette.color(
+                QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText
+            ))
+        doc.documentLayout().draw(painter, ctx)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        options = QStyleOptionViewItem(option)
+        self.initStyleOption(options, index)
+
+        doc = QTextDocument()
+        doc.setHtml(options.text)
+        doc.setTextWidth(options.rect.width() if options.rect.width() > 0 else 600)
+        return QSize(int(doc.idealWidth()), int(doc.size().height()))
 
 
 # Patchstorage API configuration
 PATCHSTORAGE_API = "https://patchstorage.com/api/beta"
 
 PLATFORMS = {
-    "ETC (v2)": {"id": 662, "os_version": "v2"},
     "EYESY": {"id": 6398, "os_version": None},  # Mixed v2/v3, needs detection
+    "ETC (v2)": {"id": 662, "os_version": "v2"},
 }
 
 STATES = {
@@ -45,6 +94,7 @@ SORT_OPTIONS = {
     "Oldest": ("date", "asc"),
     "Name (A-Z)": ("title", "asc"),
     "Name (Z-A)": ("title", "desc"),
+    "Downloaded First": ("is_downloaded", "desc"),
 }
 
 
@@ -372,6 +422,95 @@ class PatchstorageDownloader(QThread):
         return safe.strip()
 
 
+class OSVersionDetector(QThread):
+    """Background thread for detecting OS version of a Patchstorage mode."""
+
+    detected = pyqtSignal(int, str)  # mode_id, os_version ("v2" or "v3")
+    error = pyqtSignal(int, str)  # mode_id, error_message
+
+    def __init__(self, mode_id: int):
+        super().__init__()
+        self._mode_id = mode_id
+
+    def run(self):
+        try:
+            # Fetch patch details to get file info
+            detail_url = f"{PATCHSTORAGE_API}/patches/{self._mode_id}"
+            req = urllib.request.Request(
+                detail_url,
+                headers={'User-Agent': 'EYESY-Emulator'}
+            )
+            with urllib.request.urlopen(req, timeout=30) as response:
+                patch_data = json.loads(response.read().decode('utf-8'))
+
+            files = patch_data.get('files', [])
+            if not files:
+                self.error.emit(self._mode_id, "No files available")
+                return
+
+            file_info = files[0]
+            file_url = file_info.get('url', '')
+
+            if not file_url:
+                self.error.emit(self._mode_id, "No download URL")
+                return
+
+            # Download the ZIP to temp location
+            with tempfile.TemporaryDirectory() as temp_dir:
+                temp_path = Path(temp_dir)
+                zip_path = temp_path / "mode.zip"
+
+                req = urllib.request.Request(
+                    file_url,
+                    headers={'User-Agent': 'EYESY-Emulator'}
+                )
+                with urllib.request.urlopen(req, timeout=60) as response:
+                    zip_path.write_bytes(response.read())
+
+                # Extract and find main.py
+                extract_path = temp_path / "extracted"
+                with zipfile.ZipFile(zip_path, 'r') as zf:
+                    zf.extractall(extract_path)
+
+                # Find main.py
+                main_py = self._find_main_py(extract_path)
+                if not main_py:
+                    self.error.emit(self._mode_id, "No main.py found")
+                    return
+
+                # Read and detect OS version
+                content = main_py.read_text(encoding='utf-8', errors='ignore')
+                os_version = detect_os_version(content)
+
+                if os_version:
+                    self.detected.emit(self._mode_id, os_version)
+                else:
+                    self.error.emit(self._mode_id, "Could not detect OS version")
+
+        except Exception as e:
+            self.error.emit(self._mode_id, str(e))
+
+    def _find_main_py(self, extract_path: Path) -> Optional[Path]:
+        """Find main.py in extracted files."""
+        # Check root
+        main_in_root = extract_path / 'main.py'
+        if main_in_root.exists():
+            return main_in_root
+
+        # Check one level down
+        for item in extract_path.iterdir():
+            if item.is_dir():
+                main_in_subdir = item / 'main.py'
+                if main_in_subdir.exists():
+                    return main_in_subdir
+
+        # Recursive search as fallback
+        for main_py in extract_path.rglob('main.py'):
+            return main_py
+
+        return None
+
+
 class PatchstorageBrowserDialog(QDialog):
     """Dialog for browsing and downloading modes from Patchstorage."""
 
@@ -385,7 +524,13 @@ class PatchstorageBrowserDialog(QDialog):
         self._modes: List[PatchstorageMode] = []
         self._fetcher: Optional[PatchstorageFetcher] = None
         self._downloader: Optional[PatchstorageDownloader] = None
+        self._detector: Optional[OSVersionDetector] = None
         self._settings = settings
+
+        # Load OS detection cache from settings
+        self._os_cache: dict = {}
+        if self._settings:
+            self._os_cache = self._settings.get_patchstorage_cache()
 
         self.setWindowTitle("Download Modes from Patchstorage")
         self.setMinimumSize(600, 700)
@@ -454,9 +599,11 @@ class PatchstorageBrowserDialog(QDialog):
 
         layout.addLayout(filter_row2)
 
-        # Mode list
+        # Mode list with rich text support
         self._mode_list = QListWidget()
+        self._mode_list.setItemDelegate(RichTextDelegate())
         self._mode_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
+        self._mode_list.itemSelectionChanged.connect(self._on_selection_changed)
         layout.addWidget(self._mode_list, 1)
 
         # Status bar
@@ -542,8 +689,15 @@ class PatchstorageBrowserDialog(QDialog):
 
         downloaded = sum(1 for m in modes if m.is_downloaded)
         platform = self._platform_combo.currentText()
+
+        # Add hint for EYESY platform about OS detection
+        if platform == "EYESY":
+            hint = " — Select a mode to detect OS version"
+        else:
+            hint = ""
+
         self._status_label.setText(
-            f"Found {len(modes)} {platform} modes ({downloaded} already downloaded)"
+            f"Found {len(modes)} {platform} modes ({downloaded} already downloaded){hint}"
         )
         self._status_label.setStyleSheet("color: gray;")
         self._download_btn.setEnabled(True)
@@ -571,6 +725,7 @@ class PatchstorageBrowserDialog(QDialog):
             "like_count": "like_count",
             "title": "name",
             "date": "created_at",
+            "is_downloaded": "is_downloaded",
         }
         attr_name = field_map.get(sort_field, "download_count")
         reverse = (sort_order == "desc")
@@ -580,6 +735,8 @@ class PatchstorageBrowserDialog(QDialog):
             val = getattr(m, attr_name, None)
             if attr_name in ("name", "created_at"):
                 return (val or "").lower()
+            if attr_name == "is_downloaded":
+                return 1 if val else 0  # True = 1, False = 0
             return val or 0
 
         sorted_modes = sorted(self._modes, key=sort_key, reverse=reverse)
@@ -598,7 +755,6 @@ class PatchstorageBrowserDialog(QDialog):
                 continue
 
             # Format display text with stats
-            display_text = f"{mode.name}"
             stats = f"{mode.download_count} dl"
             if mode.like_count > 0:
                 stats += f", {mode.like_count} likes"
@@ -606,22 +762,32 @@ class PatchstorageBrowserDialog(QDialog):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, mode)
 
-            # Build status labels
-            status_labels = []
+            # Build HTML with colored badges
+            html_parts = [f"<span>{mode.name}</span>"]
+
+            # Add OS version badge for EYESY platform modes (colored)
+            if mode.platform_id == PLATFORMS["EYESY"]["id"]:
+                cached_os = self._os_cache.get(str(mode.id))
+                if cached_os == "v2":
+                    html_parts.append('<span style="color: #2e8b57;">[v2]</span>')  # Sea green
+                elif cached_os == "v3":
+                    html_parts.append('<span style="color: #4169e1;">[v3]</span>')  # Royal blue
+                else:
+                    html_parts.append('<span style="color: #808080;">[?]</span>')  # Gray
+
+            # Add WIP badge (orange/yellow)
             if mode.state_id == STATES["wip"]:
-                status_labels.append("[WIP]")
-            if mode.is_downloaded:
-                status_labels.append("[Downloaded]")
-            status_str = "  " + "  ".join(status_labels) if status_labels else ""
+                html_parts.append('<span style="color: #cc8800;">[WIP]</span>')
 
-            item.setText(f"{display_text}  [{stats}]{status_str}")
+            # Add Downloaded badge (gray)
+            if mode.is_downloaded:
+                html_parts.append('<span style="color: #808080;">[Downloaded]</span>')
+
+            # Add stats
+            html_parts.append(f'<span style="color: #666666;">  [{stats}]</span>')
+
+            item.setText("  ".join(html_parts))
             item.setToolTip(f"By: {mode.author}\n{mode.description}")
-
-            # Set color based on status (downloaded takes precedence)
-            if mode.is_downloaded:
-                item.setForeground(Qt.GlobalColor.gray)
-            elif mode.state_id == STATES["wip"]:
-                item.setForeground(Qt.GlobalColor.darkYellow)
 
             self._mode_list.addItem(item)
 
@@ -635,6 +801,68 @@ class PatchstorageBrowserDialog(QDialog):
             self._settings.set("patchstorage.show_downloaded", self._show_downloaded.isChecked())
             self._settings.set("patchstorage.include_wip", self._include_wip.isChecked())
             self._settings.save()
+
+    def _on_selection_changed(self):
+        """Handle mode selection - trigger OS detection for EYESY modes."""
+        selected_items = self._mode_list.selectedItems()
+        if not selected_items:
+            return
+
+        # Check the most recently selected item (last in list)
+        item = selected_items[-1]
+        mode = item.data(Qt.ItemDataRole.UserRole)
+        if not mode:
+            return
+
+        # Only detect for EYESY platform modes that aren't cached
+        if mode.platform_id != PLATFORMS["EYESY"]["id"]:
+            return
+
+        if str(mode.id) in self._os_cache:
+            return  # Already cached
+
+        # Don't start another detection if one is running
+        if self._detector and self._detector.isRunning():
+            return
+
+        # Start detection
+        self._status_label.setText(f"Detecting OS version for {mode.name}...")
+        self._detector = OSVersionDetector(mode.id)
+        self._detector.detected.connect(self._on_os_detected)
+        self._detector.error.connect(self._on_os_detect_error)
+        self._detector.start()
+
+    def _on_os_detected(self, mode_id: int, os_version: str):
+        """Handle successful OS version detection."""
+        # Update cache
+        self._os_cache[str(mode_id)] = os_version
+
+        # Save to settings
+        if self._settings:
+            self._settings.set_cached_os(mode_id, os_version)
+            self._settings.save()
+
+        # Find mode name for status
+        mode_name = "mode"
+        for mode in self._modes:
+            if mode.id == mode_id:
+                mode_name = mode.name
+                break
+
+        self._status_label.setText(f"Detected: {mode_name} is {os_version} compatible")
+
+        # Refresh display to show new badge
+        self._populate_list()
+
+    def _on_os_detect_error(self, mode_id: int, error_msg: str):
+        """Handle OS detection error."""
+        mode_name = "mode"
+        for mode in self._modes:
+            if mode.id == mode_id:
+                mode_name = mode.name
+                break
+
+        self._status_label.setText(f"Could not detect OS for {mode_name}: {error_msg}")
 
     def _select_all(self):
         """Select all visible items that aren't downloaded."""

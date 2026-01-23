@@ -35,7 +35,8 @@ DEFAULT_CONFIG = {
         "knob3": 0.5,
         "knob4": 0.5,
         "knob5": 0.5
-    }
+    },
+    "patchstorage_cache": {}  # Maps mode ID to detected OS version ("v2" or "v3")
 }
 
 
@@ -184,3 +185,18 @@ class Settings:
     def set_knob(self, index: int, value: float) -> None:
         """Set knob value (1-5)."""
         self.set(f"knobs.knob{index}", max(0.0, min(1.0, value)))
+
+    def get_patchstorage_cache(self) -> dict:
+        """Get the patchstorage OS detection cache."""
+        return self.get("patchstorage_cache", {})
+
+    def get_cached_os(self, mode_id: int) -> Optional[str]:
+        """Get cached OS version for a Patchstorage mode ID."""
+        cache = self.get_patchstorage_cache()
+        return cache.get(str(mode_id))
+
+    def set_cached_os(self, mode_id: int, os_version: str) -> None:
+        """Cache detected OS version for a Patchstorage mode ID."""
+        cache = self.get_patchstorage_cache()
+        cache[str(mode_id)] = os_version
+        self.set("patchstorage_cache", cache)
