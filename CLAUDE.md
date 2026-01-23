@@ -169,6 +169,20 @@ Qt paints pygame surface to window
 
 ---
 
+## Recent Changes (Session 2026-01-23)
+
+### Typography & OSD Improvements
+1. **JetBrains Mono font** - Replaced system monospace font with JetBrains Mono for improved legibility at small sizes. Font bundled in `assets/fonts/` with OFL license (`ui/qt_window.py:1165-1173`).
+
+2. **Separate Help overlay** - Keyboard shortcuts moved from main OSD to dedicated Help overlay:
+   - **Tab key**: Main OSD shows status only (mode, knobs, levels, trigger, settings, MIDI notes)
+   - **? key**: Help overlay shows two-column keyboard shortcuts reference
+   - Both overlays toggle independently
+   - Centered on screen, clears properly when hidden (no persistence artifacts)
+   - Implementation: `_render_help()` method, `_toggle_help()`, `_help_visible` state (`ui/qt_window.py:1380-1478`)
+
+---
+
 ## Recent Changes (Session 2026-01-22)
 
 ### Window and Display

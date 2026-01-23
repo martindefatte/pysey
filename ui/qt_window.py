@@ -371,6 +371,10 @@ class EyesyMainWindow(QMainWindow):
         self._show_osd = False
         self._osd_was_visible = False  # Track previous state to clear area when hidden
 
+        # Help overlay state (separate from OSD)
+        self._help_visible = False
+        self._help_was_visible = False
+
         # Controller settings
         self._trigger_source = "audio"  # audio, midi, link
         self._midi_channel = 0  # 0 = omni
@@ -1145,6 +1149,19 @@ class EyesyMainWindow(QMainWindow):
                 pygame.draw.rect(self._pygame_widget.surface, (0, 0, 0), (20, 20, 400, 520))
                 self._osd_was_visible = False
 
+            # Render Help overlay if enabled, or clear its area if just hidden
+            if self._help_visible:
+                self._render_help()
+                self._help_was_visible = True
+            elif self._help_was_visible:
+                # Help was just hidden - clear its area
+                screen_w, screen_h = self._pygame_widget.surface.get_size()
+                help_w, help_h = 480, 280
+                help_x = (screen_w - help_w) // 2
+                help_y = (screen_h - help_h) // 2
+                pygame.draw.rect(self._pygame_widget.surface, (0, 0, 0), (help_x, help_y, help_w, help_h))
+                self._help_was_visible = False
+
             # Update Qt display
             self._pygame_widget.update_display()
 
@@ -1163,8 +1180,14 @@ class EyesyMainWindow(QMainWindow):
 
         # Initialize fonts if needed
         if self._osd_font is None:
-            self._osd_font = pygame.font.SysFont("monospace", 16)
-            self._osd_font_small = pygame.font.SysFont("monospace", 12)
+            font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
+            if font_path.exists():
+                self._osd_font = pygame.font.Font(str(font_path), 16)
+                self._osd_font_small = pygame.font.Font(str(font_path), 12)
+            else:
+                # Fallback to system font
+                self._osd_font = pygame.font.SysFont("monospace", 16)
+                self._osd_font_small = pygame.font.SysFont("monospace", 12)
 
         # Semi-transparent background (wider to prevent text cutoff)
         overlay = pygame.Surface((400, 520), pygame.SRCALPHA)
@@ -1344,20 +1367,6 @@ class EyesyMainWindow(QMainWindow):
 
         y += 4 * (note_height + row_spacing) + 3
 
-        # Help text (improved contrast)
-        y += 5
-        help_lines = [
-            "Tab: Hide OSD    P: Persist    S: Screenshot",
-            "1-5: Select Knob    Up/Down: Adjust    +/-: Gain",
-            "Shift+1-4: Save Scene    Ctrl+1-4: Load Scene",
-            "Left/Right: Prev/Next Mode    Space: Trigger",
-            "Cmd+R: Reload Mode    Cmd+B: Mode Browser"
-        ]
-        for line in help_lines:
-            help_text = self._osd_font_small.render(line, True, (180, 180, 180))
-            overlay.blit(help_text, (10, y))
-            y += small_line
-
         # Draw overlay on surface with fully opaque background
         # This ensures OSD is crisp regardless of mode's auto_clear/persist settings
         overlay_height = y + 10
@@ -1367,6 +1376,116 @@ class EyesyMainWindow(QMainWindow):
 
         # Blit the text overlay directly (text is already on SRCALPHA surface)
         surface.blit(overlay, (20, 20))
+
+    def _render_help(self):
+        """Render the keyboard shortcuts help overlay (? key toggle)."""
+        if not self._help_visible:
+            return
+
+        surface = self._pygame_widget.surface
+
+        # Initialize fonts if needed (same as OSD)
+        if self._osd_font is None:
+            font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
+            if font_path.exists():
+                self._osd_font = pygame.font.Font(str(font_path), 16)
+                self._osd_font_small = pygame.font.Font(str(font_path), 12)
+            else:
+                self._osd_font = pygame.font.SysFont("monospace", 16)
+                self._osd_font_small = pygame.font.SysFont("monospace", 12)
+
+        # Two-column layout for keyboard shortcuts
+        overlay_width = 480
+        overlay_height = 280
+        overlay = pygame.Surface((overlay_width, overlay_height), pygame.SRCALPHA)
+
+        # Position: centered on screen
+        screen_w, screen_h = surface.get_size()
+        overlay_x = (screen_w - overlay_width) // 2
+        overlay_y = (screen_h - overlay_height) // 2
+
+        y = 10
+        line_height = 20
+        col1_x = 15
+        col2_x = 250
+
+        # Title
+        title = self._osd_font.render("KEYBOARD SHORTCUTS", True, (255, 255, 255))
+        overlay.blit(title, (col1_x, y))
+        close_hint = self._osd_font_small.render("Press ? to close", True, (150, 150, 150))
+        overlay.blit(close_hint, (overlay_width - 120, y + 2))
+        y += line_height + 10
+
+        # Divider line
+        pygame.draw.line(overlay, (100, 100, 100), (10, y), (overlay_width - 10, y))
+        y += 10
+
+        # Left column: Navigation, Knobs, Display
+        left_sections = [
+            ("NAVIGATION", [
+                ("\u2190 \u2192", "Mode prev/next"),
+                ("[ ]", "Setlist nav"),
+            ]),
+            ("KNOBS", [
+                ("1-5", "Select knob"),
+                ("\u2191 \u2193", "Adjust value"),
+            ]),
+            ("DISPLAY", [
+                ("Tab", "Toggle OSD"),
+                ("R", "Reload mode"),
+            ]),
+        ]
+
+        # Right column: Audio & Visual, Scenes
+        right_sections = [
+            ("AUDIO & VISUAL", [
+                ("Space", "Trigger"),
+                ("+ -", "Gain"),
+                ("P", "Persist/trails"),
+                ("S", "Screenshot"),
+            ]),
+            ("SCENES", [
+                ("Shift+1-4", "Save scene"),
+                ("Ctrl+1-4", "Load scene"),
+            ]),
+        ]
+
+        # Render left column
+        left_y = y
+        for section_name, items in left_sections:
+            section_text = self._osd_font_small.render(section_name, True, (0, 180, 140))
+            overlay.blit(section_text, (col1_x, left_y))
+            left_y += line_height
+            for key, desc in items:
+                key_text = self._osd_font_small.render(f"{key:12}", True, (200, 200, 200))
+                overlay.blit(key_text, (col1_x + 10, left_y))
+                desc_text = self._osd_font_small.render(desc, True, (150, 150, 150))
+                overlay.blit(desc_text, (col1_x + 90, left_y))
+                left_y += line_height
+            left_y += 5  # Section spacing
+
+        # Render right column
+        right_y = y
+        for section_name, items in right_sections:
+            section_text = self._osd_font_small.render(section_name, True, (0, 180, 140))
+            overlay.blit(section_text, (col2_x, right_y))
+            right_y += line_height
+            for key, desc in items:
+                key_text = self._osd_font_small.render(f"{key:12}", True, (200, 200, 200))
+                overlay.blit(key_text, (col2_x + 10, right_y))
+                desc_text = self._osd_font_small.render(desc, True, (150, 150, 150))
+                overlay.blit(desc_text, (col2_x + 90, right_y))
+                right_y += line_height
+            right_y += 5  # Section spacing
+
+        # Draw solid black background
+        pygame.draw.rect(surface, (0, 0, 0), (overlay_x, overlay_y, overlay_width, overlay_height))
+
+        # Border
+        pygame.draw.rect(surface, (80, 80, 80), (overlay_x, overlay_y, overlay_width, overlay_height), 1)
+
+        # Blit overlay
+        surface.blit(overlay, (overlay_x, overlay_y))
 
     def start(self):
         """Start the render loop."""
@@ -1422,12 +1541,21 @@ class EyesyMainWindow(QMainWindow):
             print(f"Could not set aspect ratio constraint: {e}")
 
     def event(self, event):
-        """Override to intercept Tab key before Qt's focus handling."""
+        """Override to intercept Tab and ? keys before Qt's focus handling."""
         from PyQt6.QtCore import QEvent
-        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab:
-            self._toggle_osd()
-            return True  # Event fully handled, don't propagate
+        if event.type() == QEvent.Type.KeyPress:
+            key = event.key()
+            if key == Qt.Key.Key_Tab:
+                self._toggle_osd()
+                return True  # Event fully handled, don't propagate
+            elif key == Qt.Key.Key_Question:  # ? key (Shift+/)
+                self._toggle_help()
+                return True
         return super().event(event)
+
+    def _toggle_help(self):
+        """Toggle the help overlay visibility."""
+        self._help_visible = not self._help_visible
 
     def keyPressEvent(self, event):
         """Handle keyboard input."""

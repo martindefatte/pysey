@@ -15,6 +15,8 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 - **Hot reload** - Edit modes and reload without restarting (press R)
 - **Virtual audio support** - Route Spotify, browsers, DAWs via Loopback/BlackHole
 - **GitHub mode browser** - Download official C&G modes directly from the app
+- **Patchstorage browser** - Download community-contributed modes from Patchstorage.com
+- **On-screen displays** - Status OSD (Tab) and keyboard shortcuts help (?)
 
 ---
 
@@ -278,8 +280,13 @@ Press **R** to hot reload after editing.
 
 | Key | Action |
 |-----|--------|
-| `Tab` | Toggle OSD overlay |
+| `Tab` | Toggle OSD overlay (status info) |
+| `?` | Toggle keyboard shortcuts help |
 | `P` | Toggle persist/trails (disables screen clear) |
+
+**OSD Overlay (Tab):** Shows current mode, knob values, input level, trigger state, gain, MIDI channel, scene, persist status, Link status, and MIDI notes grid.
+
+**Help Overlay (?):** Shows two-column keyboard shortcuts reference. Both overlays can be shown independently.
 
 ### Screenshots
 
@@ -306,6 +313,7 @@ Press **R** to hot reload after editing.
 |-----|--------|
 | `Cmd+O` | Open modes folder in Finder |
 | `Cmd+D` | Download modes from GitHub |
+| `Cmd+Shift+D` | Browse Patchstorage community modes |
 | `Cmd+R` | Reload current mode (hot reload) |
 | `Cmd+Shift+S` | Save screenshot |
 | `Cmd+G` | View screen grabs folder |
