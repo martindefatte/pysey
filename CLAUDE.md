@@ -276,6 +276,87 @@ Qt paints pygame surface to window
 
 ---
 
+## Recent Changes (Session 2026-01-24, Part 2)
+
+### OSD Overlay Refinements
+
+Refined the OSD color scheme and layout for visual hierarchy and consistency.
+
+**Color scheme:**
+| Element | Color |
+|---------|-------|
+| Labels | White `(255, 255, 255)` |
+| Navigation values (Mode, Collection, Scene) | Cyan `(100, 200, 255)` |
+| Settings values (Input Gain, Tempo, OS, etc.) | Green `(0, 255, 0)` |
+| Inactive/OFF states | Dark grey `(100, 100, 100)` |
+
+**Knob bars:**
+- Fill color unified with text value green
+- Selected knob: lighter green `(50, 255, 50)` for accessibility
+- Unselected: dimmer green `(0, 180, 0)`
+
+**Input Level bar:**
+- Aligned with text labels (x=10)
+- Width matched to MIDI notes grid (288px)
+- Added 3px spacing below label
+
+### OSD Knob Bar Mouse Interaction
+
+Added click-and-drag functionality to adjust knob values directly on the OSD.
+
+**Features:**
+- Click and drag vertically on any knob bar to adjust value
+- Cursor changes to vertical resize on hover
+- Yellow highlight border while dragging
+- Selected knob updates for keyboard control
+- Only active when OSD is visible (Tab pressed)
+
+**Implementation:**
+- `PygameWidget` mouse event handlers with coordinate transformation
+- Hit-test rectangles built during OSD rendering
+- Drag sensitivity: 200px vertical = full range (0.0 to 1.0)
+
+### Keyboard Shortcuts Overlay Improvements
+
+Improved legibility and visual balance of the help overlay (? key).
+
+**Typography:**
+- Key combos and descriptions: 16pt (was 12pt)
+- Section headers: 12pt grey (visual hierarchy)
+- Key combos: green, descriptions: white
+
+**Spacing:**
+- Key combo spacing: `Shift + S`, `Cmd + R` (not `Shift+S`)
+- Added fullscreen shortcuts: `fn + F` (toggle), `Esc` (exit)
+
+**Layout:**
+- Box size: 620×320 (balanced with content)
+- "Press ? to close" aligned with horizontal rule
+
+### MIDI Channel Dropdown
+
+- Channel 1 labeled as "1 (Hardware Default)" to match EYESY hardware
+- Omni remains first for software convenience
+
+### Native macOS Fullscreen
+
+Switched from custom fullscreen toggle to native macOS fullscreen behavior.
+
+**Shortcuts:**
+- `fn + F` (or 🌐 + F): Toggle fullscreen
+- Green window button: Toggle fullscreen
+- `Esc`: Exit fullscreen
+- `Cmd + Q`: Quit app (Esc no longer quits)
+
+**Removed:**
+- Custom "Toggle Fullscreen" menu item (was Cmd+F, then ⌃⌘F)
+- `_is_fullscreen` state variable
+- `_toggle_fullscreen()` method
+
+**Files modified:** `ui/qt_window.py`
+
+---
+
 ## Recent Changes (Session 2026-01-24)
 
 ### v2/v3 Mode Separation in Scene Manager

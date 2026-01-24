@@ -31,6 +31,7 @@ from ui.scene_manager import SceneManager, Scene, SceneCollection
 # OS version colors (matches GitHub/Patchstorage browsers)
 OS_COLOR_V2 = "#2e8b57"  # Sea green
 OS_COLOR_V3 = "#4169e1"  # Royal blue
+OS_COLOR_MIXED = "#d4a017"  # Amber/gold - warning for mixed v2/v3 collections
 
 
 class PygameWidget(QWidget):
@@ -41,8 +42,10 @@ class PygameWidget(QWidget):
     NATIVE_HEIGHT = 720
     ASPECT_RATIO = NATIVE_WIDTH / NATIVE_HEIGHT  # 16:9
 
-    def __init__(self, width: int = 1280, height: int = 720, parent=None):
+    def __init__(self, width: int = 1280, height: int = 720, parent=None, main_window=None):
         super().__init__(parent)
+        self._main_window = main_window
+
         # Store native dimensions for the pygame surface
         self._native_width = self.NATIVE_WIDTH
         self._native_height = self.NATIVE_HEIGHT
@@ -51,6 +54,9 @@ class PygameWidget(QWidget):
 
         # Prevent Tab key from being consumed by Qt focus system
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+        # Enable mouse tracking for hover detection (even without button pressed)
+        self.setMouseTracking(True)
 
         # Set minimum size to prevent window from getting too small
         self.setMinimumSize(640, 360)  # Half of native resolution
@@ -65,6 +71,37 @@ class PygameWidget(QWidget):
 
         # Set initial size
         self.resize(width, height)
+
+    def set_main_window(self, main_window):
+        """Set reference to main window for mouse event delegation."""
+        self._main_window = main_window
+
+    def _transform_mouse_coords(self, qt_x: float, qt_y: float) -> tuple:
+        """Transform Qt window coords to native 1280x720 coords."""
+        scale_x = self.NATIVE_WIDTH / self.width()
+        scale_y = self.NATIVE_HEIGHT / self.height()
+        return int(qt_x * scale_x), int(qt_y * scale_y)
+
+    def mousePressEvent(self, event):
+        """Handle mouse press - delegate to main window."""
+        if self._main_window:
+            native_x, native_y = self._transform_mouse_coords(
+                event.position().x(), event.position().y())
+            self._main_window.handle_mouse_press(native_x, native_y, event.button())
+
+    def mouseMoveEvent(self, event):
+        """Handle mouse move - delegate to main window."""
+        if self._main_window:
+            native_x, native_y = self._transform_mouse_coords(
+                event.position().x(), event.position().y())
+            self._main_window.handle_mouse_move(native_x, native_y)
+
+    def mouseReleaseEvent(self, event):
+        """Handle mouse release - delegate to main window."""
+        if self._main_window:
+            native_x, native_y = self._transform_mouse_coords(
+                event.position().x(), event.position().y())
+            self._main_window.handle_mouse_release(native_x, native_y, event.button())
 
     @property
     def surface(self) -> pygame.Surface:
@@ -362,10 +399,41 @@ class SceneManagerDialog(QDialog):
         left_header.setStyleSheet("font-weight: bold; font-size: 14px;")
         left_layout.addWidget(left_header)
 
+        # Container for list + buttons (visual grouping - darker "sidebar" feel)
+        coll_container = QFrame()
+        coll_container.setObjectName("collectionContainer")
+        coll_container.setStyleSheet("""
+            QFrame#collectionContainer {
+                background: #1e1e1e;
+                border-radius: 6px;
+            }
+        """)
+        coll_container_layout = QVBoxLayout(coll_container)
+        coll_container_layout.setContentsMargins(8, 8, 8, 8)
+        coll_container_layout.setSpacing(8)
+
         self._collection_list = QListWidget()
         self._collection_list.setItemDelegate(RichTextDelegate())  # Enable HTML rendering
+        self._collection_list.setUniformItemSizes(True)  # Prevent row height caching issues
+        self._collection_list.setStyleSheet("""
+            QListWidget {
+                background: transparent;
+                border: none;
+                outline: none;
+            }
+            QListWidget::item {
+                padding: 0px 6px 7px 6px;
+                border-radius: 4px;
+            }
+            QListWidget::item:selected {
+                background: #2d4a3a;
+            }
+            QListWidget::item:hover:!selected {
+                background: #252525;
+            }
+        """)
         self._collection_list.currentRowChanged.connect(self._on_collection_selected)
-        left_layout.addWidget(self._collection_list)
+        coll_container_layout.addWidget(self._collection_list)
 
         # Collection buttons
         coll_buttons = QHBoxLayout()
@@ -378,7 +446,9 @@ class SceneManagerDialog(QDialog):
         coll_buttons.addWidget(new_coll_btn)
         coll_buttons.addWidget(rename_coll_btn)
         coll_buttons.addWidget(del_coll_btn)
-        left_layout.addLayout(coll_buttons)
+        coll_container_layout.addLayout(coll_buttons)
+
+        left_layout.addWidget(coll_container)
 
         splitter.addWidget(left_panel)
 
@@ -391,16 +461,31 @@ class SceneManagerDialog(QDialog):
         self._scenes_header.setStyleSheet("font-weight: bold; font-size: 14px;")
         right_layout.addWidget(self._scenes_header)
 
+        # Container for scene list + buttons (visual grouping - matches collections panel)
+        scene_container = QFrame()
+        scene_container.setObjectName("sceneContainer")
+        scene_container.setStyleSheet("""
+            QFrame#sceneContainer {
+                background: #1e1e1e;
+                border-radius: 6px;
+            }
+        """)
+        scene_container_layout = QVBoxLayout(scene_container)
+        scene_container_layout.setContentsMargins(8, 8, 8, 8)
+        scene_container_layout.setSpacing(8)
+
         # Scroll area for scene list
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self._scroll_content = QWidget()
+        self._scroll_content.setStyleSheet("background: transparent;")
         self._scene_grid = QVBoxLayout(self._scroll_content)
         self._scene_grid.setSpacing(10)
         self._scene_grid.setContentsMargins(5, 5, 5, 5)
         scroll.setWidget(self._scroll_content)
-        right_layout.addWidget(scroll)
+        scene_container_layout.addWidget(scroll)
 
         # Scene buttons
         scene_buttons = QHBoxLayout()
@@ -425,7 +510,9 @@ class SceneManagerDialog(QDialog):
         scene_buttons.addWidget(self._move_up_btn)
         scene_buttons.addWidget(self._move_down_btn)
         scene_buttons.addStretch()
-        right_layout.addLayout(scene_buttons)
+        scene_container_layout.addLayout(scene_buttons)
+
+        right_layout.addWidget(scene_container)
 
         splitter.addWidget(right_panel)
         splitter.setSizes([250, 650])
@@ -460,7 +547,27 @@ class SceneManagerDialog(QDialog):
             scene_count = len(coll.scenes)
             scene_word = "scene" if scene_count == 1 else "scenes"
             os_color = OS_COLOR_V2 if coll.os_version == "v2" else OS_COLOR_V3
-            html = f'{coll.name} <span style="color: {os_color};">[{coll.os_version}]</span> - {scene_count} {scene_word}'
+
+            # Check if collection has mixed v2/v3 scenes
+            has_v2 = False
+            has_v3 = False
+            for scene in coll.scenes:
+                path_lower = scene.mode_path.lower()
+                if path_lower.startswith("v2/") or path_lower.startswith("v2\\") or "/v2/" in path_lower or "\\v2\\" in path_lower:
+                    has_v2 = True
+                else:
+                    has_v3 = True
+                if has_v2 and has_v3:
+                    break  # No need to check further
+
+            is_mixed = has_v2 and has_v3
+            if is_mixed:
+                # Mixed collection: show scene count in amber with "(mixed)" suffix
+                html = (f'{coll.name} <span style="color: {os_color};">[{coll.os_version}]</span> - '
+                       f'<span style="color: {OS_COLOR_MIXED};">{scene_count} {scene_word} (mixed)</span>')
+            else:
+                html = f'{coll.name} <span style="color: {os_color};">[{coll.os_version}]</span> - {scene_count} {scene_word}'
+
             item = QListWidgetItem(html)
             item.setData(Qt.ItemDataRole.UserRole, coll.name)
             self._collection_list.addItem(item)
@@ -615,11 +722,13 @@ class SceneManagerDialog(QDialog):
         knobs_label.setStyleSheet("font-size: 10px; color: #aaa;")
         info_layout.addWidget(knobs_label)
 
-        # Persist indicator - green for ON, lighter gray for OFF (accessibility)
-        persist_text = "Persist: ON" if scene.persist else "Persist: OFF"
+        # Persist indicator - label gray, ON green / OFF gray (matches OSD)
+        persist_value = "ON" if scene.persist else "OFF"
         persist_color = "#00b48c" if scene.persist else "#888"
-        persist_label = QLabel(persist_text)
-        persist_label.setStyleSheet(f"font-size: 10px; color: {persist_color};")
+        persist_label = QLabel()
+        persist_label.setTextFormat(Qt.TextFormat.RichText)
+        persist_label.setText(f'<span style="font-size: 10px; color: #888;">Persist: </span>'
+                             f'<span style="font-size: 10px; color: {persist_color};">{persist_value}</span>')
         info_layout.addWidget(persist_label)
 
         layout.addLayout(info_layout)
@@ -1188,7 +1297,8 @@ class EyesyMainWindow(QMainWindow):
         # Central widget with pygame display (resizable with aspect ratio preservation)
         self._pygame_widget = PygameWidget(
             emulator.settings.display_width,
-            emulator.settings.display_height
+            emulator.settings.display_height,
+            main_window=self
         )
         self.setCentralWidget(self._pygame_widget)
 
@@ -1205,6 +1315,7 @@ class EyesyMainWindow(QMainWindow):
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
         self._mode_label = QLabel("Mode: None")
+        self._mode_label.setStyleSheet("margin-left: 7px;")  # Match right-side spacing
         self._os_label = QLabel("OS: v3.1")
         self._audio_label = QLabel("Audio: None")
         self._fps_label = QLabel("FPS: 0")
@@ -1234,9 +1345,6 @@ class EyesyMainWindow(QMainWindow):
         # Timer for render loop
         self._timer = QTimer()
         self._timer.timeout.connect(self._render_frame)
-
-        # Track fullscreen state
-        self._is_fullscreen = False
 
         # Knob values for keyboard control
         self._selected_knob = 1
@@ -1272,6 +1380,13 @@ class EyesyMainWindow(QMainWindow):
         # OSD font (initialized lazily)
         self._osd_font = None
         self._osd_font_small = None
+
+        # Mouse interaction state for OSD knob bars
+        self._knob_bar_rects = []      # List of (knob_index, pygame.Rect) for hit testing
+        self._hovering_knob = None     # Which knob (1-5) mouse is over, or None
+        self._dragging_knob = None     # Which knob (1-5) is being dragged, or None
+        self._drag_start_y = 0         # Native Y coord at drag start
+        self._drag_start_value = 0.0   # Knob value at drag start
 
         # Screen grabs folder
         self._grabs_folder = Path.home() / "EYESY_Grabs"
@@ -1381,12 +1496,7 @@ class EyesyMainWindow(QMainWindow):
         self._persist_action.triggered.connect(self._toggle_persist)
         view_menu.addAction(self._persist_action)
 
-        view_menu.addSeparator()
-
-        fullscreen_action = QAction("Toggle Fullscreen", self)
-        fullscreen_action.setShortcut(QKeySequence("Ctrl+F"))
-        fullscreen_action.triggered.connect(self._toggle_fullscreen)
-        view_menu.addAction(fullscreen_action)
+        # Note: Fullscreen is handled natively by macOS (⌃⌘F, green button, fn+F)
 
         # Controllers menu
         ctrl_menu = menubar.addMenu("Controllers")
@@ -1401,7 +1511,9 @@ class EyesyMainWindow(QMainWindow):
         # Determine which channel should be checked based on saved setting
         saved_ch = "Omni" if self._midi_channel == -1 else str(self._midi_channel + 1)
         for ch in ["Omni"] + [str(i) for i in range(1, 17)]:
-            action = QAction(ch, self)
+            # Mark channel 1 as hardware default
+            display_label = "1 (Hardware Default)" if ch == "1" else ch
+            action = QAction(display_label, self)
             action.setCheckable(True)
             action.setChecked(ch == saved_ch)
             action.triggered.connect(lambda checked, c=ch: self._select_midi_channel(c))
@@ -1998,15 +2110,6 @@ class EyesyMainWindow(QMainWindow):
             self.emulator._mode_initialized = False
             self._update_status()
 
-    def _toggle_fullscreen(self):
-        """Toggle fullscreen mode."""
-        if self._is_fullscreen:
-            self.showNormal()
-            self._is_fullscreen = False
-        else:
-            self.showFullScreen()
-            self._is_fullscreen = True
-
     def _toggle_osd(self):
         """Toggle OSD overlay."""
         self._show_osd = not self._show_osd
@@ -2434,30 +2537,39 @@ class EyesyMainWindow(QMainWindow):
         line_height = 22
         small_line = 18
 
+        # OSD color scheme
+        color_label = (255, 255, 255)      # White for labels
+        color_nav = (100, 200, 255)        # Cyan/blue for navigation values (Mode, Collection, Scene)
+        color_value = (0, 255, 0)          # Green for active settings values
+        color_inactive = (100, 100, 100)   # Dark grey for OFF/NO/None states
+
         # Mode info (name and index on same line)
         mode = self.emulator._current_mode
+        label = self._osd_font.render("Mode: ", True, color_label)
+        overlay.blit(label, (10, y))
         if mode:
             mode_idx = self.emulator.mode_loader.current_index + 1
             mode_count = self.emulator.mode_loader.mode_count
             # Truncate name if needed, then add index
             max_name_len = 22
             name = mode.name[:max_name_len] + "..." if len(mode.name) > max_name_len else mode.name
-            mode_text = f"Mode: {name} ({mode_idx} of {mode_count})"
-            text = self._osd_font.render(mode_text, True, (255, 255, 255))
-            overlay.blit(text, (10, y))
-            y += line_height
+            value_text = f"{name} ({mode_idx} of {mode_count})"
+            value = self._osd_font.render(value_text, True, color_nav)
+            overlay.blit(value, (70, y))
         else:
-            text = self._osd_font.render("Mode: None", True, (255, 255, 255))
-            overlay.blit(text, (10, y))
-            y += line_height
+            value = self._osd_font.render("None", True, color_inactive)
+            overlay.blit(value, (70, y))
+        y += line_height
 
         # Scene collection info (if active)
         active_collection = self._scene_manager.active_collection
         if active_collection and active_collection.scenes:
             scene_idx = self._scene_manager.active_scene_index + 1
-            collection_text = f"Collection: {active_collection.name} ({scene_idx}/{len(active_collection.scenes)})"
-            text = self._osd_font.render(collection_text, True, (100, 200, 255))
-            overlay.blit(text, (10, y))
+            label = self._osd_font.render("Collection: ", True, color_label)
+            overlay.blit(label, (10, y))
+            value_text = f"{active_collection.name} ({scene_idx}/{len(active_collection.scenes)})"
+            value = self._osd_font.render(value_text, True, color_nav)
+            overlay.blit(value, (125, y))
             y += line_height
 
         y += 5
@@ -2473,9 +2585,24 @@ class EyesyMainWindow(QMainWindow):
         knob_start_x = 95  # Start after "Knobs:" label with spacing
         knob_y = y + 3  # Visually align with top of "K" in Knobs
 
+        # OSD overlay offset on display surface (where overlay is blitted)
+        osd_offset_x, osd_offset_y = 20, 20
+
+        # Build hit-test rectangles for mouse interaction
+        self._knob_bar_rects = []
+
         for i in range(1, 6):
             value = self.emulator._os.get_knob(i)
             x_pos = knob_start_x + (i - 1) * (bar_width + bar_spacing)
+
+            # Store rectangle in display surface coordinates for hit testing
+            display_rect = pygame.Rect(
+                osd_offset_x + x_pos,
+                osd_offset_y + knob_y,
+                bar_width,
+                bar_height
+            )
+            self._knob_bar_rects.append((i, display_rect))
 
             # Background bar (empty)
             pygame.draw.rect(overlay, (60, 60, 60),
@@ -2484,14 +2611,19 @@ class EyesyMainWindow(QMainWindow):
             # Value bar (filled from bottom)
             fill_height = int(value * bar_height)
             fill_y = knob_y + bar_height - fill_height
-            color = (0, 200, 150) if i == self._selected_knob else (0, 150, 100)
+            color = (50, 255, 50) if i == self._selected_knob else (0, 180, 0)
             pygame.draw.rect(overlay, color,
                            (x_pos, fill_y, bar_width, fill_height))
 
-            # Border if selected
+            # Border if selected (white)
             if i == self._selected_knob:
                 pygame.draw.rect(overlay, (255, 255, 255),
                                (x_pos, knob_y, bar_width, bar_height), 1)
+
+            # Highlight border if being dragged (yellow, thicker, outside the bar)
+            if i == self._dragging_knob:
+                pygame.draw.rect(overlay, (255, 255, 100),
+                               (x_pos - 2, knob_y - 2, bar_width + 4, bar_height + 4), 2)
 
             # Value label below bar (centered)
             val_text = self._osd_font_small.render(f"{value:.2f}", True, (180, 180, 180))
@@ -2505,87 +2637,101 @@ class EyesyMainWindow(QMainWindow):
         level = self.emulator.audio_manager.peak_level
         text = self._osd_font.render("Input Level:", True, (255, 255, 255))
         overlay.blit(text, (10, y))
-        y += line_height
-        # Level bar
-        pygame.draw.rect(overlay, (60, 60, 60), (15, y, 200, 12))
-        level_width = int(level * 200)
+        y += line_height + 3  # Add spacing before bar
+        # Level bar (288px wide to match MIDI notes grid below)
+        pygame.draw.rect(overlay, (60, 60, 60), (10, y, 288, 12))
+        level_width = int(level * 288)
         level_color = (0, 255, 0) if level < 0.7 else ((255, 255, 0) if level < 0.9 else (255, 0, 0))
-        pygame.draw.rect(overlay, level_color, (15, y, level_width, 12))
+        pygame.draw.rect(overlay, level_color, (10, y, level_width, 12))
         y += small_line + 5
 
         # Trigger indicator (uses saved state from before reset)
-        trig_text = "Trigger: "
         trig_active = getattr(self, '_trigger_state_for_osd', False)
         trig_state = "ON" if trig_active else "OFF"
-        text = self._osd_font.render(trig_text, True, (255, 255, 255))
-        overlay.blit(text, (10, y))
-        state_color = (0, 255, 0) if trig_active else (100, 100, 100)
-        state_text = self._osd_font.render(trig_state, True, state_color)
-        overlay.blit(state_text, (100, y))
+        label = self._osd_font.render("Trigger: ", True, color_label)
+        overlay.blit(label, (10, y))
+        trig_color = color_value if trig_active else color_inactive
+        value = self._osd_font.render(trig_state, True, trig_color)
+        overlay.blit(value, (100, y))
         y += line_height
 
         # Input Gain
         gain = self.emulator.audio_manager.gain
-        text = self._osd_font.render(f"Input Gain: {int(gain * 100)}%", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
+        label = self._osd_font.render("Input Gain: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render(f"{int(gain * 100)}%", True, color_value)
+        overlay.blit(value, (130, y))
         y += line_height
 
         # Trigger Source
         src_names = {"audio": "Audio Level", "midi": "MIDI Note", "link": "Ableton Link"}
         src_name = src_names.get(self._trigger_source, self._trigger_source)
-        text = self._osd_font.render(f"Trigger Src: {src_name}", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
+        label = self._osd_font.render("Trigger Src: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render(src_name, True, color_value)
+        overlay.blit(value, (140, y))
         y += line_height
 
         # MIDI Device
         midi_dev = self._midi_device if self._midi_device else "None"
-        text = self._osd_font.render(f"MIDI Device: {midi_dev}", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
+        midi_dev_color = color_value if self._midi_device else color_inactive
+        label = self._osd_font.render("MIDI Device: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render(midi_dev, True, midi_dev_color)
+        overlay.blit(value, (140, y))
         y += line_height
 
         # MIDI Channel
         ch_text = "Omni" if self._midi_channel == -1 else str(self._midi_channel + 1)
-        text = self._osd_font.render(f"MIDI Ch: {ch_text}", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
+        label = self._osd_font.render("MIDI Ch: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render(ch_text, True, color_value)
+        overlay.blit(value, (100, y))
         y += line_height
 
         # Active Scene
         active_scene = self._scene_manager.active_scene
+        label = self._osd_font.render("Scene: ", True, color_label)
+        overlay.blit(label, (10, y))
         if active_scene:
             scene_text = f"{active_scene.mode[:20]}..." if len(active_scene.mode) > 20 else active_scene.mode
+            value = self._osd_font.render(scene_text, True, color_nav)
         else:
-            scene_text = "None"
-        text = self._osd_font.render(f"Scene: {scene_text}", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
+            value = self._osd_font.render("None", True, color_inactive)
+        overlay.blit(value, (75, y))
         y += line_height
 
         # Persist
-        persist_color = (0, 255, 0) if self._persist else (100, 100, 100)
-        text = self._osd_font.render("Persist: ", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
-        persist_text = self._osd_font.render("ON" if self._persist else "OFF", True, persist_color)
-        overlay.blit(persist_text, (90, y))
+        persist_color = color_value if self._persist else color_inactive
+        label = self._osd_font.render("Persist: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render("ON" if self._persist else "OFF", True, persist_color)
+        overlay.blit(value, (100, y))
         y += line_height
 
         # LINK Connected
-        link_color = (0, 255, 0) if self._link_enabled else (100, 100, 100)
+        link_color = color_value if self._link_enabled else color_inactive
         link_status = f"Yes ({self._link_peers} peers)" if self._link_enabled else "No"
-        text = self._osd_font.render("LINK: ", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
-        link_text = self._osd_font.render(link_status, True, link_color)
-        overlay.blit(link_text, (60, y))
+        label = self._osd_font.render("LINK: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render(link_status, True, link_color)
+        overlay.blit(value, (70, y))
         y += line_height
 
         # LINK Tempo (only show if Link is enabled)
         if self._link_enabled:
-            tempo_text = self._osd_font.render(f"Tempo: {self._link_tempo:.1f} BPM", True, (255, 255, 255))
-            overlay.blit(tempo_text, (10, y))
+            label = self._osd_font.render("Tempo: ", True, color_label)
+            overlay.blit(label, (10, y))
+            value = self._osd_font.render(f"{self._link_tempo:.1f} BPM", True, color_value)
+            overlay.blit(value, (80, y))
             y += line_height
 
         # OS Version
         os_ver = self.emulator._os.os_version if self.emulator._os else "?"
-        text = self._osd_font.render(f"OS: {os_ver}", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
+        label = self._osd_font.render("OS: ", True, color_label)
+        overlay.blit(label, (10, y))
+        value = self._osd_font.render(os_ver, True, color_value)
+        overlay.blit(value, (45, y))
         y += line_height
 
         # MIDI Notes visualization (4-row grid, 32 notes per row)
@@ -2651,8 +2797,8 @@ class EyesyMainWindow(QMainWindow):
                 self._osd_font_small = pygame.font.SysFont("monospace", 12)
 
         # Two-column layout for keyboard shortcuts
-        overlay_width = 480
-        overlay_height = 280
+        overlay_width = 620
+        overlay_height = 320
         overlay = pygame.Surface((overlay_width, overlay_height), pygame.SRCALPHA)
 
         # Position: centered on screen
@@ -2660,20 +2806,31 @@ class EyesyMainWindow(QMainWindow):
         overlay_x = (screen_w - overlay_width) // 2
         overlay_y = (screen_h - overlay_height) // 2
 
-        y = 10
-        line_height = 20
-        col1_x = 15
-        col2_x = 250
+        y = 12
+        line_height = 24  # Larger for 16pt font
+        small_line_height = 18  # For section headers (12pt)
+        col1_x = 18
+        col2_x = 320
+        desc_offset = 115  # Space between key and description
 
         # Title
         title = self._osd_font.render("KEYBOARD SHORTCUTS", True, (255, 255, 255))
         overlay.blit(title, (col1_x, y))
-        close_hint = self._osd_font_small.render("Press ? to close", True, (150, 150, 150))
-        overlay.blit(close_hint, (overlay_width - 120, y + 2))
+        # "Press ? to close" with ? in green (align right edge with divider line)
+        hint_x = overlay_width - col1_x - 115  # Align with line's right edge
+        hint_y = y + 2
+        press_text = self._osd_font_small.render("Press ", True, (255, 255, 255))
+        overlay.blit(press_text, (hint_x, hint_y))
+        hint_x += press_text.get_width()
+        key_text = self._osd_font_small.render("?", True, (0, 255, 0))
+        overlay.blit(key_text, (hint_x, hint_y))
+        hint_x += key_text.get_width()
+        close_text = self._osd_font_small.render(" to close", True, (255, 255, 255))
+        overlay.blit(close_text, (hint_x, hint_y))
         y += line_height + 10
 
-        # Divider line
-        pygame.draw.line(overlay, (100, 100, 100), (10, y), (overlay_width - 10, y))
+        # Divider line (symmetric spacing matching col1_x)
+        pygame.draw.line(overlay, (100, 100, 100), (col1_x, y), (overlay_width - col1_x, y))
         y += 10
 
         # Left column: Navigation, Knobs, Display
@@ -2687,7 +2844,9 @@ class EyesyMainWindow(QMainWindow):
             ]),
             ("DISPLAY", [
                 ("Tab", "Toggle OSD"),
-                ("Cmd+R", "Reload mode"),
+                ("Cmd + R", "Reload mode"),
+                ("fn + F", "Toggle fullscreen"),
+                ("Esc", "Exit fullscreen"),
             ]),
         ]
 
@@ -2701,38 +2860,38 @@ class EyesyMainWindow(QMainWindow):
             ]),
             ("SCENES", [
                 ("[ ]", "Prev/next scene"),
-                ("Shift+S", "Save new scene"),
-                ("Shift+D", "Delete scene"),
+                ("Shift + S", "Save new scene"),
+                ("Shift + D", "Delete scene"),
             ]),
         ]
 
         # Render left column
         left_y = y
         for section_name, items in left_sections:
-            section_text = self._osd_font_small.render(section_name, True, (0, 180, 140))
+            section_text = self._osd_font_small.render(section_name, True, (120, 120, 120))
             overlay.blit(section_text, (col1_x, left_y))
-            left_y += line_height
+            left_y += small_line_height
             for key, desc in items:
-                key_text = self._osd_font_small.render(f"{key:12}", True, (200, 200, 200))
+                key_text = self._osd_font.render(f"{key:12}", True, (0, 255, 0))
                 overlay.blit(key_text, (col1_x + 10, left_y))
-                desc_text = self._osd_font_small.render(desc, True, (150, 150, 150))
-                overlay.blit(desc_text, (col1_x + 90, left_y))
+                desc_text = self._osd_font.render(desc, True, (255, 255, 255))
+                overlay.blit(desc_text, (col1_x + desc_offset, left_y))
                 left_y += line_height
-            left_y += 5  # Section spacing
+            left_y += 8  # Section spacing
 
         # Render right column
         right_y = y
         for section_name, items in right_sections:
-            section_text = self._osd_font_small.render(section_name, True, (0, 180, 140))
+            section_text = self._osd_font_small.render(section_name, True, (120, 120, 120))
             overlay.blit(section_text, (col2_x, right_y))
-            right_y += line_height
+            right_y += small_line_height
             for key, desc in items:
-                key_text = self._osd_font_small.render(f"{key:12}", True, (200, 200, 200))
+                key_text = self._osd_font.render(f"{key:12}", True, (0, 255, 0))
                 overlay.blit(key_text, (col2_x + 10, right_y))
-                desc_text = self._osd_font_small.render(desc, True, (150, 150, 150))
-                overlay.blit(desc_text, (col2_x + 90, right_y))
+                desc_text = self._osd_font.render(desc, True, (255, 255, 255))
+                overlay.blit(desc_text, (col2_x + desc_offset, right_y))
                 right_y += line_height
-            right_y += 5  # Section spacing
+            right_y += 8  # Section spacing
 
         # Draw solid black background
         pygame.draw.rect(surface, (0, 0, 0), (overlay_x, overlay_y, overlay_width, overlay_height))
@@ -2839,6 +2998,69 @@ class EyesyMainWindow(QMainWindow):
         """Toggle the help overlay visibility."""
         self._help_visible = not self._help_visible
 
+    # -------------------------------------------------------------------------
+    # Mouse handling for OSD knob bars
+    # -------------------------------------------------------------------------
+
+    def handle_mouse_press(self, native_x: int, native_y: int, button):
+        """Handle mouse press on pygame widget (coords in native 1280x720 space)."""
+        if button != Qt.MouseButton.LeftButton:
+            return
+        if not self._show_osd:
+            return
+
+        # Check if clicking on a knob bar
+        for knob_index, rect in self._knob_bar_rects:
+            if rect.collidepoint(native_x, native_y):
+                self._dragging_knob = knob_index
+                self._drag_start_y = native_y
+                self._drag_start_value = self.emulator._os.get_knob(knob_index)
+                self._selected_knob = knob_index  # Also select it for keyboard control
+                self._update_mouse_cursor()
+                break
+
+    def handle_mouse_move(self, native_x: int, native_y: int):
+        """Handle mouse move on pygame widget (coords in native 1280x720 space)."""
+        if not self._show_osd:
+            self._hovering_knob = None
+            self._update_mouse_cursor()
+            return
+
+        # If dragging, update knob value
+        if self._dragging_knob:
+            delta_y = self._drag_start_y - native_y  # Up = positive (increase)
+            sensitivity = 0.005  # 200px vertical drag = full range
+            new_value = self._drag_start_value + (delta_y * sensitivity)
+            new_value = max(0.0, min(1.0, new_value))
+
+            self.emulator._os.set_knob(self._dragging_knob, new_value)
+            self.emulator.settings.set_knob(self._dragging_knob, new_value)
+            return
+
+        # Check hover state (only when not dragging)
+        old_hover = self._hovering_knob
+        self._hovering_knob = None
+        for knob_index, rect in self._knob_bar_rects:
+            if rect.collidepoint(native_x, native_y):
+                self._hovering_knob = knob_index
+                break
+
+        if old_hover != self._hovering_knob:
+            self._update_mouse_cursor()
+
+    def handle_mouse_release(self, native_x: int, native_y: int, button):
+        """Handle mouse release on pygame widget."""
+        if button == Qt.MouseButton.LeftButton:
+            self._dragging_knob = None
+            self._update_mouse_cursor()
+
+    def _update_mouse_cursor(self):
+        """Update cursor based on hover/drag state."""
+        if self._dragging_knob or self._hovering_knob:
+            self._pygame_widget.setCursor(Qt.CursorShape.SizeVerCursor)
+        else:
+            self._pygame_widget.setCursor(Qt.CursorShape.ArrowCursor)
+
     def keyPressEvent(self, event):
         """Handle keyboard input."""
         key = event.key()
@@ -2941,12 +3163,10 @@ class EyesyMainWindow(QMainWindow):
                 )
             return
 
-        # Escape exits fullscreen or quits
+        # Escape exits fullscreen (Cmd+Q quits the app)
         if key == Qt.Key.Key_Escape:
-            if self._is_fullscreen:
-                self._toggle_fullscreen()
-            else:
-                self.close()
+            if self.isFullScreen():
+                self.showNormal()
             return
 
         super().keyPressEvent(event)
@@ -2955,7 +3175,7 @@ class EyesyMainWindow(QMainWindow):
         """Handle window resize - save size to settings."""
         super().resizeEvent(event)
         # Don't save if fullscreen (we want to restore windowed size)
-        if not self._is_fullscreen:
+        if not self.isFullScreen():
             size = event.size()
             self.emulator.settings.display_width = size.width()
             self.emulator.settings.display_height = size.height()
