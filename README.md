@@ -276,6 +276,19 @@ Press **R** to hot reload after editing.
 | `+` or `=` | Increase input gain (+0.1) |
 | `-` | Decrease input gain (-0.1) |
 
+#### About Triggers
+
+Triggers are momentary signals that modes can react to - spawning particles, changing colors, advancing animations, etc. The OSD shows "Trigger: ON" (green) when a trigger fires.
+
+**Trigger Sources** (set via Controls menu):
+- **Audio Level** - Fires when audio input exceeds the threshold (reacts to beats/transients)
+- **MIDI Note** - Fires on any MIDI note-on message
+- **Ableton Link** - Fires once per beat when synced to Link
+
+**Space key** is a manual trigger override that works regardless of which trigger source is selected - useful for testing modes or forcing a trigger on demand.
+
+**Input Gain** uses an exponential curve for hardware-like feel: 0-200% display maps to 0-4x actual gain. Adjust via Audio Settings (Cmd+I) with live preview.
+
 ### Visual Control
 
 | Key | Action |
