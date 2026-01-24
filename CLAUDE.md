@@ -11,7 +11,7 @@
 
 ---
 
-## Current State (2026-01-23)
+## Current State (2026-01-24)
 
 ### What Works
 - Core emulator loop at 30 FPS
@@ -64,7 +64,12 @@ modes/
 ├── Custom/                  # User custom modes (scanned separately)
 │   ├── V2/
 │   └── V3/
-└── Setlists/                # JSON setlist files
+└── Scenes/                  # Scene collections (one folder per band/project)
+    ├── Band A/
+    │   ├── scenes.json      # All scene data
+    │   └── scene_001.jpg    # 320x240 thumbnails
+    └── Band B/
+        └── scenes.json
 ```
 
 ### Mode Naming Convention (Critter & Guitari Standard)
@@ -83,6 +88,89 @@ Some modes (like `S - Color Bars`) set `eyesy.auto_clear = False` to enable pers
 - Set it in `setup()` or `draw()` as needed
 - The emulator will reset it when switching to another mode
 - Use knobs to let users control persistence (see Color Bars for example)
+
+---
+
+## Scene System
+
+**Scenes** store complete visual state (mode + knobs + persist + palette). A **Scene Collection** is an ordered list of scenes, typically one per band or project.
+
+### Scene Data Model
+```python
+Scene:
+    id: str              # e.g., "scene_001"
+    mode: str            # Mode folder name ("S - Circle Grid")
+    mode_path: str       # Relative path ("V3/S - Circle Grid")
+    knob1-5: float       # 0.0 to 1.0
+    persist: bool        # True = trails on (auto_clear=False)
+    bg_palette: int      # v3 only
+    fg_palette: int      # v3 only
+    notes: str           # Optional user notes
+```
+
+### Storage Format
+```
+modes/Scenes/
+├── Band A/
+│   ├── scenes.json      # All scene data
+│   ├── scene_001.jpg    # 320x240 thumbnails
+│   └── scene_002.jpg
+└── Band B/
+    └── scenes.json
+```
+
+### Key Behaviors
+
+| Action | Behavior |
+|--------|----------|
+| **Load scene** | Fully restores: switches mode, sets all 5 knobs, sets persist state, sets palette (v3) |
+| **Save scene** | Captures current mode + all knobs + persist + palette |
+| **Navigate (`[` / `]`)** | Cycles through scenes in active collection, each scene fully loads |
+
+### Keyboard Shortcuts
+
+| Key | Action |
+|-----|--------|
+| `[` | Previous scene in active collection |
+| `]` | Next scene in active collection |
+| `Shift+S` | Save current state as new scene (appends to active collection) |
+| `Shift+D` | Delete current scene from active collection |
+
+**Hardware-matching behavior:** Scene save appends to the list (like the floppy disk button on hardware), and delete removes the current scene. Navigation with `[` and `]` cycles through scenes sequentially.
+
+### Export/Import
+
+| Format | Description |
+|--------|-------------|
+| **v2 CSV** | `Scenes.csv` - no header, each row: `Mode,K1,K2,K3,K4,K5,Persist` |
+| **v3 Folder** | `scene-NNNN/scene.json` + optional `scene.jpg` thumbnail |
+
+**Menu access:** Scenes > Export/Import options
+
+**File:** `core/scene_export.py` contains all import/export functions.
+
+### v2/v3 Mode Separation
+
+Collections and scenes are labeled with their OS version to prevent accidentally mixing v2 modes into v3 collections (or vice versa) when exporting to hardware.
+
+**Visual Labels:**
+- Collections show OS badge: `Band A [v3] - 5 scenes`
+- Each scene shows OS badge next to mode name: `S - Circle Grid [v3]`
+- Color coding matches GitHub/Patchstorage browsers:
+  - v2 = sea green (`#2e8b57`)
+  - v3 = royal blue (`#4169e1`)
+
+**Validation:**
+- When adding a scene with OS mismatch (e.g., v2 mode to v3 collection), a warning dialog appears
+- Warning explains that exported scenes won't find the mode on hardware
+- User can choose "Cancel" (safe) or "Yes" (add anyway)
+
+**Disabling Warnings:**
+- Menu: **Scenes > Warn on Version Mismatch** (toggle)
+- For software-only users who don't plan to export to hardware
+- Setting persists across sessions
+
+**Note:** Even with warnings disabled, scenes still show their correct OS version label. A v2 mode added to a v3 collection will display `[v2]` on that scene.
 
 ---
 
@@ -185,6 +273,61 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-24)
+
+### v2/v3 Mode Separation in Scene Manager
+
+Added clear labeling and validation to prevent mixing v2 modes into v3 collections (and vice versa).
+
+**New features:**
+1. **Collection labels** - Show OS version with color: `Band A [v3] - 5 scenes`
+2. **Scene labels** - Each scene shows colored OS badge next to mode name
+3. **Mismatch validation** - Warning dialog when adding mode to mismatched collection
+4. **New collection dialog** - Now includes OS version picker (v2/v3)
+5. **Warning toggle** - Menu option to disable mismatch warnings for software-only users
+
+**Files modified:**
+- `config/settings.py` - Added `scenes.warn_version_mismatch` setting
+- `ui/qt_window.py` - Collection/scene labels, validation dialogs, menu toggle
+
+**Color scheme** (matches GitHub/Patchstorage browsers):
+- v2: `#2e8b57` (sea green)
+- v3: `#4169e1` (royal blue)
+
+---
+
+## Recent Changes (Session 2026-01-23, Part 3)
+
+### Unified Scene System
+
+Replaced the separate "Setlists" (mode names only) and "Scenes" (temp knob presets) features with a unified **Scene System** that matches EYESY hardware terminology.
+
+**Problems solved:**
+- Old setlists only stored mode names (no knobs, persist, palette)
+- Old scenes only stored 5 knob values (no mode, lost on quit)
+- Neither matched hardware "Scenes" format
+
+**New system:**
+- **Scene** = Complete visual state (mode + knobs + persist + palette)
+- **Scene Collection** = Ordered list of scenes (one per band/project)
+- Hardware-matching behavior: Shift+S saves (appends), Shift+D deletes
+- Navigate scenes with `[` and `]` (each loads full state)
+- Settings persistence for active collection and scene index
+
+**Files created:**
+- `ui/scene_manager.py` - Scene, SceneCollection, SceneManager classes
+- `core/scene_export.py` - v2 CSV and v3 folder export/import
+
+**Files modified:**
+- `config/settings.py` - Added `scenes.active_collection`, `scenes.active_index`
+- `ui/qt_window.py` - Replaced setlist menu with Scenes menu, updated keyboard handlers
+
+**Tested:**
+- Imported user's v2.1 hardware backup (39 scenes from Scenes.csv)
+- Imported C&G-converted v3 folder (39 scenes from scene-NNNN/ structure)
 
 ---
 
@@ -428,6 +571,32 @@ Settings are written to disk on normal app exit.
 
 **Recommendation:** Start with option 1 (drift compensation) when implementing Syphon. If issues persist, explore option 3 (pull model).
 
+### Future: Hardware Scene Export/Import Testing
+
+**Goal:** Verify scenes can round-trip between emulator and real EYESY hardware.
+
+**Test scenarios:**
+1. **Export from emulator → load on v2 hardware**
+   - Export collection as v2 CSV (Scenes.csv)
+   - Copy to EYESY USB drive
+   - Verify scenes load and play correctly
+
+2. **Export from emulator → load on v3 hardware**
+   - Export collection as v3 folder structure
+   - Verify folder naming convention works (currently `scene-NNNN/`, may need `1/`, `2/`, `3/`)
+   - Verify `scene.json` format is compatible
+   - Check if `scene.jpg` thumbnails display (hardware may regenerate)
+
+3. **Export from hardware → import to emulator**
+   - Copy Scenes.csv (v2) or Scenes folder (v3) from hardware
+   - Import into emulator
+   - Verify modes load and knob values match
+
+**Open questions:**
+- v3 folder naming: official converter uses `1/`, `2/`, `3/` but hardware may accept `scene-NNNN/`
+- Thumbnail size: hardware generates its own, emulator uses 320x180 (16:9)
+- Scene numbering: verify alphabetical vs numeric ordering
+
 ### OSD Overlay Fixes
 1. **Tab key toggle** - Fixed double-toggle bug where Tab was handled by both QAction shortcut and `event()` override. Now handled only in `event()` (`ui/qt_window.py:1336-1341`).
 2. **OSD independence from modes** - OSD now renders with solid black background and clears its area when hidden, preventing mode effects (like Color Bars persistence) from causing OSD fade artifacts (`ui/qt_window.py:1103-1112`, `1319-1327`).
@@ -535,3 +704,5 @@ python main_qt.py --test-signal pulse  # Rhythmic pulse
 8. Test mode switching doesn't carry over persist effects (unless P key is pressed)
 9. If MIDI device connected, verify it appears in Controllers > MIDI Device menu
 10. Verify settings persist: change window size, restart app, confirm size restored
+11. Test Scenes menu: create collection, save current state as scene, navigate with `[` and `]`
+12. Test scene shortcuts: Shift+S to save new scene, Shift+D to delete current scene

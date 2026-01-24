@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "name": "Vee Three test",
+  "os_version": "v3",
+  "scenes": [
+    {
+      "id": "scene_001",
+      "mode": "S - Audio Waveform",
+      "mode_path": "V3/S - Audio Waveform",
+      "knob1": 1.0,
+      "knob2": 1.0,
+      "knob3": 1.0,
+      "knob4": 0.0,
+      "knob5": 0.0,
+      "persist": false,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_002",
+      "mode": "S - Audio Waveform",
+      "mode_path": "V3/S - Audio Waveform",
+      "knob1": 1.0,
+      "knob2": 1.0,
+      "knob3": 1.0,
+      "knob4": 0.0,
+      "knob5": 0.0,
+      "persist": false,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_003",
+      "mode": "S - Audio Waveform",
+      "mode_path": "V3/S - Audio Waveform",
+      "knob1": 1.0,
+      "knob2": 1.0,
+      "knob3": 1.0,
+      "knob4": 0.0,
+      "knob5": 0.0,
+      "persist": false,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_004",
+      "mode": "Randomizer O+-TR 2",
+      "mode_path": "Custom/V2/Randomizer O+-TR 2",
+      "knob1": 1.0,
+      "knob2": 1.0,
+      "knob3": 1.0,
+      "knob4": 0.0,
+      "knob5": 0.0,
+      "persist": false,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    }
+  ]
+}

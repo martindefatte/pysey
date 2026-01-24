@@ -38,6 +38,11 @@ DEFAULT_CONFIG = {
         "knob4": 0.5,
         "knob5": 0.5
     },
+    "scenes": {
+        "active_collection": None,  # Name of active scene collection
+        "active_index": -1,         # Index of active scene within collection
+        "warn_version_mismatch": True  # Warn when adding v2 mode to v3 collection or vice versa
+    },
     "patchstorage_cache": {}  # Maps mode ID to detected OS version ("v2" or "v3")
 }
 
@@ -237,3 +242,33 @@ class Settings:
         cache = self.get_patchstorage_cache()
         cache[str(mode_id)] = os_version
         self.set("patchstorage_cache", cache)
+
+    @property
+    def active_scene_collection(self) -> Optional[str]:
+        """Get the name of the active scene collection."""
+        return self.get("scenes.active_collection")
+
+    @active_scene_collection.setter
+    def active_scene_collection(self, value: Optional[str]) -> None:
+        """Set the active scene collection name."""
+        self.set("scenes.active_collection", value)
+
+    @property
+    def active_scene_index(self) -> int:
+        """Get the index of the active scene within the collection."""
+        return self.get("scenes.active_index", -1)
+
+    @active_scene_index.setter
+    def active_scene_index(self, value: int) -> None:
+        """Set the active scene index."""
+        self.set("scenes.active_index", value)
+
+    @property
+    def warn_version_mismatch(self) -> bool:
+        """Whether to warn when adding a mode to a collection with different OS version."""
+        return self.get("scenes.warn_version_mismatch", True)
+
+    @warn_version_mismatch.setter
+    def warn_version_mismatch(self, value: bool) -> None:
+        """Set whether to warn on version mismatch."""
+        self.set("scenes.warn_version_mismatch", value)

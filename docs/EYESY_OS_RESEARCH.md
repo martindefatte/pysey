@@ -189,34 +189,204 @@ eyesy.midi_note_new  # Boolean - new note this frame
 ### What Scenes Store
 - Mode selection
 - All five knob values
-- Persist Toggle state
-- Color palette selection (v3)
-
-### v2 Scene Storage
-- Single file: `Scenes.csv`
-- CSV format with comma-separated values
-- Location: `/sdcard/Scenes/`
-
-### v3 Scene Storage
-- Folder-based structure
-- Includes thumbnails
-- Optional sequence files (knob automation)
-- MIDI Program Change mapping available
-- Location: `/sdcard/Scenes/` or USB drive
+- Persist toggle state (`auto_clear`)
+- Color palette selection (v3 only: `fg_palette`, `bg_palette`)
+- Optional knob automation sequence (v3 only)
 
 ### Storage Locations
+
 EYESY checks for USB drive on startup:
 - **USB present**: Runs from USB (if it has Modes folder)
 - **No USB**: Runs from internal SD card
 
 Folder structure:
 ```
-/sdcard/
-├── Modes/     # Visual modes
-├── Scenes/    # Saved scenes
-├── Grabs/     # Screenshots (JPEG, 72 PPI)
-└── System/    # Config files (palettes.json, etc.)
+/sdcard/                    (or /usbdrive/)
+├── Modes/                  # Visual modes
+├── Scenes/                 # Saved scenes
+├── Grabs/                  # Screenshots (JPEG, 72 PPI)
+└── System/
+    ├── config.json         # System config incl. MIDI PC mapping
+    └── palettes.json       # Color palettes (v3)
 ```
+
+---
+
+### v2 Scene Format (Scenes.csv)
+
+Single CSV file at `/sdcard/Scenes/Scenes.csv`
+
+**Format:** No header row, one scene per line:
+```
+Mode Name,Knob1,Knob2,Knob3,Knob4,Knob5,Persist
+```
+
+**Example:**
+```csv
+S - Oscilloscope,0.511,0.007,0.724,0.842,0.015,False
+S - Binary Star,0.330,0.913,0.968,0.661,0.015,False
+T - Bits H,0.645,0.535,0.929,0.692,0.015,False
+```
+
+**Column Definitions:**
+| Position | Field | Type | Range |
+|----------|-------|------|-------|
+| 1 | Mode name | String | Folder name (e.g., `S - Oscilloscope`) |
+| 2 | Knob 1 | Float | 0.0–1.0 |
+| 3 | Knob 2 | Float | 0.0–1.0 |
+| 4 | Knob 3 | Float | 0.0–1.0 |
+| 5 | Knob 4 | Float | 0.0–1.0 |
+| 6 | Knob 5 | Float | 0.0–1.0 |
+| 7 | Persist | Boolean | `True` or `False` |
+
+**Notes:**
+- Scene order = row order (row 1 = Scene 1)
+- Mode names must match folder names exactly (with spaces)
+
+---
+
+### v3 Scene Format (Folder-Based)
+
+Each scene is a numbered folder at `/sdcard/Scenes/` or `/usbdrive/Scenes/`
+
+**Folder Structure:**
+```
+Scenes/
+├── scene-0001/
+│   ├── scene.json        (required - scene configuration)
+│   ├── scene.jpg         (required - 320×240 thumbnail)
+│   └── knob_seq.json     (optional - knob automation)
+├── scene-0002/
+│   └── ...
+```
+
+**Folder Naming:** `scene-NNNN` (zero-padded 4-digit number)
+
+> **Note:** The C&G web converter outputs simple numeric folders (`1/`, `2/`, `3/`), but native EYESY creates `scene-NNNN` folders.
+
+#### scene.json Schema
+
+```json
+{
+    "mode": "S - Mode Name",
+    "knob1": 0.5,
+    "knob2": 0.5,
+    "knob3": 0.5,
+    "knob4": 0.5,
+    "knob5": 0.5,
+    "auto_clear": true,
+    "bg_palette": 0,
+    "fg_palette": 0
+}
+```
+
+**Field Definitions:**
+| Field | Type | Range | Description |
+|-------|------|-------|-------------|
+| `mode` | String | — | Mode folder name |
+| `knob1`–`knob5` | Float | 0.0–1.0 | Knob positions |
+| `auto_clear` | Boolean | — | `true` = clear each frame, `false` = persist/trails |
+| `bg_palette` | Integer | ≥ 0 | Background color palette index |
+| `fg_palette` | Integer | ≥ 0 | Foreground color palette index |
+
+**In-memory additions** (not saved to JSON, added when loading):
+- `name`: folder name (e.g., `"scene-0001"`)
+- `thumbnail`: path to `scene.jpg`
+
+**Validation Rules** (from EYESY_OS source):
+- `knob1`–`knob5`: must be float 0.0–1.0
+- `auto_clear`: must be boolean
+- `mode`: must be string
+- `bg_palette`, `fg_palette`: must be integer ≥ 0
+
+#### scene.jpg (Thumbnail)
+
+- **Size:** 320×240 pixels
+- **Format:** JPEG
+- **Created:** Scaled from 1280×720 screen when scene is saved
+
+#### knob_seq.json (Optional Knob Automation)
+
+Records knob movements for playback. Array of frames, each frame is 5 knob values:
+
+```json
+[
+    [0.20, 0.30, 0.50, 0.10, 0.40],
+    [0.21, 0.32, 0.51, 0.12, 0.41],
+    [0.22, 0.34, 0.52, 0.14, 0.42]
+]
+```
+
+- Each inner array: `[knob1, knob2, knob3, knob4, knob5]`
+- Values: Float 0.0–1.0
+- Playback rate: 1 frame per render cycle (30 FPS)
+
+---
+
+### v2 to v3 Scene Conversion
+
+The C&G Scene Converter (https://critterandguitari.github.io/cg-docs/EYESY/scene_converter/) converts `Scenes.csv` to v3 format.
+
+**Conversion mapping:**
+| v2 Field | v3 Field | Notes |
+|----------|----------|-------|
+| Mode Name | `mode` | Direct copy |
+| Knob1–5 | `knob1`–`knob5` | Direct copy |
+| Persist | `auto_clear` | **Inverted:** `False` → `false`, `True` → `true` |
+| — | `bg_palette` | Set to `0` |
+| — | `fg_palette` | Set to `0` |
+
+**Converter output differences from native v3:**
+| Aspect | Converter Output | Native v3 |
+|--------|------------------|-----------|
+| Folder naming | `1/`, `2/`, `3/` | `scene-0001/`, `scene-0002/` |
+| Thumbnail | None | `scene.jpg` (320×240) |
+| Knob sequence | None | Optional `knob_seq.json` |
+
+---
+
+### MIDI Program Change to Scene Mapping (v3)
+
+Stored in `/sdcard/System/config.json`:
+
+```json
+{
+    "midi_channel": 1,
+    "pc_map": {
+        "pgm_1": "scene-0001",
+        "pgm_2": "scene-0002",
+        "pgm_3": "scene-0005",
+        "pgm_128": "scene-0042"
+    }
+}
+```
+
+**Mapping:**
+- MIDI Program Change 0 → `pgm_1`
+- MIDI Program Change 127 → `pgm_128`
+- Only mapped entries exist in `pc_map` (sparse)
+- Respects `midi_channel` setting
+
+**Handler behavior** (from `midi.py`):
+```python
+def _handle_program_change(eyesy, message):
+    if (message.channel + 1) == eyesy.config["midi_channel"]:
+        if f"pgm_{message.program + 1}" in eyesy.config["pc_map"]:
+            scene = eyesy.config["pc_map"][f"pgm_{message.program + 1}"]
+            eyesy.recall_scene_by_name(scene)
+```
+
+---
+
+### Scene Operations Summary
+
+| Operation | v2 | v3 |
+|-----------|----|----|
+| Save | Append row to CSV | Create `scene-NNNN/` folder with JSON + thumbnail |
+| Load | Parse CSV row | Read `scene.json`, validate, add metadata |
+| Update | Rewrite CSV row | Overwrite `scene.json` + thumbnail |
+| Delete | Remove CSV row | Delete entire `scene-NNNN/` folder |
+| Recall | Set knobs + mode from CSV | Set knobs + mode + palettes, load knob_seq if present |
 
 ---
 
@@ -398,4 +568,4 @@ https://raw.githubusercontent.com/critterandguitari/EYESY_OS/master/engines/pyth
 
 ---
 
-*Last updated: 2026-01-23*
+*Last updated: 2026-01-24*
