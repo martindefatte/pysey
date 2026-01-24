@@ -1388,6 +1388,11 @@ class EyesyMainWindow(QMainWindow):
         self._drag_start_y = 0         # Native Y coord at drag start
         self._drag_start_value = 0.0   # Knob value at drag start
 
+        # Mouse interaction state for OSD Input Gain
+        self._gain_rect = None         # pygame.Rect for gain value hit testing
+        self._hovering_gain = False    # Whether mouse is over gain value
+        self._dragging_gain = False    # Whether gain is being dragged
+
         # Screen grabs folder
         self._grabs_folder = Path.home() / "EYESY_Grabs"
         self._grabs_folder.mkdir(exist_ok=True)
@@ -2655,12 +2660,20 @@ class EyesyMainWindow(QMainWindow):
         overlay.blit(value, (100, y))
         y += line_height
 
-        # Input Gain
+        # Input Gain (draggable)
         gain = self.emulator.audio_manager.gain
         label = self._osd_font.render("Input Gain: ", True, color_label)
         overlay.blit(label, (10, y))
-        value = self._osd_font.render(f"{int(gain * 100)}%", True, color_value)
-        overlay.blit(value, (130, y))
+        gain_text = f"{int(gain * 100)}%"
+        # Highlight if dragging
+        gain_color = (255, 255, 100) if self._dragging_gain else color_value
+        value = self._osd_font.render(gain_text, True, gain_color)
+        gain_x = 130
+        overlay.blit(value, (gain_x, y))
+        # Store rect for hit testing (in display surface coords)
+        value_width = value.get_width()
+        self._gain_rect = pygame.Rect(osd_offset_x + gain_x, osd_offset_y + y,
+                                       value_width + 10, line_height)  # Extra padding for easier click
         y += line_height
 
         # Trigger Source
@@ -3009,6 +3022,14 @@ class EyesyMainWindow(QMainWindow):
         if not self._show_osd:
             return
 
+        # Check if clicking on Input Gain value
+        if self._gain_rect and self._gain_rect.collidepoint(native_x, native_y):
+            self._dragging_gain = True
+            self._drag_start_y = native_y
+            self._drag_start_value = self.emulator.audio_manager.gain
+            self._update_mouse_cursor()
+            return
+
         # Check if clicking on a knob bar
         for knob_index, rect in self._knob_bar_rects:
             if rect.collidepoint(native_x, native_y):
@@ -3023,10 +3044,22 @@ class EyesyMainWindow(QMainWindow):
         """Handle mouse move on pygame widget (coords in native 1280x720 space)."""
         if not self._show_osd:
             self._hovering_knob = None
+            self._hovering_gain = False
             self._update_mouse_cursor()
             return
 
-        # If dragging, update knob value
+        # If dragging gain, update gain value
+        if self._dragging_gain:
+            delta_y = self._drag_start_y - native_y  # Up = positive (increase)
+            sensitivity = 0.01  # 100px vertical drag = full range (0-200%)
+            new_value = self._drag_start_value + (delta_y * sensitivity)
+            new_value = max(0.0, min(2.0, new_value))  # Gain range: 0-200%
+
+            self.emulator.audio_manager.gain = new_value
+            self.emulator.settings.audio_gain = new_value
+            return
+
+        # If dragging knob, update knob value
         if self._dragging_knob:
             delta_y = self._drag_start_y - native_y  # Up = positive (increase)
             sensitivity = 0.005  # 200px vertical drag = full range
@@ -3038,25 +3071,34 @@ class EyesyMainWindow(QMainWindow):
             return
 
         # Check hover state (only when not dragging)
-        old_hover = self._hovering_knob
+        old_hover_knob = self._hovering_knob
+        old_hover_gain = self._hovering_gain
         self._hovering_knob = None
-        for knob_index, rect in self._knob_bar_rects:
-            if rect.collidepoint(native_x, native_y):
-                self._hovering_knob = knob_index
-                break
+        self._hovering_gain = False
 
-        if old_hover != self._hovering_knob:
+        # Check gain hover
+        if self._gain_rect and self._gain_rect.collidepoint(native_x, native_y):
+            self._hovering_gain = True
+        else:
+            # Check knob hover
+            for knob_index, rect in self._knob_bar_rects:
+                if rect.collidepoint(native_x, native_y):
+                    self._hovering_knob = knob_index
+                    break
+
+        if old_hover_knob != self._hovering_knob or old_hover_gain != self._hovering_gain:
             self._update_mouse_cursor()
 
     def handle_mouse_release(self, native_x: int, native_y: int, button):
         """Handle mouse release on pygame widget."""
         if button == Qt.MouseButton.LeftButton:
             self._dragging_knob = None
+            self._dragging_gain = False
             self._update_mouse_cursor()
 
     def _update_mouse_cursor(self):
         """Update cursor based on hover/drag state."""
-        if self._dragging_knob or self._hovering_knob:
+        if self._dragging_knob or self._hovering_knob or self._dragging_gain or self._hovering_gain:
             self._pygame_widget.setCursor(Qt.CursorShape.SizeVerCursor)
         else:
             self._pygame_widget.setCursor(Qt.CursorShape.ArrowCursor)
