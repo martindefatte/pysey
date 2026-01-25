@@ -39,7 +39,7 @@ GITHUB_REPOS = {
 # Platform options for dropdown
 PLATFORMS = {
     "Both": ["v2", "v3"],
-    "EYESY OS v2.1": ["v2"],
+    "EYESY OS v2.3": ["v2"],
     "EYESY OS v3.1": ["v3"],
 }
 

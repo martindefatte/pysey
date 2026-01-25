@@ -116,8 +116,16 @@ class AudioManager:
         if self._source:
             self._source.gain = self._actual_gain
 
+    # Decimation factor to match EYESY hardware behavior
+    # Hardware averages every 16 samples before storing in buffer
+    DECIMATION_FACTOR = 16
+
     def get_samples(self) -> np.ndarray:
-        """Get audio samples in EYESY format (100 samples).
+        """Get audio samples in EYESY format (100 samples with hardware-matching decimation).
+
+        The real EYESY hardware averages every 16 raw samples to produce each
+        of its 100 buffer entries. This creates a smoothed/decimated waveform
+        showing ~50ms of audio instead of high-frequency raw samples.
 
         Returns:
             Numpy array of shape (100, channels)
@@ -127,11 +135,19 @@ class AudioManager:
             self._audio_buffer.fill(0)
             return self._audio_buffer
 
-        # Get latest samples from source
+        # Get samples from source with decimation to match hardware
         if isinstance(self._source, MicrophoneSource):
-            samples = self._source.get_latest_samples(100)
+            # Microphone source has decimation built in
+            samples = self._source.get_latest_samples(100, self.DECIMATION_FACTOR)
         else:
-            samples = self._source.get_samples(100)
+            # Other sources (test signals): generate more samples and decimate
+            raw_samples = self._source.get_samples(100 * self.DECIMATION_FACTOR)
+            if raw_samples is not None and len(raw_samples) >= 100 * self.DECIMATION_FACTOR:
+                # Reshape and average every DECIMATION_FACTOR samples
+                reshaped = raw_samples.reshape(100, self.DECIMATION_FACTOR, self.channels)
+                samples = reshaped.mean(axis=1).astype(np.float32)
+            else:
+                samples = raw_samples
 
         if samples is not None:
             self._audio_buffer[:] = samples

@@ -539,25 +539,45 @@ https://raw.githubusercontent.com/critterandguitari/EYESY_OS/master/engines/pyth
 
 ## Emulator Implementation Notes
 
-### Current Status (2026-01-23)
+### Current Status (2026-01-24)
 
 **Implemented:**
-- OS v2.1 and v3.1 mode compatibility
+- OS v2.3 and v3.1 mode compatibility
+- Hardware-accurate audio_in scaling (int16 range)
+- Hardware-accurate audio decimation (16x averaging)
+- Hardware-accurate color_picker (sine-wave algorithm)
 - Patchstorage browser with OS detection (`[v2]`/`[v3]` badges)
 - Detection caching (persists across sessions)
 - Both platform support (ETC + EYESY)
+- Scenes system matching hardware terminology
+- Hardware connection via SSH/SFTP (v2 complete, v3 stubbed)
 
 **Not Yet Implemented:**
 - Color palettes (v3 feature) — `palettes.json` support
-- Scenes — currently called "Setlists" in emulator
-- Scene storage/loading matching official format
 - `color_picker_lfo()` function
-- Stereo audio (`audio_in_r`)
+- Stereo audio (`audio_in_r`) for v3
 
-### Terminology Alignment Needed
-| Emulator | Official | Action |
-|----------|----------|--------|
-| Setlists | Scenes | Rename to match hardware |
+### Critical Audio Processing Details
+
+**audio_in Data Format:**
+- Hardware provides int16 values: -32,768 to +32,767
+- Official C&G modes expect this scale and divide by ~90 for screen coordinates
+- Example from official mode: `y = etc.audio_in[i] / 90`
+
+**Audio Decimation:**
+- Hardware averages every 16 raw audio samples before storing
+- Results in 100 samples representing ~50ms of audio
+- Provides smoother waveform display matching hardware appearance
+
+**color_picker Algorithm (v2.3):**
+- NOT simple HSV rainbow
+- Multi-stage algorithm with sine waves and random elements:
+  - 0.00-0.02: Random black/white
+  - 0.02-0.04: Random greys
+  - 0.04-0.16: Specific grey steps
+  - 0.16-0.96: Sine-wave rainbow using `sin(c * 2π)`, `sin(c * 4π)`, `sin(c * 8π)`
+  - 0.96-0.98: Full random colors
+  - 0.98-1.00: Random primary colors (0 or 255 per channel)
 
 ---
 
@@ -568,4 +588,4 @@ https://raw.githubusercontent.com/critterandguitari/EYESY_OS/master/engines/pyth
 
 ---
 
-*Last updated: 2026-01-24*
+*Last updated: 2026-01-24 (Session Part 3)*

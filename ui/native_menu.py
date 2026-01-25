@@ -171,7 +171,7 @@ class NativeMenuBar:
     def _build_os(self) -> Any:
         """Build OS Version menu."""
         menu = NSMenu.alloc().initWithTitle_("OS Version")
-        for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.1")]:
+        for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.3")]:
             item = self._make_item(display, MenuAction.SELECT_OS_VERSION, os_id)
             menu.addItem_(item)
             self._os_items[os_id] = item

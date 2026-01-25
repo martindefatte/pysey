@@ -765,8 +765,12 @@ class PatchstorageBrowserDialog(QDialog):
             # Build HTML with colored badges
             html_parts = [f"<span>{mode.name}</span>"]
 
-            # Add OS version badge for EYESY platform modes (colored)
-            if mode.platform_id == PLATFORMS["EYESY"]["id"]:
+            # Add OS version badge (colored)
+            if mode.platform_id == PLATFORMS["ETC (v2)"]["id"]:
+                # ETC platform is always v2
+                html_parts.append('<span style="color: #2e8b57;">[v2]</span>')  # Sea green
+            elif mode.platform_id == PLATFORMS["EYESY"]["id"]:
+                # EYESY platform can be v2 or v3, check cache
                 cached_os = self._os_cache.get(str(mode.id))
                 if cached_os == "v2":
                     html_parts.append('<span style="color: #2e8b57;">[v2]</span>')  # Sea green

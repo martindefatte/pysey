@@ -9,7 +9,7 @@ Usage:
     python main_qt.py --list-devices       # List audio input devices
     python main_qt.py --audio-device NAME  # Use specific audio device
     python main_qt.py --modes-path PATH    # Set modes directory
-    python main_qt.py --os v2              # Start with OS v2.1
+    python main_qt.py --os v2              # Start with OS v2.3
     python main_qt.py --test-signal sine   # Use test signal instead of mic
 """
 import argparse

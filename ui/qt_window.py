@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QStatusBar, QMenuBar, QMenu,
     QDialog, QDialogButtonBox, QFormLayout, QDoubleSpinBox,
     QGroupBox, QCheckBox, QMessageBox, QScrollArea, QGridLayout,
-    QInputDialog
+    QInputDialog, QLineEdit, QFileDialog
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSize
 from PyQt6.QtGui import QImage, QPixmap, QAction, QKeySequence, QSurfaceFormat
@@ -271,6 +271,75 @@ class AudioSettingsDialog(QDialog):
             'device_index': self.device_combo.currentData(),
             'gain': self.gain_spinbox.value() / 100.0,  # Display value (0.0-2.0)
             'threshold': self.threshold_slider.value() / 100.0,
+        }
+
+
+class HardwareSettingsDialog(QDialog):
+    """Dialog for configuring hardware connection credentials.
+
+    Stores SSH connection settings for EYESY hardware:
+    - Host: eyesy.local (mDNS) or IP address
+    - Username: music (default)
+    - Password: music (default)
+    """
+
+    def __init__(self, os_version: str, settings, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"EYESY {os_version} Connection Settings")
+        self.setModal(True)
+        self.setMinimumWidth(350)
+        self._os_version = os_version
+        self._settings = settings
+
+        layout = QFormLayout(self)
+
+        # Host input
+        self.host_input = QLineEdit()
+        self.host_input.setText(getattr(settings, f"hardware_{os_version}_host"))
+        self.host_input.setPlaceholderText("eyesy.local or IP address")
+        self.host_input.setMinimumWidth(220)
+        layout.addRow("Host:", self.host_input)
+
+        # Username input
+        self.username_input = QLineEdit()
+        self.username_input.setText(getattr(settings, f"hardware_{os_version}_username"))
+        self.username_input.setMinimumWidth(220)
+        layout.addRow("Username:", self.username_input)
+
+        # Password input with toggle
+        self.password_input = QLineEdit()
+        self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_input.setText(getattr(settings, f"hardware_{os_version}_password"))
+        self.password_input.setMinimumWidth(220)
+        layout.addRow("Password:", self.password_input)
+
+        # Show password checkbox
+        show_pw = QCheckBox("Show password")
+        show_pw.toggled.connect(lambda checked: self.password_input.setEchoMode(
+            QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
+        ))
+        layout.addRow("", show_pw)
+
+        # Info label
+        info_label = QLabel("Default credentials: music / music")
+        info_label.setStyleSheet("color: gray; font-size: 11px;")
+        layout.addRow("", info_label)
+
+        # Buttons
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+
+    def get_values(self) -> Dict:
+        """Return the entered values."""
+        return {
+            'host': self.host_input.text().strip(),
+            'username': self.username_input.text().strip(),
+            'password': self.password_input.text(),
         }
 
 
@@ -1471,7 +1540,7 @@ class EyesyMainWindow(QMainWindow):
         os_menu = menubar.addMenu("OS Version")
         self._os_actions = {}
         current_os = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
-        for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.1")]:
+        for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.3")]:
             action = QAction(display, self)
             action.setCheckable(True)
             action.setChecked(os_id == current_os)
@@ -1583,6 +1652,71 @@ class EyesyMainWindow(QMainWindow):
         self._warn_mismatch_action.setChecked(self.emulator.settings.warn_version_mismatch)
         self._warn_mismatch_action.triggered.connect(self._toggle_warn_mismatch)
         scenes_menu.addAction(self._warn_mismatch_action)
+
+        # Hardware menu
+        hardware_menu = menubar.addMenu("Hardware")
+
+        # v2 Hardware submenu
+        v2_hw_menu = hardware_menu.addMenu("EYESY OS v2.3")
+
+        v2_settings_action = QAction("Connection Settings...", self)
+        v2_settings_action.triggered.connect(lambda: self._show_hardware_settings("v2"))
+        v2_hw_menu.addAction(v2_settings_action)
+
+        v2_test_action = QAction("Test Connection", self)
+        v2_test_action.triggered.connect(lambda: self._test_hardware_connection("v2"))
+        v2_hw_menu.addAction(v2_test_action)
+
+        v2_hw_menu.addSeparator()
+
+        v2_push_scenes_action = QAction("Push Scenes to Hardware", self)
+        v2_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware("v2"))
+        v2_hw_menu.addAction(v2_push_scenes_action)
+
+        v2_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
+        v2_push_all_action.triggered.connect(lambda: self._push_all_to_hardware("v2"))
+        v2_hw_menu.addAction(v2_push_all_action)
+
+        v2_hw_menu.addSeparator()
+
+        v2_backup_action = QAction("Backup Scenes from Hardware", self)
+        v2_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware("v2"))
+        v2_hw_menu.addAction(v2_backup_action)
+
+        v2_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
+        v2_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v2"))
+        v2_hw_menu.addAction(v2_backup_all_action)
+
+        # v3 Hardware submenu
+        v3_hw_menu = hardware_menu.addMenu("EYESY OS v3.1")
+
+        v3_settings_action = QAction("Connection Settings...", self)
+        v3_settings_action.triggered.connect(lambda: self._show_hardware_settings("v3"))
+        v3_hw_menu.addAction(v3_settings_action)
+
+        v3_test_action = QAction("Test Connection", self)
+        v3_test_action.triggered.connect(lambda: self._test_hardware_connection("v3"))
+        v3_hw_menu.addAction(v3_test_action)
+
+        v3_hw_menu.addSeparator()
+
+        v3_push_scenes_action = QAction("Push Scenes to Hardware", self)
+        v3_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware("v3"))
+        v3_hw_menu.addAction(v3_push_scenes_action)
+
+        v3_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
+        v3_push_all_action.triggered.connect(lambda: self._push_all_to_hardware("v3"))
+        v3_hw_menu.addAction(v3_push_all_action)
+
+        v3_hw_menu.addSeparator()
+
+        v3_backup_action = QAction("Backup Scenes from Hardware", self)
+        v3_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware("v3"))
+        v3_hw_menu.addAction(v3_backup_action)
+
+        v3_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
+        v3_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v3"))
+        v3_hw_menu.addAction(v3_backup_all_action)
 
         # Help menu (macOS convention: last menu)
         help_menu = menubar.addMenu("Help")
@@ -3108,10 +3242,8 @@ class EyesyMainWindow(QMainWindow):
         key = event.key()
         modifiers = event.modifiers()
 
-        # P toggles persist (trails)
-        if key == Qt.Key.Key_P and modifiers == Qt.KeyboardModifier.NoModifier:
-            self._toggle_persist()
-            return
+        # P key is handled by QAction shortcut (line 1568) - do NOT handle here
+        # to avoid double-toggle
 
         # S saves screenshot
         if key == Qt.Key.Key_S and modifiers == Qt.KeyboardModifier.NoModifier:
@@ -3221,6 +3353,471 @@ class EyesyMainWindow(QMainWindow):
             size = event.size()
             self.emulator.settings.display_width = size.width()
             self.emulator.settings.display_height = size.height()
+
+    # ==================== Hardware Connection Methods ====================
+
+    def _show_hardware_settings(self, os_version: str):
+        """Show hardware connection settings dialog."""
+        dialog = HardwareSettingsDialog(os_version, self.emulator.settings, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            values = dialog.get_values()
+            setattr(self.emulator.settings, f"hardware_{os_version}_host", values['host'])
+            setattr(self.emulator.settings, f"hardware_{os_version}_username", values['username'])
+            setattr(self.emulator.settings, f"hardware_{os_version}_password", values['password'])
+            self.emulator.settings.save()
+            self._status_bar.showMessage(f"Hardware {os_version} settings saved", 2000)
+
+    def _test_hardware_connection(self, os_version: str):
+        """Test connection to hardware."""
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+        except ImportError as e:
+            QMessageBox.warning(
+                self, "Missing Dependency",
+                f"Hardware connection requires paramiko.\n\n"
+                f"Install with: pip install paramiko\n\n{e}"
+            )
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        if os_version == "v2":
+            try:
+                connection = V2HardwareConnection()
+            except ImportError as e:
+                QMessageBox.warning(self, "Missing Dependency", str(e))
+                return
+        else:
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware connection is not yet implemented."
+            )
+            return
+
+        self._status_bar.showMessage(f"Connecting to {config.host}...", 0)
+        QApplication.processEvents()
+
+        if connection.connect(config):
+            if connection.test_connection():
+                modes = connection.list_modes()
+                QMessageBox.information(
+                    self, "Connection Successful",
+                    f"Connected to {config.host}\n\n"
+                    f"Found {len(modes)} modes on device."
+                )
+                self._status_bar.showMessage("Connection successful", 2000)
+            else:
+                QMessageBox.warning(
+                    self, "Connection Issue",
+                    "Connected but couldn't access /sdcard/Modes/Python/\n\n"
+                    "Check that the device is running EYESY OS."
+                )
+                self._status_bar.showMessage("Connection issue", 2000)
+            connection.disconnect()
+        else:
+            QMessageBox.warning(
+                self, "Connection Failed",
+                f"Could not connect to {config.host}\n\n"
+                f"Check that:\n"
+                f"• The device is powered on\n"
+                f"• You're on the same network\n"
+                f"• Username and password are correct"
+            )
+            self._status_bar.showMessage("Connection failed", 2000)
+
+    def _push_scenes_to_hardware(self, os_version: str):
+        """Push current scene collection to hardware."""
+        # Check for active collection
+        collection = self._scene_manager.active_collection
+        if not collection:
+            QMessageBox.warning(
+                self, "No Collection",
+                "No scene collection is active.\n\n"
+                "Select a collection from Scenes > Active Collection first."
+            )
+            return
+
+        # Validate OS version match
+        if collection.os_version != os_version:
+            QMessageBox.warning(
+                self, "OS Mismatch",
+                f"Collection '{collection.name}' is for {collection.os_version} "
+                f"but you're targeting {os_version} hardware.\n\n"
+                f"Use Hardware > EYESY {collection.os_version} instead."
+            )
+            return
+
+        if os_version != "v2":
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware push is not yet implemented."
+            )
+            return
+
+        # Confirm
+        reply = QMessageBox.question(
+            self, "Push Scenes",
+            f"Push {len(collection.scenes)} scenes to {os_version} hardware?\n\n"
+            f"This will overwrite Scenes.csv on the device.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        # Connect and push
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        try:
+            connection = V2HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        self._status_bar.showMessage("Connecting...", 0)
+        QApplication.processEvents()
+
+        if not connection.connect(config):
+            QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        try:
+            # Convert scenes to dict format for push
+            scenes_data = []
+            for scene in collection.scenes:
+                if not scene.mode:
+                    continue
+                scenes_data.append({
+                    'mode': scene.mode,
+                    'knob1': scene.knob1,
+                    'knob2': scene.knob2,
+                    'knob3': scene.knob3,
+                    'knob4': scene.knob4,
+                    'knob5': scene.knob5,
+                    'persist': scene.persist
+                })
+
+            self._status_bar.showMessage("Pushing scenes...", 0)
+            QApplication.processEvents()
+
+            if connection.push_scenes(scenes_data):
+                QMessageBox.information(
+                    self, "Success",
+                    f"Pushed {len(scenes_data)} scenes to hardware."
+                )
+                self._status_bar.showMessage("Scenes pushed successfully", 2000)
+            else:
+                QMessageBox.warning(self, "Push Failed", "Failed to push scenes to hardware.")
+        finally:
+            connection.disconnect()
+
+    def _push_all_to_hardware(self, os_version: str):
+        """Push scenes and required modes to hardware."""
+        # Check for active collection
+        collection = self._scene_manager.active_collection
+        if not collection:
+            QMessageBox.warning(
+                self, "No Collection",
+                "No scene collection is active.\n\n"
+                "Select a collection from Scenes > Active Collection first."
+            )
+            return
+
+        # Validate OS version match
+        if collection.os_version != os_version:
+            QMessageBox.warning(
+                self, "OS Mismatch",
+                f"Collection is {collection.os_version} but targeting {os_version} hardware."
+            )
+            return
+
+        if os_version != "v2":
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware push is not yet implemented."
+            )
+            return
+
+        # Identify unique modes
+        unique_modes = set()
+        for scene in collection.scenes:
+            if scene.mode:
+                unique_modes.add(scene.mode)
+
+        if not unique_modes:
+            QMessageBox.warning(self, "No Modes", "Collection has no scenes with modes.")
+            return
+
+        # Connect to check which modes exist
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        try:
+            connection = V2HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        self._status_bar.showMessage("Checking hardware...", 0)
+        QApplication.processEvents()
+
+        if not connection.connect(config):
+            QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        try:
+            # Check which modes need to be pushed
+            existing_modes = set(connection.list_modes())
+            new_modes = unique_modes - existing_modes
+
+            # Confirm with user
+            msg = f"Push {len(collection.scenes)} scenes to hardware.\n\n"
+            if new_modes:
+                msg += f"The following {len(new_modes)} modes will be uploaded:\n"
+                for mode in sorted(new_modes)[:10]:  # Show first 10
+                    msg += f"  • {mode}\n"
+                if len(new_modes) > 10:
+                    msg += f"  ... and {len(new_modes) - 10} more\n"
+            else:
+                msg += "All required modes already exist on device."
+            msg += "\nThis will overwrite Scenes.csv."
+
+            reply = QMessageBox.question(
+                self, "Push Scenes + Modes",
+                msg,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+
+            # Push new modes
+            modes_path = Path(self.emulator.settings.modes_path) / "V2"
+            for mode_name in new_modes:
+                mode_path = modes_path / mode_name
+                if mode_path.exists():
+                    self._status_bar.showMessage(f"Pushing {mode_name}...", 0)
+                    QApplication.processEvents()
+                    if not connection.push_mode(mode_path, mode_name):
+                        QMessageBox.warning(
+                            self, "Mode Push Failed",
+                            f"Failed to push mode: {mode_name}"
+                        )
+                        return
+                else:
+                    print(f"Warning: Mode folder not found: {mode_path}")
+
+            # Push scenes
+            scenes_data = []
+            for scene in collection.scenes:
+                if not scene.mode:
+                    continue
+                scenes_data.append({
+                    'mode': scene.mode,
+                    'knob1': scene.knob1,
+                    'knob2': scene.knob2,
+                    'knob3': scene.knob3,
+                    'knob4': scene.knob4,
+                    'knob5': scene.knob5,
+                    'persist': scene.persist
+                })
+
+            self._status_bar.showMessage("Pushing scenes...", 0)
+            QApplication.processEvents()
+
+            if connection.push_scenes(scenes_data):
+                QMessageBox.information(
+                    self, "Success",
+                    f"Pushed {len(scenes_data)} scenes and {len(new_modes)} modes to hardware."
+                )
+                self._status_bar.showMessage("Push complete", 2000)
+            else:
+                QMessageBox.warning(self, "Push Failed", "Failed to push scenes.")
+
+        finally:
+            connection.disconnect()
+
+    def _backup_scenes_from_hardware(self, os_version: str):
+        """Backup scenes from hardware to local file."""
+        if os_version != "v2":
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware backup is not yet implemented."
+            )
+            return
+
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        try:
+            connection = V2HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        # Choose save location
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        default_name = f"Scenes_backup_{timestamp}.csv"
+
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save Scenes Backup",
+            default_name,
+            "CSV Files (*.csv)"
+        )
+        if not file_path:
+            return
+
+        self._status_bar.showMessage("Connecting...", 0)
+        QApplication.processEvents()
+
+        if not connection.connect(config):
+            QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        try:
+            if connection.backup_scenes(Path(file_path)):
+                QMessageBox.information(
+                    self, "Backup Complete",
+                    f"Scenes backed up to:\n{file_path}"
+                )
+                self._status_bar.showMessage("Backup complete", 2000)
+            else:
+                QMessageBox.warning(self, "Backup Failed", "Failed to backup scenes from hardware.")
+        finally:
+            connection.disconnect()
+
+    def _backup_all_from_hardware(self, os_version: str):
+        """Backup scenes and all modes from hardware."""
+        if os_version != "v2":
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware backup is not yet implemented."
+            )
+            return
+
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        try:
+            connection = V2HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        # Choose save directory
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        default_name = f"EYESY_backup_{timestamp}"
+
+        backup_dir = QFileDialog.getExistingDirectory(
+            self,
+            "Choose Backup Directory",
+            str(Path.home()),
+            QFileDialog.Option.ShowDirsOnly
+        )
+        if not backup_dir:
+            return
+
+        # Create timestamped backup folder
+        backup_path = Path(backup_dir) / default_name
+        backup_path.mkdir(parents=True, exist_ok=True)
+
+        self._status_bar.showMessage("Connecting...", 0)
+        QApplication.processEvents()
+
+        if not connection.connect(config):
+            QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        try:
+            # Backup scenes first
+            scenes_file = backup_path / "Scenes.csv"
+            self._status_bar.showMessage("Backing up scenes...", 0)
+            QApplication.processEvents()
+            scenes_ok = connection.backup_scenes(scenes_file)
+
+            # Backup modes (downloads each file individually)
+            modes_dir = backup_path / "Modes" / "Python"
+
+            def progress_callback(current, total, mode_name):
+                self._status_bar.showMessage(f"Backing up mode {current}/{total}: {mode_name}", 0)
+                QApplication.processEvents()
+
+            modes_count = connection.backup_all_modes(modes_dir, progress_callback)
+
+            # Report results
+            if scenes_ok or modes_count > 0:
+                message = f"Backup complete!\n\nLocation: {backup_path}\n"
+                if scenes_ok:
+                    message += "\nScenes.csv: backed up"
+                else:
+                    message += "\nScenes.csv: not found or failed"
+                message += f"\nModes: {modes_count} backed up"
+
+                QMessageBox.information(self, "Backup Complete", message)
+                self._status_bar.showMessage(f"Backup complete: {modes_count} modes", 2000)
+            else:
+                QMessageBox.warning(self, "Backup Failed", "Failed to backup scenes and modes from hardware.")
+        finally:
+            connection.disconnect()
 
     def closeEvent(self, event):
         """Handle window close."""

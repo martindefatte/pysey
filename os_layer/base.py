@@ -1,7 +1,7 @@
 """Abstract base class for EYESY OS implementations.
 
 This defines the interface that modes expect when interacting with the EYESY system.
-Different OS versions (v2.1, v3.1, custom) implement this interface with their own
+Different OS versions (v2.3, v3.1, custom) implement this interface with their own
 specific behavior.
 """
 from abc import ABC, abstractmethod

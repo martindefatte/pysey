@@ -1,4 +1,4 @@
-"""EYESY OS v2.1 (ETC) implementation.
+"""EYESY OS v2.3 (ETC) implementation.
 
 This implements the ETC class API as used by OSv2/pygame modes.
 Features: mono audio, audio_trig property, simple HSV color_picker.
@@ -11,7 +11,7 @@ from .base import EyesyOS
 
 
 class ETC(EyesyOS):
-    """EYESY OS v2.1 (ETC) implementation.
+    """EYESY OS v2.3 (ETC) implementation.
 
     This is the mode API class for v2/pygame modes.
     Variable name in modes: typically 'etc'
@@ -109,7 +109,11 @@ class ETC(EyesyOS):
 
     @property
     def audio_in(self) -> np.ndarray:
-        """Mono audio input buffer (100 samples)."""
+        """Mono audio input buffer (100 samples).
+
+        Values are in int16 scale (-32768 to 32767) to match real hardware.
+        Official C&G modes expect this scale and divide by ~90 to get screen coordinates.
+        """
         return self._audio_in
 
     def update_audio(self, samples: np.ndarray) -> None:
@@ -117,21 +121,25 @@ class ETC(EyesyOS):
 
         Args:
             samples: Audio samples, shape (n,) for mono or (n, 2) for stereo.
+                     Input is normalized floats (-1 to 1), converted to int16 scale
+                     to match real EYESY hardware behavior.
                      Stereo is mixed to mono for v2.
         """
-        if samples.ndim == 1:
-            # Mono input
-            if len(samples) >= 100:
-                self._audio_in[:] = samples[:100]
-            else:
-                self._audio_in[:len(samples)] = samples
-        elif samples.ndim == 2:
-            # Stereo input - mix to mono
+        # Convert to mono if stereo
+        if samples.ndim == 2:
             mono = samples.mean(axis=1)
-            if len(mono) >= 100:
-                self._audio_in[:] = mono[:100]
-            else:
-                self._audio_in[:len(mono)] = mono
+        else:
+            mono = samples
+
+        # Scale from normalized float (-1 to 1) to int16 scale (-32768 to 32767)
+        # This matches real EYESY hardware which provides int16-scaled values
+        INT16_SCALE = 32767.0
+        scaled = mono * INT16_SCALE
+
+        if len(scaled) >= 100:
+            self._audio_in[:] = scaled[:100]
+        else:
+            self._audio_in[:len(scaled)] = scaled
 
     @property
     def audio_trig(self) -> bool:
@@ -152,20 +160,79 @@ class ETC(EyesyOS):
         self._audio_trig = value
 
     def color_picker(self, value: float) -> Tuple[int, int, int]:
-        """Simple HSV-based color picker (v2 style).
+        """Color picker matching real EYESY v2.3 hardware behavior.
 
-        Maps a 0-1 value to hue, with full saturation and value.
+        The color picker has multiple stages based on the input value:
+        - 0.00-0.02: Random black or white
+        - 0.02-0.04: Random greys
+        - 0.04-0.16: Specific grey steps
+        - 0.16-0.96: Sine-wave rainbow colors
+        - 0.96-0.98: Full random colors
+        - 0.98-1.00: Random primary colors
 
         Args:
-            value: Hue position (0.0 to 1.0)
+            value: Color position (0.0 to 1.0)
 
         Returns:
             RGB tuple
         """
-        # v2's simple color picker just maps value to hue
-        h = value % 1.0
-        r, g, b = colorsys.hsv_to_rgb(h, 1.0, 1.0)
-        return (int(r * 255), int(g * 255), int(b * 255))
+        import random
+        import math
+
+        c = float(value)
+
+        # All the way down: random black/white
+        rando = random.randrange(0, 2)
+        color = (rando * 255, rando * 255, rando * 255)
+
+        # Random greys
+        if c > 0.02:
+            rando = random.randrange(0, 255)
+            color = (rando, rando, rando)
+
+        # Grey 1
+        if c > 0.04:
+            color = (50, 50, 50)
+
+        # Grey 2
+        if c > 0.06:
+            color = (100, 100, 100)
+
+        # Grey 3
+        if c > 0.08:
+            color = (150, 150, 150)
+
+        # Grey 4
+        if c > 0.10:
+            color = (150, 150, 150)
+
+        # Grey 5
+        if c > 0.12:
+            color = (200, 200, 200)
+
+        # White
+        if c > 0.14:
+            color = (250, 250, 250)
+
+        # Sine-wave rainbow colors
+        if c > 0.16:
+            r = math.sin(c * 2 * math.pi) * 0.5 + 0.5
+            g = math.sin(c * 4 * math.pi) * 0.5 + 0.5
+            b = math.sin(c * 8 * math.pi) * 0.5 + 0.5
+            color = (int(r * 255), int(g * 255), int(b * 255))
+
+        # Full random colors
+        if c > 0.96:
+            color = (random.randrange(0, 255), random.randrange(0, 255), random.randrange(0, 255))
+
+        # Random primary colors
+        if c > 0.98:
+            r = random.randrange(0, 2) * 255
+            g = random.randrange(0, 2) * 255
+            b = random.randrange(0, 2) * 255
+            color = (r, g, b)
+
+        return color
 
     def color_picker_bg(self, value: float) -> None:
         """Set background color for screen clear (v2 API).
@@ -304,4 +371,4 @@ class ETC(EyesyOS):
 
     @property
     def os_version(self) -> str:
-        return "v2.1"
+        return "v2.3"

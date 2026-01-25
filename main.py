@@ -2,14 +2,14 @@
 """EYESY Video Synthesizer Emulator
 
 A macOS desktop application that emulates the EYESY video synthesizer,
-supporting OS v2.1 and v3.1 behavior.
+supporting OS v2.3 and v3.1 behavior.
 
 Usage:
     python main.py                      # Run with default settings
     python main.py --list-devices       # List audio input devices
     python main.py --audio-device NAME  # Use specific audio device
     python main.py --modes-path PATH    # Set modes directory
-    python main.py --os v2              # Start with OS v2.1
+    python main.py --os v2              # Start with OS v2.3
     python main.py --test-signal sine   # Use test signal instead of mic
 
 Controls:
@@ -17,7 +17,7 @@ Controls:
     B           Mode browser
     I           Audio input settings
     R           Reload current mode
-    F1/F2       Switch OS version (v2.1/v3.1)
+    F1/F2       Switch OS version (v2.3/v3.1)
     C           Cycle controller mode
     F           Toggle fullscreen
     Left/Right  Previous/Next mode

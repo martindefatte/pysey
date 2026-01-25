@@ -208,34 +208,53 @@ class MicrophoneSource(AudioSource):
         """
         return self._ring_buffer.read(num_samples)
 
-    def get_latest_samples(self, num_samples: int = 100) -> np.ndarray:
-        """Get the most recent samples, discarding older ones.
+    def get_latest_samples(self, num_samples: int = 100, decimation_factor: int = 16) -> np.ndarray:
+        """Get the most recent samples with decimation to match EYESY hardware.
 
-        This is useful for EYESY's 100-sample buffer model.
+        The real EYESY hardware averages every 16 samples before storing
+        in its 100-sample buffer. This creates a smoothed/decimated waveform
+        showing ~50ms of audio instead of raw high-frequency samples.
 
         Args:
-            num_samples: Number of samples to return
+            num_samples: Number of output samples (default 100)
+            decimation_factor: How many raw samples to average per output sample (default 16)
 
         Returns:
-            Numpy array of shape (num_samples, channels), zero-padded if needed
+            Numpy array of shape (num_samples, channels), decimated and zero-padded if needed
         """
+        # We need decimation_factor * num_samples raw samples to produce num_samples output
+        raw_samples_needed = num_samples * decimation_factor
         available = self._ring_buffer.available
 
-        if available >= num_samples:
-            # Discard older samples
-            discard = available - num_samples
+        if available >= raw_samples_needed:
+            # Discard older samples, keeping only what we need
+            discard = available - raw_samples_needed
             if discard > 0:
                 self._ring_buffer.read(discard)
-            result = self._ring_buffer.read(num_samples)
-            if result is not None:
-                return result
+            raw_samples = self._ring_buffer.read(raw_samples_needed)
 
-        # Not enough samples - return what we have, zero-padded
+            if raw_samples is not None:
+                # Reshape and average every decimation_factor samples
+                # Shape: (raw_samples_needed, channels) -> (num_samples, decimation_factor, channels)
+                reshaped = raw_samples.reshape(num_samples, decimation_factor, self.channels)
+                # Average along the decimation axis
+                result = reshaped.mean(axis=1)
+                return result.astype(np.float32)
+
+        # Not enough samples - use what we have with partial decimation
         result = np.zeros((num_samples, self.channels), dtype=np.float32)
         if available > 0:
-            samples = self._ring_buffer.read(available)
-            if samples is not None:
-                result[-available:] = samples
+            raw_samples = self._ring_buffer.read(available)
+            if raw_samples is not None:
+                # Calculate how many complete output samples we can produce
+                complete_outputs = available // decimation_factor
+                if complete_outputs > 0:
+                    usable = complete_outputs * decimation_factor
+                    reshaped = raw_samples[:usable].reshape(complete_outputs, decimation_factor, self.channels)
+                    decimated = reshaped.mean(axis=1)
+                    # Put at end of buffer (most recent)
+                    result[-complete_outputs:] = decimated
+
         return result
 
     def get_peak_level(self) -> float:

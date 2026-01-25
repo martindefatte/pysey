@@ -2,5 +2,34 @@
   "version": 2,
   "name": "Guerrilla Ghost",
   "os_version": "v2",
-  "scenes": []
+  "scenes": [
+    {
+      "id": "scene_001",
+      "mode": "S - Audio Waveform",
+      "mode_path": "V2/S - Audio Waveform",
+      "knob1": 0.4820627254328441,
+      "knob2": 0.8990908343388594,
+      "knob3": 0.9632545566862479,
+      "knob4": 0.021653073528405835,
+      "knob5": 0.4995072253273951,
+      "persist": false,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_002",
+      "mode": "S - Binary Star",
+      "mode_path": "V2/S - Binary Star",
+      "knob1": 0.4820627254328441,
+      "knob2": 0.8990908343388594,
+      "knob3": 0.9632545566862479,
+      "knob4": 0.021653073528405835,
+      "knob5": 0.4995072253273951,
+      "persist": false,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    }
+  ]
 }

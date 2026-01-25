@@ -43,7 +43,19 @@ DEFAULT_CONFIG = {
         "active_index": -1,         # Index of active scene within collection
         "warn_version_mismatch": True  # Warn when adding v2 mode to v3 collection or vice versa
     },
-    "patchstorage_cache": {}  # Maps mode ID to detected OS version ("v2" or "v3")
+    "patchstorage_cache": {},  # Maps mode ID to detected OS version ("v2" or "v3")
+    "hardware": {
+        "v2": {
+            "host": "eyesy.local",
+            "username": "music",
+            "password": "music"
+        },
+        "v3": {
+            "host": "eyesy.local",
+            "username": "music",
+            "password": "music"
+        }
+    }
 }
 
 
@@ -272,3 +284,59 @@ class Settings:
     def warn_version_mismatch(self, value: bool) -> None:
         """Set whether to warn on version mismatch."""
         self.set("scenes.warn_version_mismatch", value)
+
+    # Hardware connection settings (v2)
+    @property
+    def hardware_v2_host(self) -> str:
+        """v2 hardware host (eyesy.local or IP)."""
+        return self.get("hardware.v2.host", "eyesy.local")
+
+    @hardware_v2_host.setter
+    def hardware_v2_host(self, value: str) -> None:
+        self.set("hardware.v2.host", value)
+
+    @property
+    def hardware_v2_username(self) -> str:
+        """v2 hardware SSH username."""
+        return self.get("hardware.v2.username", "music")
+
+    @hardware_v2_username.setter
+    def hardware_v2_username(self, value: str) -> None:
+        self.set("hardware.v2.username", value)
+
+    @property
+    def hardware_v2_password(self) -> str:
+        """v2 hardware SSH password."""
+        return self.get("hardware.v2.password", "music")
+
+    @hardware_v2_password.setter
+    def hardware_v2_password(self, value: str) -> None:
+        self.set("hardware.v2.password", value)
+
+    # Hardware connection settings (v3)
+    @property
+    def hardware_v3_host(self) -> str:
+        """v3 hardware host (eyesy.local or IP)."""
+        return self.get("hardware.v3.host", "eyesy.local")
+
+    @hardware_v3_host.setter
+    def hardware_v3_host(self, value: str) -> None:
+        self.set("hardware.v3.host", value)
+
+    @property
+    def hardware_v3_username(self) -> str:
+        """v3 hardware SSH username."""
+        return self.get("hardware.v3.username", "music")
+
+    @hardware_v3_username.setter
+    def hardware_v3_username(self, value: str) -> None:
+        self.set("hardware.v3.username", value)
+
+    @property
+    def hardware_v3_password(self) -> str:
+        """v3 hardware SSH password."""
+        return self.get("hardware.v3.password", "music")
+
+    @hardware_v3_password.setter
+    def hardware_v3_password(self, value: str) -> None:
+        self.set("hardware.v3.password", value)

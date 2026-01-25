@@ -9,14 +9,14 @@ from .os_v3 import Eyesy
 # Registry of available OS versions
 OS_REGISTRY: Dict[str, Type[EyesyOS]] = {
     "v2": ETC,
-    "v2.1": ETC,
+    "v2.3": ETC,
     "v3": Eyesy,
     "v3.1": Eyesy,
 }
 
 # Display names for UI
 OS_NAMES: Dict[str, str] = {
-    "v2": "ETC (v2.1)",
+    "v2": "ETC (v2.3)",
     "v3": "EYESY (v3.1)",
 }
 
@@ -25,7 +25,7 @@ def create_os(version: str = "v3") -> EyesyOS:
     """Create an OS instance by version string.
 
     Args:
-        version: OS version ('v2', 'v2.1', 'v3', 'v3.1')
+        version: OS version ('v2', 'v2.3', 'v3', 'v3.1')
 
     Returns:
         EyesyOS instance
@@ -47,7 +47,7 @@ def get_available_os_versions() -> List[str]:
 def get_os_display_name(version: str) -> str:
     """Get display name for an OS version."""
     # Normalize version
-    if version in ("v2", "v2.1"):
+    if version in ("v2", "v2.3"):
         return OS_NAMES["v2"]
     elif version in ("v3", "v3.1"):
         return OS_NAMES["v3"]

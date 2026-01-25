@@ -15,7 +15,7 @@
 
 ### What Works
 - Core emulator loop at 30 FPS
-- OS v2.1 (ETC) and v3.1 (Eyesy) mode compatibility
+- OS v2.3 (ETC) and v3.1 (Eyesy) mode compatibility
 - Meta-modes like Randomizer (dynamically load and execute other modes)
 - Audio input via sounddevice (microphone, virtual devices like Loopback/BlackHole)
   - Exponential gain curve (200% = 4x actual) matches hardware sensitivity
@@ -31,10 +31,12 @@
 - OSD overlay (Tab key) with MIDI device, knob values, and MIDI note visualization
 - Help overlay (? key) with keyboard shortcuts reference
 - Recent Grabs viewer with selection, deletion, and drag-to-Finder support
+- **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
 - Ableton Link tempo sync (requires `pip install aalink`, see README)
+- v3 hardware connection (v2 is implemented, v3 is stubbed)
 
 ### Known Issues
 - Compiled app (`dist/EYESY Emulator.app`) is outdated - use dev mode
@@ -51,7 +53,7 @@ The emulator expects modes organized by OS version:
 
 ```
 modes/
-├── V2/                      # OS v2.1 modes (ETC API)
+├── V2/                      # OS v2.3 modes (ETC API)
 │   ├── S - Mode Name/       # Scope/Sound-reactive modes
 │   │   └── main.py
 │   └── T - Mode Name/       # Texture/Trail modes
@@ -88,6 +90,53 @@ Some modes (like `S - Color Bars`) set `eyesy.auto_clear = False` to enable pers
 - Set it in `setup()` or `draw()` as needed
 - The emulator will reset it when switching to another mode
 - Use knobs to let users control persistence (see Color Bars for example)
+
+---
+
+## Hardware Connection
+
+Connect to real EYESY hardware to push scenes and modes directly from the emulator.
+
+### Menu: Hardware > EYESY OS v2.3
+
+| Menu Item | Description |
+|-----------|-------------|
+| Connection Settings... | Configure host, username, password |
+| Test Connection | Verify connectivity and list modes on device |
+| Push Scenes to Hardware | Upload Scenes.csv to device |
+| Push Scenes + Modes to Hardware | Upload scenes and any missing modes |
+| Backup Scenes from Hardware | Download Scenes.csv from device |
+| Backup Scenes + Modes from Hardware | Download Scenes.csv and all mode folders |
+
+### Credentials
+
+Stored in `~/Library/Application Support/EYESY Emulator/config.json`:
+```json
+{
+    "hardware": {
+        "v2": {
+            "host": "eyesy.local",
+            "username": "music",
+            "password": "music"
+        }
+    }
+}
+```
+
+Default EYESY credentials: `music` / `music`
+
+### v2 vs v3 Differences
+
+| Aspect | v2 | v3 |
+|--------|----|----|
+| Scenes storage | `/sdcard/Scenes.csv` | `/sdcard/Scenes/` folder |
+| Scene format | CSV (Mode,K1,K2,K3,K4,K5,Persist) | JSON per scene folder |
+| Implementation | Complete | Stubbed (not yet implemented) |
+
+### Files
+
+- `hardware/base.py` - Abstract base class for connections
+- `hardware/v2_connection.py` - v2 SSH/SFTP implementation via Paramiko
 
 ---
 
@@ -195,7 +244,7 @@ main_qt.py
 | Qt Window | `ui/qt_window.py` | Main window, menus, keyboard handling |
 | Pygame Widget | `ui/qt_window.py:30-98` | Resizable display with 16:9 aspect ratio |
 | Mode Loader | `core/mode_loader.py` | Dynamic Python module loading |
-| OS v2.1 | `os_layer/os_v2.py` | ETC class (mono audio, `audio_trig`) |
+| OS v2.3 | `os_layer/os_v2.py` | ETC class (mono audio, `audio_trig`) |
 | OS v3.1 | `os_layer/os_v3.py` | Eyesy class (stereo, `trig`, palettes) |
 | Audio | `audio/manager.py` | Coordinates sources, ring buffer |
 | Ring Buffer | `audio/ring_buffer.py` | Lock-free SPSC queue (real-time safe) |
@@ -273,6 +322,90 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-24, Part 3)
+
+### Hardware Compatibility Fixes
+
+Major push to match real EYESY v2.3 hardware behavior through testing with actual device.
+
+**Audio Scaling (Critical Fix):**
+- Real hardware provides `audio_in` as int16 values (-32768 to 32767), not normalized floats
+- Official C&G modes divide audio by ~90 to get screen coordinates: `y = etc.audio_in[i] / 90`
+- Updated `os_layer/os_v2.py` to scale from float to int16 in `update_audio()`
+- Updated bundled modes to normalize from int16: `sample / 32767.0`
+
+**Audio Decimation:**
+- Hardware averages every 16 samples before storing in 100-sample buffer (~50ms window)
+- Added 16x decimation in `audio/manager.py` to match hardware behavior
+- Waveform now shows smoother, averaged signal like real hardware
+
+**color_picker (Hardware-Accurate):**
+- Old implementation used simple HSV rainbow
+- Real hardware uses multi-stage algorithm with sine waves and random elements:
+  - 0.00-0.02: Random black/white
+  - 0.02-0.16: Grey steps
+  - 0.16-0.96: Sine-wave rainbow (`sin(c * 2π)`, `sin(c * 4π)`, `sin(c * 8π)`)
+  - 0.96-1.00: Random colors
+- Implemented in `os_layer/os_v2.py:162-235`
+
+**Files modified:**
+- `os_layer/os_v2.py` - color_picker and update_audio
+- `audio/manager.py` - 16x decimation constant and handling
+- `audio/microphone.py` - decimation in get_latest_samples
+- `modes/V2/S - Audio Waveform/main.py` - v2 API and audio normalization
+- `modes/V2/S - Color Bars/main.py` - v2 API and audio normalization
+- `modes/V2/S - Circle Grid/main.py` - v2 API and audio normalization
+
+### Persist Toggle Bug Fix
+
+**Problem:** Pressing P to toggle persist appeared to do nothing.
+
+**Root cause:** P key was handled in TWO places:
+1. QAction shortcut (line 1568): `self._persist_action.setShortcut(QKeySequence("P"))`
+2. keyPressEvent handler: Direct call to `_toggle_persist()`
+
+Both handlers fired on keypress, causing double-toggle that canceled itself out.
+
+**Fix:** Removed duplicate handler in `keyPressEvent()`. P key now handled only via QAction shortcut.
+
+**File modified:** `ui/qt_window.py`
+
+### Hardware Menu Labels
+
+Updated Hardware menu submenus to use actual OS version numbers for clarity:
+- "EYESY v2" → "EYESY OS v2.3"
+- "EYESY v3" → "EYESY OS v3.1"
+
+### Backup Scenes + Modes from Hardware
+
+Added ability to backup all modes from hardware, not just Scenes.csv.
+
+**New methods in `hardware/v2_connection.py`:**
+- `backup_mode(mode_name, local_dir)` - Download single mode folder
+- `_download_directory(remote_path, local_path)` - Recursive SFTP download
+- `backup_all_modes(local_dir, progress_callback)` - Download all modes with progress
+
+**Menu:** Hardware > EYESY OS v2.3 > Backup Scenes + Modes from Hardware
+
+**Backup location:** `~/Documents/EYESY Backups/<timestamp>/`
+- `Scenes_backup_YYYYMMDD_HHMMSS.csv`
+- `Modes/Python/<mode folders>`
+
+### Patchstorage Browser Badge Consistency
+
+ETC platform modes now show `[v2]` badge (sea green) for consistency with EYESY platform modes that have detected OS versions.
+
+**File modified:** `ui/patchstorage_browser.py`
+
+### Future: Visual Comparison Testing
+
+User has EYESY v2.3 hardware available for A/B comparison testing. Plan to record videos of emulator vs hardware running same modes to identify remaining visual differences. Key areas to compare:
+- Persistence/trail behavior
+- color_picker output
+- Audio reactivity timing
 
 ---
 
@@ -407,7 +540,7 @@ Replaced the separate "Setlists" (mode names only) and "Scenes" (temp knob prese
 - `ui/qt_window.py` - Replaced setlist menu with Scenes menu, updated keyboard handlers
 
 **Tested:**
-- Imported user's v2.1 hardware backup (39 scenes from Scenes.csv)
+- Imported user's v2.3 hardware backup (39 scenes from Scenes.csv)
 - Imported C&G-converted v3 folder (39 scenes from scene-NNNN/ structure)
 
 ---
@@ -742,7 +875,7 @@ cd /path/to/eyesy-synth-v2-emulator
 source venv/bin/activate
 python main_qt.py                    # With saved audio device
 python main_qt.py --test-signal sine # No audio hardware needed
-python main_qt.py --os v2            # Force OS v2.1
+python main_qt.py --os v2            # Force OS v2.3
 ```
 
 ### Common Tasks

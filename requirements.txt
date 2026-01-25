@@ -12,3 +12,6 @@ pyobjc-framework-Cocoa>=10.0
 
 # Ableton Link support (optional)
 # aalink>=0.1.0
+
+# Hardware connection (SSH/SFTP)
+paramiko>=3.0.0
