@@ -7,15 +7,15 @@
       "id": "scene_001",
       "mode": "S - Audio Waveform",
       "mode_path": "V2/S - Audio Waveform",
-      "knob1": 0.4820627254328441,
-      "knob2": 0.8990908343388594,
-      "knob3": 0.9632545566862479,
-      "knob4": 0.021653073528405835,
-      "knob5": 0.4995072253273951,
-      "persist": false,
+      "knob1": 0.0,
+      "knob2": 0.0,
+      "knob3": 0.0,
+      "knob4": 1.0,
+      "knob5": 1.0,
+      "persist": true,
       "bg_palette": 0,
       "fg_palette": 0,
-      "notes": ""
+      "notes": "test"
     },
     {
       "id": "scene_002",

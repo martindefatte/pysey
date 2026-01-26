@@ -11,7 +11,7 @@
 
 ---
 
-## Current State (2026-01-24)
+## Current State (2026-01-25)
 
 ### What Works
 - Core emulator loop at 30 FPS
@@ -34,6 +34,8 @@
 - **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
 - **Hardware import** - Import scenes and modes from hardware with smart reconciliation
 - **Mode Registry** - Tracks mode sources and fingerprints for deduplication
+- **Scene editing** - Edit knob values and persist toggle for saved scenes
+- **User knob priority** - User adjustments override mode-set knob values (matches hardware)
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -274,6 +276,43 @@ Stale entries (modes that no longer exist locally) are automatically removed.
 
 ---
 
+## Knob Behavior (Hardware-Accurate)
+
+The emulator implements hardware-matching knob behavior where user input always takes priority.
+
+### On Real EYESY Hardware
+- Modes can only **READ** knob values (`etc.knob1`, `eyesy.knob2`, etc.)
+- Modes **CANNOT WRITE** to knobs - writes are ignored
+- Physical knob turns always override any software state
+- When you adjust a knob, your value persists until you change it again
+
+### Emulator Implementation
+- User knob values tracked in `_user_knobs[]` (separate from OS layer)
+- At each frame start, user values are applied to OS before mode draws
+- Modes can still read knobs normally
+- If a mode writes to knobs (like Randomizer does temporarily), those writes only affect the current frame
+- Next frame, user values get reapplied
+
+### Why This Matters
+Meta-modes like **Randomizer** temporarily modify knob values to pass to child modes. Without user priority:
+- Randomizer would overwrite your adjustments every frame
+- You couldn't "lock in" knob settings while using Randomizer
+
+With user priority:
+- Adjust knobs to your preferred values
+- Randomizer's temporary writes don't persist
+- Your settings stay stable across mode transitions
+
+### Input Sources That Set User Knobs
+| Source | How |
+|--------|-----|
+| Keyboard | Press 1-5 to select, arrows to adjust |
+| OSD | Drag knob bars with mouse |
+| MIDI | CC 21-25 messages |
+| Scene load | All 5 knobs set from scene data |
+
+---
+
 ## Scene System
 
 **Scenes** store complete visual state (mode + knobs + persist + palette). A **Scene Collection** is an ordered list of scenes, typically one per band or project.
@@ -456,6 +495,57 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-25, Part 3)
+
+### Scene Edit Dialog
+
+Added ability to edit saved scene settings directly in Scene Manager without recreating the scene.
+
+**Access:** Scene Manager (Cmd+L) > Select scene > Edit button
+
+**Editable properties:**
+- Knob 1-5 values (via sliders)
+- Persist toggle (trails on/off)
+
+**Not editable (would change scene identity):**
+- Mode selection
+- OS version
+
+**Implementation:**
+- New `EditSceneDialog` class in `ui/qt_window.py`
+- Edit button added to Scene Manager button panel
+- Uses existing `SceneManager.update_scene()` method
+
+### User Knob Priority (Hardware-Accurate Behavior)
+
+Implemented hardware-matching behavior where user knob adjustments always take priority over mode-set values.
+
+**On real EYESY hardware:**
+- Modes can only READ knob values, not write to them
+- Physical knobs always override any software-set values
+- When you turn a knob, your value "sticks" until you change it again
+
+**Previous emulator behavior:**
+- Modes could write to knobs (e.g., `etc.knob1 = 0.5`)
+- Mode writes and user inputs were treated equally
+- Randomizer mode would overwrite user adjustments every frame
+
+**New behavior:**
+- User knob values tracked separately in `_user_knobs[]`
+- At frame start, user values are applied to OS layer before mode draws
+- Mode writes only affect the current frame, then get overwritten
+- User adjustments persist across mode transitions
+
+**Affected input sources (all now update `_user_knobs`):**
+- Keyboard (1-5 + arrow keys)
+- OSD knob drag (mouse)
+- MIDI CC messages
+- Scene loading
+
+**Files modified:** `ui/qt_window.py`
 
 ---
 

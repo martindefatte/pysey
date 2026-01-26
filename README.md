@@ -12,6 +12,7 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 - **Audio reactive** - Responds to microphone, audio interfaces, or system audio
 - **Native macOS menus** - Full menu bar with keyboard shortcuts
 - **Multiple control modes** - Keyboard, mouse, MIDI controllers
+- **Hardware-accurate knobs** - User adjustments always override mode-set values
 - **Hot reload** - Edit modes and reload without restarting (press R)
 - **Virtual audio support** - Route Spotify, browsers, DAWs via Loopback/BlackHole
 - **GitHub mode browser** - Download official C&G modes directly from the app
@@ -329,7 +330,7 @@ Scenes store complete visual state: mode + all 5 knobs + persist + palette (v3).
 | `Shift+S` | Save current state as new scene (appends to collection) |
 | `Shift+D` | Delete current scene from collection |
 
-**Scene Manager:** Access via Scenes menu to create collections, import/export scenes, and manage scene data.
+**Scene Manager:** Access via Scenes menu (Cmd+L) to create collections, import/export scenes, edit scene settings, and manage scene data.
 
 ### Menu Shortcuts (Cmd+Key)
 

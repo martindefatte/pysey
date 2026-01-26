@@ -857,6 +857,106 @@ class DraggableImageLabel(QLabel):
         self._drag_start_pos = None
 
 
+class EditSceneDialog(QDialog):
+    """Dialog for editing a saved scene's settings (knobs, persist, notes)."""
+
+    def __init__(self, scene: Scene, os_version: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit Scene")
+        self.setMinimumWidth(400)
+        self._scene = scene
+        self._os_version = os_version
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+
+        # Mode display (read-only)
+        mode_layout = QHBoxLayout()
+        mode_label = QLabel("Mode:")
+        mode_label.setStyleSheet("font-weight: bold;")
+        mode_layout.addWidget(mode_label)
+
+        os_badge_color = OS_COLOR_V2 if "V2" in scene.mode_path else OS_COLOR_V3
+        mode_text = QLabel(f"{scene.mode} <span style='color: {os_badge_color};'>[{os_version}]</span>")
+        mode_text.setTextFormat(Qt.TextFormat.RichText)
+        mode_layout.addWidget(mode_text)
+        mode_layout.addStretch()
+        layout.addLayout(mode_layout)
+
+        layout.addSpacing(8)
+
+        # Knob sliders
+        self._knob_sliders = []
+        self._knob_labels = []
+
+        knobs_group = QGroupBox("Knob Values")
+        knobs_layout = QVBoxLayout(knobs_group)
+        knobs_layout.setContentsMargins(12, 8, 12, 8)  # Extra horizontal margin for slider handles
+
+        knob_values = [scene.knob1, scene.knob2, scene.knob3, scene.knob4, scene.knob5]
+        for i, val in enumerate(knob_values, 1):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+
+            label = QLabel(f"Knob {i}:")
+            label.setFixedWidth(60)
+            row.addWidget(label)
+            row.addSpacing(8)  # Space for left handle
+
+            slider = QSlider(Qt.Orientation.Horizontal)
+            slider.setRange(0, 100)
+            slider.setValue(int(val * 100))
+            row.addWidget(slider)
+            row.addSpacing(8)  # Space for right handle
+
+            value_label = QLabel(f"{val:.2f}")
+            value_label.setFixedWidth(40)
+            value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(value_label)
+
+            # Connect slider to update label
+            slider.valueChanged.connect(lambda v, lbl=value_label: lbl.setText(f"{v/100:.2f}"))
+
+            self._knob_sliders.append(slider)
+            self._knob_labels.append(value_label)
+            knobs_layout.addLayout(row)
+
+        layout.addWidget(knobs_group)
+
+        # Persist checkbox
+        self._persist_checkbox = QCheckBox("Persist (trails)")
+        self._persist_checkbox.setChecked(scene.persist)
+        self._persist_checkbox.setToolTip("When enabled, visuals accumulate instead of clearing each frame")
+        layout.addWidget(self._persist_checkbox)
+
+        layout.addSpacing(12)
+
+        # Buttons
+        button_box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        button_box.accepted.connect(self.accept)
+        button_box.rejected.connect(self.reject)
+        layout.addWidget(button_box)
+
+    def get_updated_scene(self) -> Scene:
+        """Return a new Scene object with the edited values."""
+        return Scene(
+            id=self._scene.id,
+            mode=self._scene.mode,
+            mode_path=self._scene.mode_path,
+            knob1=self._knob_sliders[0].value() / 100.0,
+            knob2=self._knob_sliders[1].value() / 100.0,
+            knob3=self._knob_sliders[2].value() / 100.0,
+            knob4=self._knob_sliders[3].value() / 100.0,
+            knob5=self._knob_sliders[4].value() / 100.0,
+            persist=self._persist_checkbox.isChecked(),
+            bg_palette=self._scene.bg_palette,  # Preserve palette (v3 edit deferred)
+            fg_palette=self._scene.fg_palette,
+            notes=self._scene.notes,  # Preserve original notes
+        )
+
+
 class SceneManagerDialog(QDialog):
     """Dialog for managing scene collections and scenes."""
 
@@ -1004,6 +1104,10 @@ class SceneManagerDialog(QDialog):
         self._load_btn.clicked.connect(self._load_selected_scene)
         self._load_btn.setEnabled(False)
         self._load_btn.setStyleSheet("QPushButton { font-weight: bold; }")
+        self._edit_btn = QPushButton("Edit")
+        self._edit_btn.clicked.connect(self._edit_selected_scene)
+        self._edit_btn.setEnabled(False)
+        self._edit_btn.setToolTip("Edit knob values, persist, and notes for this scene")
         add_current_btn = QPushButton("Add Current")
         add_current_btn.clicked.connect(self._add_current_scene)
         self._remove_btn = QPushButton("Remove")
@@ -1024,6 +1128,7 @@ class SceneManagerDialog(QDialog):
             "QPushButton:disabled { color: #666; }"
         )
         scene_buttons.addWidget(self._load_btn)
+        scene_buttons.addWidget(self._edit_btn)
         scene_buttons.addWidget(add_current_btn)
         scene_buttons.addWidget(self._remove_btn)
         scene_buttons.addWidget(self._move_up_btn)
@@ -1351,6 +1456,7 @@ class SceneManagerDialog(QDialog):
             coll = self._scene_manager.get(coll_name)
             if coll and coll.scenes:
                 self._load_btn.setEnabled(has_selection)
+                self._edit_btn.setEnabled(has_selection)
                 self._remove_btn.setEnabled(has_selection)
                 self._move_up_btn.setEnabled(has_selection and self._selected_scene_index > 0)
                 self._move_down_btn.setEnabled(has_selection and self._selected_scene_index < len(coll.scenes) - 1)
@@ -1360,6 +1466,7 @@ class SceneManagerDialog(QDialog):
                 return
 
         self._load_btn.setEnabled(False)
+        self._edit_btn.setEnabled(False)
         self._remove_btn.setEnabled(False)
         self._move_up_btn.setEnabled(False)
         self._move_down_btn.setEnabled(False)
@@ -1573,6 +1680,35 @@ class SceneManagerDialog(QDialog):
             import traceback
             traceback.print_exc()
             QMessageBox.critical(self, "Error", f"Failed to load scene:\n{e}")
+
+    def _edit_selected_scene(self):
+        """Open dialog to edit the selected scene's settings."""
+        if self._selected_scene_index < 0:
+            return
+
+        item = self._collection_list.currentItem()
+        if not item:
+            return
+
+        coll_name = item.data(Qt.ItemDataRole.UserRole)
+        collection = self._scene_manager.get(coll_name)
+        if not collection or self._selected_scene_index >= len(collection.scenes):
+            return
+
+        scene = collection.scenes[self._selected_scene_index]
+
+        # Open edit dialog
+        dialog = EditSceneDialog(scene, collection.os_version, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            updated_scene = dialog.get_updated_scene()
+            # Update scene in collection
+            if self._scene_manager.update_scene(coll_name, self._selected_scene_index, updated_scene):
+                # Refresh display to show updated values
+                self._on_collection_selected(self._collection_list.currentRow())
+                # Re-select the edited scene
+                self._on_scene_clicked(self._selected_scene_index)
+            else:
+                QMessageBox.warning(self, "Error", "Failed to save scene changes.")
 
     def _remove_scene(self):
         """Remove selected scene."""
@@ -1977,6 +2113,16 @@ class EyesyMainWindow(QMainWindow):
 
         # Knob values for keyboard control
         self._selected_knob = 1
+
+        # User-controlled knob values (persists across mode changes, takes priority over mode writes)
+        # Initialize from saved settings
+        self._user_knobs = [
+            emulator.settings.get_knob(1),
+            emulator.settings.get_knob(2),
+            emulator.settings.get_knob(3),
+            emulator.settings.get_knob(4),
+            emulator.settings.get_knob(5),
+        ]
 
         # OSD overlay state
         self._show_osd = False
@@ -2822,12 +2968,11 @@ class EyesyMainWindow(QMainWindow):
             self._status_bar.showMessage(f"Mode '{scene.mode}' not found", 2000)
             return False
 
-        # Load knob values
-        self.emulator._os.knob1 = scene.knob1
-        self.emulator._os.knob2 = scene.knob2
-        self.emulator._os.knob3 = scene.knob3
-        self.emulator._os.knob4 = scene.knob4
-        self.emulator._os.knob5 = scene.knob5
+        # Load knob values (set both user knobs and OS knobs)
+        knob_values = [scene.knob1, scene.knob2, scene.knob3, scene.knob4, scene.knob5]
+        for i, val in enumerate(knob_values):
+            self._user_knobs[i] = val
+            self.emulator._os.set_knob(i + 1, val)
 
         # Load persist state
         self._persist = scene.persist
@@ -3101,8 +3246,9 @@ class EyesyMainWindow(QMainWindow):
                     self._midi_notes[event.note_number] = False
 
             elif event.type == EventType.KNOB_CHANGE:
-                # CC message - update knob
+                # CC message - update knob (user input takes priority)
                 if event.knob_index and event.knob_value is not None:
+                    self._user_knobs[event.knob_index - 1] = event.knob_value
                     self.emulator._os.set_knob(event.knob_index, event.knob_value)
                     self.emulator.settings.set_knob(event.knob_index, event.knob_value)
 
@@ -3320,6 +3466,11 @@ class EyesyMainWindow(QMainWindow):
                             traceback.print_exc()
 
                     self.emulator._mode_initialized = True
+
+                # Restore user knob values before mode draws
+                # This ensures user adjustments take priority over any mode-written knob values
+                for i in range(5):
+                    self.emulator._os.set_knob(i + 1, self._user_knobs[i])
 
                 # Pre-draw
                 self.emulator._os.pre_draw()
@@ -3959,13 +4110,14 @@ class EyesyMainWindow(QMainWindow):
             self.emulator.settings.trigger_threshold = new_value
             return
 
-        # If dragging knob, update knob value
+        # If dragging knob, update knob value (user input takes priority)
         if self._dragging_knob:
             delta_y = self._drag_start_y - native_y  # Up = positive (increase)
             sensitivity = 0.005  # 200px vertical drag = full range
             new_value = self._drag_start_value + (delta_y * sensitivity)
             new_value = max(0.0, min(1.0, new_value))
 
+            self._user_knobs[self._dragging_knob - 1] = new_value
             self.emulator._os.set_knob(self._dragging_knob, new_value)
             self.emulator.settings.set_knob(self._dragging_knob, new_value)
             return
@@ -4055,16 +4207,18 @@ class EyesyMainWindow(QMainWindow):
             self._selected_knob = key - Qt.Key.Key_1 + 1
             return
 
-        # Arrow keys adjust selected knob
+        # Arrow keys adjust selected knob (user input takes priority)
         if key == Qt.Key.Key_Up:
-            value = self.emulator._os.get_knob(self._selected_knob)
+            value = self._user_knobs[self._selected_knob - 1]
             new_value = min(1.0, value + 0.02)
+            self._user_knobs[self._selected_knob - 1] = new_value
             self.emulator._os.set_knob(self._selected_knob, new_value)
             self.emulator.settings.set_knob(self._selected_knob, new_value)
             return
         elif key == Qt.Key.Key_Down:
-            value = self.emulator._os.get_knob(self._selected_knob)
+            value = self._user_knobs[self._selected_knob - 1]
             new_value = max(0.0, value - 0.02)
+            self._user_knobs[self._selected_knob - 1] = new_value
             self.emulator._os.set_knob(self._selected_knob, new_value)
             self.emulator.settings.set_knob(self._selected_knob, new_value)
             return
