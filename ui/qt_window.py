@@ -1,5 +1,6 @@
 """PyQt6 main window with native macOS menus and embedded pygame."""
 import os
+import shutil
 import sys
 import time
 import subprocess
@@ -17,21 +18,76 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QStatusBar, QMenuBar, QMenu,
     QDialog, QDialogButtonBox, QFormLayout, QDoubleSpinBox,
     QGroupBox, QCheckBox, QMessageBox, QScrollArea, QGridLayout,
-    QInputDialog, QLineEdit, QFileDialog
+    QInputDialog, QLineEdit, QFileDialog, QStyledItemDelegate,
+    QStyleOptionViewItem, QStyle, QSizePolicy
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSize
-from PyQt6.QtGui import QImage, QPixmap, QAction, QKeySequence, QSurfaceFormat
+from PyQt6.QtGui import (
+    QImage, QPixmap, QAction, QKeySequence, QSurfaceFormat, QColor,
+    QTextDocument, QAbstractTextDocumentLayout, QPalette
+)
 
 import pygame
 
 from ui.github_browser import GitHubBrowserDialog
 from ui.patchstorage_browser import PatchstorageBrowserDialog, RichTextDelegate
 from ui.scene_manager import SceneManager, Scene, SceneCollection
+from ui.hardware_import_dialog import HardwareImportDialog
+from ui.sync_official_db_dialog import SyncOfficialDbDialog
+from core.mode_registry import ModeRegistry
 
 # OS version colors (matches GitHub/Patchstorage browsers)
 OS_COLOR_V2 = "#2e8b57"  # Sea green
 OS_COLOR_V3 = "#4169e1"  # Royal blue
 OS_COLOR_MIXED = "#d4a017"  # Amber/gold - warning for mixed v2/v3 collections
+
+
+class VariableHeightRichTextDelegate(QStyledItemDelegate):
+    """Rich text delegate that calculates height based on wrapped content."""
+
+    def paint(self, painter, option, index):
+        options = QStyleOptionViewItem(option)
+        self.initStyleOption(options, index)
+
+        # Clear text from options so default painting doesn't draw it
+        options.text = ""
+
+        # Draw the background and focus rect using style
+        style = options.widget.style() if options.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, options, painter, options.widget)
+
+        # Get the text and create a document
+        doc = QTextDocument()
+        doc.setHtml(index.data(Qt.ItemDataRole.DisplayRole) or "")
+
+        # Use the full item rect with padding
+        text_rect = option.rect.adjusted(6, 4, -6, -4)
+        doc.setTextWidth(text_rect.width())
+
+        painter.save()
+        painter.translate(text_rect.topLeft())
+
+        # Draw the rich text
+        ctx = QAbstractTextDocumentLayout.PaintContext()
+        if option.state & QStyle.StateFlag.State_Selected:
+            ctx.palette.setColor(QPalette.ColorRole.Text, option.palette.color(
+                QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText
+            ))
+        doc.documentLayout().draw(painter, ctx)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        # Calculate actual height needed for wrapped text
+        doc = QTextDocument()
+        doc.setHtml(index.data(Qt.ItemDataRole.DisplayRole) or "")
+
+        # Use available width minus padding
+        width = option.rect.width() if option.rect.width() > 0 else 200
+        doc.setTextWidth(width - 12)  # Account for left/right padding
+
+        # Return height based on content plus padding
+        height = int(doc.size().height()) + 8  # 4px top + 4px bottom padding
+        return QSize(width, max(height, 28))  # Minimum height of 28px
 
 
 class PygameWidget(QWidget):
@@ -179,28 +235,17 @@ class AudioSettingsDialog(QDialog):
         self.device_combo.setCurrentIndex(current_device)
         layout.addRow("Input Device:", self.device_combo)
 
-        # Gain slider + spinbox (exponential curve: display 0-200%, actual 0-4x)
-        # gain parameter is display value (0.0-2.0)
-        self._updating_gain = False  # Prevent feedback loops
-
+        # Gain slider (display 0-200%, exponential curve applied internally)
         self.gain_slider = QSlider(Qt.Orientation.Horizontal)
         self.gain_slider.setRange(0, 200)
         self.gain_slider.setValue(int(gain * 100))
-
-        self.gain_spinbox = QDoubleSpinBox()
-        self.gain_spinbox.setRange(0.0, 200.0)
-        self.gain_spinbox.setDecimals(1)
-        self.gain_spinbox.setSuffix("%")
-        self.gain_spinbox.setValue(gain * 100)
-        self.gain_spinbox.setFixedWidth(80)
-
-        # Sync slider and spinbox
-        self.gain_slider.valueChanged.connect(self._on_gain_slider_changed)
-        self.gain_spinbox.valueChanged.connect(self._on_gain_spinbox_changed)
-
+        self.gain_label = QLabel(f"{int(gain * 100)}%")
+        self.gain_label.setMinimumWidth(45)
+        self.gain_slider.valueChanged.connect(self._on_gain_changed)
         gain_layout = QHBoxLayout()
+        gain_layout.setContentsMargins(0, 0, 0, 0)
         gain_layout.addWidget(self.gain_slider)
-        gain_layout.addWidget(self.gain_spinbox)
+        gain_layout.addWidget(self.gain_label)
         gain_widget = QWidget()
         gain_widget.setLayout(gain_layout)
         layout.addRow("Input Gain:", gain_widget)
@@ -209,9 +254,11 @@ class AudioSettingsDialog(QDialog):
         self.threshold_slider = QSlider(Qt.Orientation.Horizontal)
         self.threshold_slider.setRange(0, 100)
         self.threshold_slider.setValue(int(threshold * 100))
-        self.threshold_label = QLabel(f"{threshold:.2f}")
+        self.threshold_label = QLabel(f"{int(threshold * 100)}%")
+        self.threshold_label.setMinimumWidth(45)
         self.threshold_slider.valueChanged.connect(self._on_threshold_changed)
         threshold_layout = QHBoxLayout()
+        threshold_layout.setContentsMargins(0, 0, 0, 0)
         threshold_layout.addWidget(self.threshold_slider)
         threshold_layout.addWidget(self.threshold_label)
         threshold_widget = QWidget()
@@ -227,30 +274,15 @@ class AudioSettingsDialog(QDialog):
         buttons.rejected.connect(self._on_cancel)
         layout.addRow(buttons)
 
-    def _on_gain_slider_changed(self, value: int):
-        """Sync spinbox when slider changes and apply live preview."""
-        if not self._updating_gain:
-            self._updating_gain = True
-            self.gain_spinbox.setValue(float(value))
-            self._apply_gain_preview(value / 100.0)
-            self._updating_gain = False
-
-    def _on_gain_spinbox_changed(self, value: float):
-        """Sync slider when spinbox changes and apply live preview."""
-        if not self._updating_gain:
-            self._updating_gain = True
-            self.gain_slider.setValue(int(value))
-            self._apply_gain_preview(value / 100.0)
-            self._updating_gain = False
-
-    def _apply_gain_preview(self, display_gain: float):
-        """Apply gain change immediately for live preview."""
+    def _on_gain_changed(self, value: int):
+        """Update gain label and apply live preview."""
+        self.gain_label.setText(f"{value}%")
         if self._audio_manager:
-            self._audio_manager.gain = display_gain
+            self._audio_manager.gain = value / 100.0
 
     def _on_threshold_changed(self, value: int):
         """Update threshold label and apply live preview."""
-        self.threshold_label.setText(f"{value/100:.2f}")
+        self.threshold_label.setText(f"{value}%")
         if self._audio_manager:
             self._audio_manager.trigger_threshold = value / 100.0
 
@@ -269,7 +301,7 @@ class AudioSettingsDialog(QDialog):
         """
         return {
             'device_index': self.device_combo.currentData(),
-            'gain': self.gain_spinbox.value() / 100.0,  # Display value (0.0-2.0)
+            'gain': self.gain_slider.value() / 100.0,  # Display value (0.0-2.0)
             'threshold': self.threshold_slider.value() / 100.0,
         }
 
@@ -343,50 +375,443 @@ class HardwareSettingsDialog(QDialog):
         }
 
 
-class ModeBrowserDialog(QDialog):
-    """Dialog for browsing and selecting modes."""
+class ModeManagerDialog(QDialog):
+    """Dialog for browsing, selecting, and managing modes."""
 
-    mode_selected = pyqtSignal(int)
+    mode_selected = pyqtSignal(int)  # Emits index in current mode list
+    modes_changed = pyqtSignal()  # Emitted when modes are removed
+    request_mode_refresh = pyqtSignal()  # Request parent to refresh and return new modes
 
-    def __init__(self, modes: List, current_index: int, parent=None):
+    def __init__(self, modes: List, current_index: int, modes_base_path: Path,
+                 registry: 'ModeRegistry', os_version: str,
+                 scene_manager: 'SceneManager' = None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Mode Browser")
-        self.setMinimumSize(400, 500)
+        self._modes = modes
+        self._modes_base_path = modes_base_path
+        self._registry = registry
+        self._os_version = os_version
+        self._current_index = current_index
+        self._scene_manager = scene_manager
+        self._selected_indices: set = set()  # Track selections across filters
 
+        self.setWindowTitle("Mode Manager")
+        self.setMinimumSize(600, 550)
+        self.resize(650, 600)
+
+        self._setup_ui()
+        self._populate_list()
+        self._update_status()
+
+    def update_modes(self, modes: List):
+        """Update the modes list (called after refresh)."""
+        try:
+            self._modes = modes
+            self._selected_indices.clear()
+            self._populate_list()
+            self._update_status()
+        except Exception as e:
+            import traceback
+            error_msg = f"Error updating mode list:\n{str(e)}\n\n{traceback.format_exc()}"
+            print(error_msg)
+            QMessageBox.critical(self, "Error", error_msg)
+
+    def _setup_ui(self):
         layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+        layout.setContentsMargins(16, 16, 16, 16)
 
-        # Mode list
-        self.mode_list = QListWidget()
-        for i, mode in enumerate(modes):
-            item = QListWidgetItem(f"{i+1}. {mode.name}")
-            if mode.error:
-                item.setForeground(Qt.GlobalColor.red)
-            self.mode_list.addItem(item)
-        self.mode_list.setCurrentRow(current_index)
-        self.mode_list.itemDoubleClicked.connect(self._on_double_click)
-        layout.addWidget(self.mode_list)
+        # OS Version indicator (not tabs - emulator loads one OS at a time)
+        os_layout = QHBoxLayout()
+        os_label = QLabel(f"<b>OS Version:</b> {self._os_version.upper()}")
+        os_label.setStyleSheet(f"color: {OS_COLOR_V2 if self._os_version == 'v2' else OS_COLOR_V3};")
+        os_layout.addWidget(os_label)
 
-        # Buttons
-        button_layout = QHBoxLayout()
-        load_btn = QPushButton("Load")
-        load_btn.clicked.connect(self._on_select)
-        load_btn.setStyleSheet("QPushButton { font-weight: bold; }")
+        os_hint = QLabel("(switch via Mode > OS Version menu)")
+        os_hint.setStyleSheet("color: #666; font-size: 11px;")
+        os_layout.addWidget(os_hint)
+
+        os_layout.addStretch()
+        layout.addLayout(os_layout)
+
+        # Filter row
+        filter_layout = QHBoxLayout()
+
+        filter_layout.addWidget(QLabel("Search:"))
+        self._search_input = QLineEdit()
+        self._search_input.setPlaceholderText("Filter by name...")
+        self._search_input.setClearButtonEnabled(True)
+        self._search_input.textChanged.connect(self._apply_filters)
+        self._search_input.setMaximumWidth(250)
+        filter_layout.addWidget(self._search_input)
+
+        filter_layout.addSpacing(20)
+
+        filter_layout.addWidget(QLabel("Source:"))
+        self._source_filter = QComboBox()
+        self._source_filter.addItems(["All Sources", "C&G GitHub", "Patchstorage", "Custom"])
+        self._source_filter.currentTextChanged.connect(self._apply_filters)
+        self._source_filter.setFixedWidth(140)
+        filter_layout.addWidget(self._source_filter)
+
+        filter_layout.addStretch()
+        layout.addLayout(filter_layout)
+
+        # Mode list (multi-selection like download browsers)
+        self._mode_list = QListWidget()
+        self._mode_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self._mode_list.itemDoubleClicked.connect(self._on_double_click)
+        self._mode_list.itemSelectionChanged.connect(self._on_selection_changed)
+        layout.addWidget(self._mode_list, 1)
+
+        # Status bar with selection hint
+        status_layout = QHBoxLayout()
+        self._status_label = QLabel("")
+        self._status_label.setStyleSheet("color: #888;")
+        status_layout.addWidget(self._status_label)
+
+        status_layout.addStretch()
+
+        hint_label = QLabel("Shift+click: range  •  Cmd+click: multiple")
+        hint_label.setStyleSheet("color: #666; font-size: 11px;")
+        status_layout.addWidget(hint_label)
+
+        layout.addLayout(status_layout)
+
+        # Selection buttons row
+        select_layout = QHBoxLayout()
+
+        select_all_btn = QPushButton("Select All")
+        select_all_btn.clicked.connect(self._select_all)
+        select_layout.addWidget(select_all_btn)
+
+        select_none_btn = QPushButton("Select None")
+        select_none_btn.clicked.connect(self._select_none)
+        select_layout.addWidget(select_none_btn)
+
+        select_layout.addStretch()
+        layout.addLayout(select_layout)
+
+        # Action buttons row
+        action_layout = QHBoxLayout()
+
+        self._load_btn = QPushButton("Load Selected")
+        self._load_btn.clicked.connect(self._on_load)
+        self._load_btn.setEnabled(False)
+        action_layout.addWidget(self._load_btn)
+
+        self._finder_btn = QPushButton("Open in Finder")
+        self._finder_btn.clicked.connect(self._on_open_finder)
+        self._finder_btn.setEnabled(False)
+        action_layout.addWidget(self._finder_btn)
+
+        self._remove_btn = QPushButton("Remove Selected")
+        self._remove_btn.clicked.connect(self._on_remove)
+        self._remove_btn.setEnabled(False)
+        action_layout.addWidget(self._remove_btn)
+
+        action_layout.addStretch()
+
         close_btn = QPushButton("Close")
         close_btn.clicked.connect(self.close)
-        button_layout.addWidget(load_btn)
-        button_layout.addWidget(close_btn)
-        layout.addLayout(button_layout)
+        action_layout.addWidget(close_btn)
 
-    def _on_select(self):
-        row = self.mode_list.currentRow()
-        if row >= 0:
-            self.mode_selected.emit(row)
-            # Don't close - let user browse and select more modes
+        layout.addLayout(action_layout)
+
+    def _get_mode_source(self, mode) -> str:
+        """Determine the source of a mode based on its path and registry."""
+        path_str = str(mode.path)
+
+        # Check if it's in Custom folder
+        if '/Custom/' in path_str or '\\Custom\\' in path_str:
+            return "Custom"
+
+        # Check registry for source info
+        if self._registry:
+            entry = self._registry.get_local_mode(mode.name, self._os_version)
+            if entry:
+                if entry.source == "cg-github":
+                    return "GitHub"
+                elif entry.source == "patchstorage":
+                    return "Patchstorage"
+
+        # Default to GitHub for modes in V2/V3 folders (likely official)
+        return "GitHub"
+
+    def _populate_list(self):
+        """Populate the mode list based on filters, preserving selections."""
+        self._mode_list.blockSignals(True)
+        self._mode_list.clear()
+
+        search_text = self._search_input.text().lower().strip()
+        source_filter = self._source_filter.currentText()
+
+        for i, mode in enumerate(self._modes):
+            # Determine source
+            source = self._get_mode_source(mode)
+
+            # Filter by source
+            if source_filter != "All Sources":
+                filter_map = {
+                    "C&G GitHub": "GitHub",
+                    "Patchstorage": "Patchstorage",
+                    "Custom": "Custom"
+                }
+                if source != filter_map.get(source_filter):
+                    continue
+
+            # Filter by search text
+            if search_text and search_text not in mode.name.lower():
+                continue
+
+            # Create item
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, i)  # Store original index
+
+            # Build display text
+            display_text = f"{mode.name}"
+            if mode.error:
+                display_text += "  ⚠ Error"
+            display_text += f"  [{source}]"
+
+            item.setText(display_text)
+
+            # Color based on state
+            if mode.error:
+                item.setForeground(Qt.GlobalColor.red)
+            elif source == "Custom":
+                item.setForeground(QColor("#d4a017"))
+            elif source == "Patchstorage":
+                item.setForeground(QColor("#8888ff"))
+
+            # Store source for later use
+            item.setData(Qt.ItemDataRole.UserRole + 1, source)
+
+            self._mode_list.addItem(item)
+
+            # Restore selection if it was previously selected
+            if i in self._selected_indices:
+                item.setSelected(True)
+
+        self._mode_list.blockSignals(False)
+
+    def _apply_filters(self):
+        """Re-filter the list based on current filter settings."""
+        self._populate_list()
+        self._update_status()
+
+    def _get_selected_items(self) -> List[QListWidgetItem]:
+        """Get all selected items."""
+        return self._mode_list.selectedItems()
+
+    def _on_selection_changed(self):
+        """Handle selection change - track selections for filter persistence."""
+        # Update tracked selections
+        self._selected_indices.clear()
+        for item in self._mode_list.selectedItems():
+            mode_idx = item.data(Qt.ItemDataRole.UserRole)
+            self._selected_indices.add(mode_idx)
+        self._update_status()
+
+    def _select_all(self):
+        """Select all visible items."""
+        self._mode_list.selectAll()
+
+    def _select_none(self):
+        """Clear all selections."""
+        self._mode_list.clearSelection()
+        self._selected_indices.clear()
+
+    def _update_status(self):
+        """Update status bar and button states."""
+        total = self._mode_list.count()
+        selected = self._get_selected_items()
+        selected_count = len(selected)
+
+        # Count errors
+        error_count = sum(1 for i in range(self._mode_list.count())
+                         if self._modes[self._mode_list.item(i).data(Qt.ItemDataRole.UserRole)].error)
+
+        # Status text
+        parts = [f"{total} modes"]
+        if selected_count > 0:
+            parts.append(f"{selected_count} selected")
+        if error_count > 0:
+            parts.append(f"{error_count} with errors")
+        self._status_label.setText("  •  ".join(parts))
+
+        # Update Load button
+        if selected_count == 1:
+            mode_idx = selected[0].data(Qt.ItemDataRole.UserRole)
+            mode_name = self._modes[mode_idx].name
+            # Truncate long names
+            if len(mode_name) > 25:
+                mode_name = mode_name[:22] + "..."
+            self._load_btn.setText(f"Load: {mode_name}")
+            self._load_btn.setEnabled(True)
+            self._load_btn.setToolTip("")
+        else:
+            self._load_btn.setText("Load Selected")
+            self._load_btn.setEnabled(False)
+            if selected_count > 1:
+                self._load_btn.setToolTip("Select exactly one mode to load")
+            else:
+                self._load_btn.setToolTip("")
+
+        # Update Finder button
+        self._finder_btn.setEnabled(selected_count > 0)
+
+        # Update Remove button - red background with white text for accessibility
+        self._remove_btn.setEnabled(selected_count > 0)
+        if selected_count > 0:
+            self._remove_btn.setText(f"Remove {selected_count} Mode{'s' if selected_count > 1 else ''}")
+            self._remove_btn.setStyleSheet(
+                "QPushButton { background-color: #c0392b; color: white; border: none; padding: 5px 12px; border-radius: 4px; }"
+                "QPushButton:hover { background-color: #e74c3c; }"
+                "QPushButton:pressed { background-color: #a93226; }"
+            )
+        else:
+            self._remove_btn.setText("Remove Selected")
+            self._remove_btn.setStyleSheet("")  # Reset to default style
 
     def _on_double_click(self, item):
-        row = self.mode_list.row(item)
-        self.mode_selected.emit(row)
-        # Don't close - let user browse and select more modes
+        """Handle double-click to load mode."""
+        mode_idx = item.data(Qt.ItemDataRole.UserRole)
+        self.mode_selected.emit(mode_idx)
+        # Don't close - let user continue browsing
+
+    def _on_load(self):
+        """Load the selected mode."""
+        selected = self._get_selected_items()
+        if len(selected) == 1:
+            mode_idx = selected[0].data(Qt.ItemDataRole.UserRole)
+            self.mode_selected.emit(mode_idx)
+            # Don't close - let user continue browsing
+
+    def _on_open_finder(self):
+        """Open selected mode folders in Finder."""
+        selected = self._get_selected_items()
+        for item in selected:
+            mode_idx = item.data(Qt.ItemDataRole.UserRole)
+            mode = self._modes[mode_idx]
+            folder_path = mode.path.parent
+            if folder_path.exists():
+                subprocess.run(["open", "-R", str(folder_path)])
+
+    def _on_remove(self):
+        """Remove selected modes."""
+        try:
+            selected = self._get_selected_items()
+            if not selected:
+                return
+
+            # Gather mode info
+            modes_to_remove = []
+            modified_modes = []
+            for item in selected:
+                mode_idx = item.data(Qt.ItemDataRole.UserRole)
+                mode = self._modes[mode_idx]
+                folder_path = mode.path.parent
+                modes_to_remove.append((mode, folder_path))
+
+                # Check if modified (simple heuristic: check if any file is newer than folder)
+                if self._is_mode_modified(folder_path):
+                    modified_modes.append(mode.name)
+
+            # Check for scene dependencies
+            modes_in_scenes = {}
+            if self._scene_manager:
+                mode_names_set = {m.name for m, _ in modes_to_remove}
+                for collection in self._scene_manager.all_collections:
+                    for scene in collection.scenes:
+                        if scene.mode in mode_names_set:
+                            if scene.mode not in modes_in_scenes:
+                                modes_in_scenes[scene.mode] = []
+                            modes_in_scenes[scene.mode].append(collection.name)
+
+            # Build confirmation message
+            mode_names = [m.name for m, _ in modes_to_remove]
+            if len(mode_names) <= 5:
+                names_list = "\n  • ".join(mode_names)
+                names_text = f"  • {names_list}"
+            else:
+                names_list = "\n  • ".join(mode_names[:5])
+                names_text = f"  • {names_list}\n  • ...and {len(mode_names) - 5} more"
+
+            msg = f"Remove {len(modes_to_remove)} mode{'s' if len(modes_to_remove) > 1 else ''}?\n\n"
+            msg += f"This will permanently delete:\n{names_text}"
+
+            if modified_modes:
+                msg += f"\n\n⚠ {len(modified_modes)} mode{'s appear' if len(modified_modes) > 1 else ' appears'} to have been modified"
+
+            if modes_in_scenes:
+                scene_warnings = []
+                for mode_name, collections in list(modes_in_scenes.items())[:3]:
+                    colls = ", ".join(collections[:2])
+                    if len(collections) > 2:
+                        colls += f" +{len(collections)-2} more"
+                    scene_warnings.append(f"  • {mode_name} → {colls}")
+                msg += f"\n\n⚠ {len(modes_in_scenes)} mode{'s are' if len(modes_in_scenes) > 1 else ' is'} used in scenes:\n"
+                msg += "\n".join(scene_warnings)
+                if len(modes_in_scenes) > 3:
+                    msg += f"\n  • ...and {len(modes_in_scenes) - 3} more"
+                msg += "\n\nScenes will show errors for missing modes."
+
+            reply = QMessageBox.question(
+                self, "Confirm Removal", msg,
+                QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes
+            )
+
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+
+            # Remove modes
+            removed_count = 0
+            for mode, folder_path in modes_to_remove:
+                try:
+                    if folder_path.exists() and folder_path.is_dir():
+                        shutil.rmtree(folder_path)
+                        removed_count += 1
+
+                        # Remove from registry
+                        if self._registry:
+                            self._registry.remove_local_mode(mode.name, self._os_version)
+                except Exception as e:
+                    QMessageBox.warning(self, "Error", f"Failed to remove {mode.name}: {e}")
+
+            if removed_count > 0:
+                # Save registry
+                if self._registry:
+                    self._registry.save()
+
+                # Emit signal to refresh modes in main window and get updated list
+                self.modes_changed.emit()
+
+                # Clear selections (list will be refreshed via update_modes callback)
+                self._selected_indices.clear()
+
+        except Exception as e:
+            import traceback
+            error_msg = f"Error in mode removal:\n{str(e)}\n\n{traceback.format_exc()}"
+            print(error_msg)
+            QMessageBox.critical(self, "Error", error_msg)
+
+    def _is_mode_modified(self, folder_path: Path) -> bool:
+        """Check if mode folder has been modified after creation."""
+        if not folder_path.exists():
+            return False
+        try:
+            folder_ctime = folder_path.stat().st_ctime
+            for file_path in folder_path.rglob('*'):
+                if file_path.is_file():
+                    if file_path.stat().st_mtime > folder_ctime + 60:
+                        return True
+        except Exception:
+            pass
+        return False
+
+
+# Keep old name as alias for compatibility
+ModeBrowserDialog = ModeManagerDialog
 
 
 class DraggableImageLabel(QLabel):
@@ -439,6 +864,7 @@ class SceneManagerDialog(QDialog):
                  on_add_scene_callback: Callable[[], Scene],
                  on_load_scene_callback: Callable[[Scene], None],
                  thumbnails_path: Path,
+                 mode_names: List[str] = None,
                  parent=None):
         super().__init__(parent)
         self.setWindowTitle("Scene Manager")
@@ -450,10 +876,26 @@ class SceneManagerDialog(QDialog):
         self._on_add_scene = on_add_scene_callback
         self._on_load_scene = on_load_scene_callback
         self._thumbnails_path = thumbnails_path
+        self._mode_names = set(mode_names) if mode_names else set()
         self._selected_scene_index = -1
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(15, 15, 15, 15)
+
+        # Warning banner for missing modes (hidden by default)
+        self._missing_modes_banner = QLabel()
+        self._missing_modes_banner.setStyleSheet(
+            "background: #5a3a00; color: #ffcc00; padding: 8px 12px; "
+            "border-radius: 4px; font-size: 12px;"
+        )
+        self._missing_modes_banner.setWordWrap(True)
+        self._missing_modes_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._missing_modes_banner.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self._missing_modes_banner.hide()
+        layout.addWidget(self._missing_modes_banner)
+
+        # Check for missing modes and show banner
+        self._check_missing_modes()
 
         # Main splitter: collections on left, scenes on right
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -482,8 +924,8 @@ class SceneManagerDialog(QDialog):
         coll_container_layout.setSpacing(8)
 
         self._collection_list = QListWidget()
-        self._collection_list.setItemDelegate(RichTextDelegate())  # Enable HTML rendering
-        self._collection_list.setUniformItemSizes(True)  # Prevent row height caching issues
+        self._collection_list.setItemDelegate(VariableHeightRichTextDelegate())  # Variable height for wrapped text
+        self._collection_list.setWordWrap(True)  # Enable word wrap
         self._collection_list.setStyleSheet("""
             QListWidget {
                 background: transparent;
@@ -573,11 +1015,20 @@ class SceneManagerDialog(QDialog):
         self._move_down_btn = QPushButton("Move Down")
         self._move_down_btn.clicked.connect(self._move_scene_down)
         self._move_down_btn.setEnabled(False)
+        self._remove_missing_btn = QPushButton("Remove Missing")
+        self._remove_missing_btn.setToolTip("Remove all scenes that reference missing modes from this collection")
+        self._remove_missing_btn.clicked.connect(self._remove_missing_scenes)
+        self._remove_missing_btn.setEnabled(False)
+        self._remove_missing_btn.setStyleSheet(
+            "QPushButton { color: #ffcc00; } "
+            "QPushButton:disabled { color: #666; }"
+        )
         scene_buttons.addWidget(self._load_btn)
         scene_buttons.addWidget(add_current_btn)
         scene_buttons.addWidget(self._remove_btn)
         scene_buttons.addWidget(self._move_up_btn)
         scene_buttons.addWidget(self._move_down_btn)
+        scene_buttons.addWidget(self._remove_missing_btn)
         scene_buttons.addStretch()
         scene_container_layout.addLayout(scene_buttons)
 
@@ -649,6 +1100,45 @@ class SceneManagerDialog(QDialog):
                 if item.data(Qt.ItemDataRole.UserRole) == active_name:
                     self._collection_list.setCurrentRow(i)
                     break
+
+    def _check_missing_modes(self):
+        """Check for scenes that reference missing modes and show warning banner."""
+        if not self._mode_names:
+            self._missing_modes_banner.hide()
+            return
+
+        missing_modes = set()
+        affected_scenes = 0
+
+        for collection in self._scene_manager.all_collections:
+            for scene in collection.scenes:
+                if scene.mode and scene.mode not in self._mode_names:
+                    missing_modes.add(scene.mode)
+                    affected_scenes += 1
+
+        if missing_modes:
+            if len(missing_modes) == 1:
+                mode_text = f"Mode \"{list(missing_modes)[0]}\" is missing"
+            elif len(missing_modes) <= 3:
+                mode_list = ", ".join(f'"{m}"' for m in list(missing_modes)[:3])
+                mode_text = f"Modes {mode_list} are missing"
+            else:
+                mode_text = f"{len(missing_modes)} modes are missing"
+
+            scene_text = f"{affected_scenes} scene{'s' if affected_scenes > 1 else ''}"
+            self._missing_modes_banner.setText(
+                f"⚠ {mode_text} — {scene_text} will show errors when loaded. "
+                f"Download missing modes from GitHub or Patchstorage."
+            )
+            self._missing_modes_banner.show()
+        else:
+            self._missing_modes_banner.hide()
+
+    def _is_mode_missing(self, mode_name: str) -> bool:
+        """Check if a mode is missing from the available modes."""
+        if not self._mode_names:
+            return False  # Can't check without mode list
+        return mode_name and mode_name not in self._mode_names
 
     def refresh(self):
         """Refresh the dialog to reflect external changes (e.g., scene saved via shortcut)."""
@@ -781,8 +1271,19 @@ class SceneManagerDialog(QDialog):
         os_color = OS_COLOR_V2 if scene_os == "v2" else OS_COLOR_V3
         mode_label = QLabel()
         mode_label.setTextFormat(Qt.TextFormat.RichText)
-        mode_label.setText(f'<span style="font-weight: bold; font-size: 12px; color: #fff;">{mode_name}</span> '
-                          f'<span style="color: {os_color};">[{scene_os}]</span>')
+
+        # Check if mode is missing and add warning indicator
+        if self._is_mode_missing(scene.mode):
+            mode_label.setText(
+                f'<span style="font-weight: bold; font-size: 12px; color: #ff6b6b;">{mode_name}</span> '
+                f'<span style="color: {os_color};">[{scene_os}]</span> '
+                f'<span style="color: #ff6b6b; font-size: 10px;">⚠ Missing</span>'
+            )
+        else:
+            mode_label.setText(
+                f'<span style="font-weight: bold; font-size: 12px; color: #fff;">{mode_name}</span> '
+                f'<span style="color: {os_color};">[{scene_os}]</span>'
+            )
         info_layout.addWidget(mode_label)
 
         # Knob values - good contrast gray
@@ -853,12 +1354,16 @@ class SceneManagerDialog(QDialog):
                 self._remove_btn.setEnabled(has_selection)
                 self._move_up_btn.setEnabled(has_selection and self._selected_scene_index > 0)
                 self._move_down_btn.setEnabled(has_selection and self._selected_scene_index < len(coll.scenes) - 1)
+                # Enable Remove Missing if any scenes have missing modes
+                has_missing = any(self._is_mode_missing(s.mode) for s in coll.scenes)
+                self._remove_missing_btn.setEnabled(has_missing)
                 return
 
         self._load_btn.setEnabled(False)
         self._remove_btn.setEnabled(False)
         self._move_up_btn.setEnabled(False)
         self._move_down_btn.setEnabled(False)
+        self._remove_missing_btn.setEnabled(False)
 
     def _new_collection(self):
         """Create a new collection with OS version picker."""
@@ -1094,6 +1599,55 @@ class SceneManagerDialog(QDialog):
             self._selected_scene_index = -1
             self._refresh_collections()
             self._load_scenes(self._scene_manager.get(coll_name))
+
+    def _remove_missing_scenes(self):
+        """Remove all scenes that reference missing modes from the current collection."""
+        item = self._collection_list.currentItem()
+        if not item:
+            return
+
+        coll_name = item.data(Qt.ItemDataRole.UserRole)
+        collection = self._scene_manager.get(coll_name)
+        if not collection:
+            return
+
+        # Find scenes with missing modes
+        missing_indices = []
+        missing_modes = set()
+        for i, scene in enumerate(collection.scenes):
+            if self._is_mode_missing(scene.mode):
+                missing_indices.append(i)
+                missing_modes.add(scene.mode)
+
+        if not missing_indices:
+            return
+
+        # Build confirmation message
+        if len(missing_modes) == 1:
+            mode_text = f"mode \"{list(missing_modes)[0]}\""
+        elif len(missing_modes) <= 3:
+            mode_list = ", ".join(f'"{m}"' for m in list(missing_modes)[:3])
+            mode_text = f"modes {mode_list}"
+        else:
+            mode_text = f"{len(missing_modes)} missing modes"
+
+        reply = QMessageBox.question(
+            self, "Remove Missing Scenes",
+            f"Remove {len(missing_indices)} scene{'s' if len(missing_indices) > 1 else ''} "
+            f"that reference {mode_text}?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+
+        if reply == QMessageBox.StandardButton.Yes:
+            # Remove in reverse order to preserve indices
+            for i in reversed(missing_indices):
+                self._scene_manager.remove_scene(coll_name, i)
+
+            self._selected_scene_index = -1
+            self._refresh_collections()
+            self._load_scenes(self._scene_manager.get(coll_name))
+            # Refresh banner
+            self._check_missing_modes()
 
     def _move_scene_up(self):
         """Move selected scene up."""
@@ -1402,6 +1956,12 @@ class EyesyMainWindow(QMainWindow):
         if saved_collection:
             self._scene_manager.set_active(saved_collection, saved_index)
 
+        # Mode registry for tracking mode sources and fingerprints
+        self._mode_registry = ModeRegistry()
+        # Sync registry with filesystem to register any untracked local modes
+        modes_path = Path(emulator.settings.modes_path)
+        self._mode_registry.sync_with_filesystem(modes_path)
+
         # Settings that must be initialized before _create_menus()
         self._midi_channel = emulator.settings.midi_channel
         self._midi_device = emulator.settings.midi_device
@@ -1461,6 +2021,11 @@ class EyesyMainWindow(QMainWindow):
         self._gain_rect = None         # pygame.Rect for gain value hit testing
         self._hovering_gain = False    # Whether mouse is over gain value
         self._dragging_gain = False    # Whether gain is being dragged
+
+        # Mouse interaction state for OSD Trigger Threshold
+        self._threshold_rect = None    # pygame.Rect for threshold value hit testing
+        self._hovering_threshold = False
+        self._dragging_threshold = False
 
         # Screen grabs folder
         self._grabs_folder = Path.home() / "EYESY_Grabs"
@@ -1556,7 +2121,7 @@ class EyesyMainWindow(QMainWindow):
         osd_action.triggered.connect(self._toggle_osd)
         view_menu.addAction(osd_action)
 
-        mode_browser_action = QAction("Mode Browser...", self)
+        mode_browser_action = QAction("Mode Manager...", self)
         mode_browser_action.setShortcut(QKeySequence("Ctrl+B"))
         mode_browser_action.triggered.connect(self._show_mode_browser)
         view_menu.addAction(mode_browser_action)
@@ -1687,6 +2252,16 @@ class EyesyMainWindow(QMainWindow):
         v2_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v2"))
         v2_hw_menu.addAction(v2_backup_all_action)
 
+        v2_hw_menu.addSeparator()
+
+        v2_import_scenes_action = QAction("Import Scenes from Hardware...", self)
+        v2_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware("v2"))
+        v2_hw_menu.addAction(v2_import_scenes_action)
+
+        v2_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
+        v2_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v2"))
+        v2_hw_menu.addAction(v2_import_all_action)
+
         # v3 Hardware submenu
         v3_hw_menu = hardware_menu.addMenu("EYESY OS v3.1")
 
@@ -1717,6 +2292,23 @@ class EyesyMainWindow(QMainWindow):
         v3_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
         v3_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v3"))
         v3_hw_menu.addAction(v3_backup_all_action)
+
+        v3_hw_menu.addSeparator()
+
+        v3_import_scenes_action = QAction("Import Scenes from Hardware...", self)
+        v3_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware("v3"))
+        v3_hw_menu.addAction(v3_import_scenes_action)
+
+        v3_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
+        v3_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v3"))
+        v3_hw_menu.addAction(v3_import_all_action)
+
+        # Top-level hardware menu items (not in version submenus)
+        hardware_menu.addSeparator()
+
+        sync_db_action = QAction("Sync Mode Database...", self)
+        sync_db_action.triggered.connect(self._show_sync_official_db_dialog)
+        hardware_menu.addAction(sync_db_action)
 
         # Help menu (macOS convention: last menu)
         help_menu = menubar.addMenu("Help")
@@ -2002,12 +2594,18 @@ class EyesyMainWindow(QMainWindow):
             self._mode_browser_dialog.activateWindow()
             return
 
-        self._mode_browser_dialog = ModeBrowserDialog(
+        os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
+        self._mode_browser_dialog = ModeManagerDialog(
             self.emulator.mode_loader.modes,
             self.emulator.mode_loader.current_index,
+            Path(self.emulator.settings.modes_path),
+            self._mode_registry,
+            os_version,
+            self._scene_manager,
             self
         )
         self._mode_browser_dialog.mode_selected.connect(self._on_mode_selected)
+        self._mode_browser_dialog.modes_changed.connect(self._on_modes_removed)
         self._mode_browser_dialog.finished.connect(self._on_mode_browser_closed)
         self._mode_browser_dialog.show()
 
@@ -2015,12 +2613,27 @@ class EyesyMainWindow(QMainWindow):
         """Handle mode browser dialog closing."""
         self._mode_browser_dialog = None
 
+    def _on_modes_removed(self):
+        """Handle modes being removed from Mode Manager - refresh and update dialog."""
+        try:
+            # Refresh modes in emulator
+            self._refresh_modes()
+
+            # Update the dialog with new mode list if still open
+            if self._mode_browser_dialog is not None:
+                self._mode_browser_dialog.update_modes(self.emulator.mode_loader.modes)
+        except Exception as e:
+            import traceback
+            error_msg = f"Error refreshing modes after removal:\n{str(e)}\n\n{traceback.format_exc()}"
+            print(error_msg)
+            QMessageBox.critical(self, "Error", error_msg)
+
     def _show_github_browser(self):
         """Show GitHub mode browser for downloading official C&G modes."""
         os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
         modes_path = Path(self.emulator.settings.modes_path)
 
-        dialog = GitHubBrowserDialog(os_version, modes_path, self)
+        dialog = GitHubBrowserDialog(os_version, modes_path, self._mode_registry, self)
         dialog.modes_downloaded.connect(self._refresh_modes)
         dialog.exec()
 
@@ -2028,12 +2641,21 @@ class EyesyMainWindow(QMainWindow):
         """Show Patchstorage browser for downloading community modes."""
         modes_path = Path(self.emulator.settings.modes_path)
 
-        dialog = PatchstorageBrowserDialog(modes_path, self.emulator.settings, self)
+        dialog = PatchstorageBrowserDialog(modes_path, self.emulator.settings, self._mode_registry, self)
         dialog.modes_downloaded.connect(self._refresh_modes)
         dialog.exec()
 
     def _refresh_modes(self):
         """Refresh mode list after downloading new modes."""
+        # Remember current mode name before refresh
+        current_mode_name = None
+        if self.emulator._current_mode:
+            current_mode_name = self.emulator._current_mode.name
+
+        # Sync registry to register any new modes added to filesystem
+        modes_path = Path(self.emulator.settings.modes_path)
+        self._mode_registry.sync_with_filesystem(modes_path)
+
         self.emulator.mode_loader.scan_modes()
 
         # Pre-load all modes for meta-mode support
@@ -2046,6 +2668,31 @@ class EyesyMainWindow(QMainWindow):
         self.emulator._os.MODES_PATH = self.emulator.mode_loader.get_modes_path()
         if hasattr(self.emulator._os, 'set_mode_path_lookup'):
             self.emulator._os.set_mode_path_lookup(self.emulator.mode_loader.get_mode_path)
+
+        # Check if current mode still exists after refresh
+        modes = self.emulator.mode_loader.modes
+        if modes:
+            # Try to find the same mode by name
+            new_index = None
+            if current_mode_name:
+                for i, mode in enumerate(modes):
+                    if mode.name == current_mode_name:
+                        new_index = i
+                        break
+
+            if new_index is not None:
+                # Found the same mode, switch to it
+                self.emulator._current_mode = modes[new_index]
+                self.emulator._current_mode_index = new_index
+            else:
+                # Current mode was removed or not found, switch to first mode
+                self.emulator._current_mode = modes[0]
+                self.emulator._current_mode_index = 0
+                self.emulator.mode_loader.load_mode(modes[0])
+        else:
+            # No modes available
+            self.emulator._current_mode = None
+            self.emulator._current_mode_index = 0
 
         self._update_status()
         self._status_bar.showMessage("Modes refreshed", 2000)
@@ -2095,12 +2742,15 @@ class EyesyMainWindow(QMainWindow):
                 return
 
             thumbnails_path = Path(self.emulator.settings.modes_path) / "Scenes"
+            # Get list of available mode names to detect missing modes in scenes
+            mode_names = self.emulator.mode_loader.get_mode_names()
             self._scene_manager_dialog = SceneManagerDialog(
                 scene_manager=self._scene_manager,
                 os_version=self.emulator.settings.os_version,
                 on_add_scene_callback=create_scene_from_current,
                 on_load_scene_callback=self._load_scene_state,
                 thumbnails_path=thumbnails_path,
+                mode_names=mode_names,
                 parent=self
             )
             # Refresh scenes menu when dialog closes
@@ -2514,6 +3164,82 @@ class EyesyMainWindow(QMainWindow):
         self._os_label.setText(f"OS: {os_version}")
         self._audio_label.setText(f"Audio: {self.emulator.audio_manager.source_name}")
 
+    def _draw_smpte_bars(self, surface):
+        """Draw SMPTE color bars test pattern on the given surface."""
+        w, h = surface.get_size()
+
+        # SMPTE color bar proportions (16:9 adjusted)
+        top_height = int(h * 0.67)      # Main color bars
+        mid_height = int(h * 0.08)      # Reverse/complement bars
+        bot_height = h - top_height - mid_height  # Bottom section
+
+        # Top section: 7 main color bars (Gray, Yellow, Cyan, Green, Magenta, Red, Blue)
+        top_colors = [
+            (192, 192, 192),  # Gray (75% white)
+            (192, 192, 0),    # Yellow
+            (0, 192, 192),    # Cyan
+            (0, 192, 0),      # Green
+            (192, 0, 192),    # Magenta
+            (192, 0, 0),      # Red
+            (0, 0, 192),      # Blue
+        ]
+        bar_width = w // 7
+        for i, color in enumerate(top_colors):
+            x = i * bar_width
+            width = bar_width if i < 6 else (w - x)  # Last bar fills remaining
+            pygame.draw.rect(surface, color, (x, 0, width, top_height))
+
+        # Middle section: Reverse bars (Blue, Black, Magenta, Black, Cyan, Black, Gray)
+        mid_colors = [
+            (0, 0, 192),      # Blue
+            (19, 19, 19),     # Black
+            (192, 0, 192),    # Magenta
+            (19, 19, 19),     # Black
+            (0, 192, 192),    # Cyan
+            (19, 19, 19),     # Black
+            (192, 192, 192),  # Gray
+        ]
+        mid_y = top_height
+        for i, color in enumerate(mid_colors):
+            x = i * bar_width
+            width = bar_width if i < 6 else (w - x)
+            pygame.draw.rect(surface, color, (x, mid_y, width, mid_height))
+
+        # Bottom section: PLUGE and black level reference
+        bot_y = top_height + mid_height
+
+        # Bottom is divided into sections
+        # First 5/7: -I, White, +Q, then black sections
+        # Last 2/7: Black reference bars
+
+        section_width = w // 7
+
+        # -I (dark blue-purple)
+        pygame.draw.rect(surface, (0, 33, 76), (0, bot_y, section_width, bot_height))
+
+        # White (100%)
+        pygame.draw.rect(surface, (255, 255, 255), (section_width, bot_y, section_width, bot_height))
+
+        # +Q (dark purple)
+        pygame.draw.rect(surface, (50, 0, 106), (section_width * 2, bot_y, section_width, bot_height))
+
+        # Super black, black, slightly lighter black (PLUGE)
+        pluge_width = section_width * 4 // 3
+        pygame.draw.rect(surface, (19, 19, 19), (section_width * 3, bot_y, pluge_width, bot_height))
+
+        # 3.5% black (sub-black)
+        sub_black_x = section_width * 3 + pluge_width
+        pygame.draw.rect(surface, (9, 9, 9), (sub_black_x, bot_y, pluge_width // 3, bot_height))
+
+        # 7.5% black (reference black)
+        ref_black_x = sub_black_x + pluge_width // 3
+        pygame.draw.rect(surface, (19, 19, 19), (ref_black_x, bot_y, pluge_width // 3, bot_height))
+
+        # 11.5% black (super black)
+        super_black_x = ref_black_x + pluge_width // 3
+        remaining = w - super_black_x
+        pygame.draw.rect(surface, (29, 29, 29), (super_black_x, bot_y, remaining, bot_height))
+
     def _render_frame(self):
         """Render one frame."""
         try:
@@ -2618,12 +3344,8 @@ class EyesyMainWindow(QMainWindow):
                 # Post-draw (this resets trigger in the OS layer)
                 self.emulator._os.post_draw()
             else:
-                # Fallback display
-                self._pygame_widget.surface.fill((20, 20, 40))
-                font = pygame.font.SysFont("monospace", 24)
-                text = font.render("EYESY Emulator - Press Cmd+B for modes", True, (100, 100, 150))
-                x = (self._pygame_widget._native_width - text.get_width()) // 2
-                self._pygame_widget.surface.blit(text, (x, 300))
+                # Fallback display - SMPTE color bars
+                self._draw_smpte_bars(self._pygame_widget.surface)
                 # Still show trigger state even without a mode
                 self._trigger_state_for_osd = time.time() < getattr(self, '_trigger_on_until', 0)
 
@@ -2802,7 +3524,7 @@ class EyesyMainWindow(QMainWindow):
         # Highlight if dragging
         gain_color = (255, 255, 100) if self._dragging_gain else color_value
         value = self._osd_font.render(gain_text, True, gain_color)
-        gain_x = 130
+        gain_x = 10 + label.get_width()
         overlay.blit(value, (gain_x, y))
         # Store rect for hit testing (in display surface coords)
         value_width = value.get_width()
@@ -2816,7 +3538,31 @@ class EyesyMainWindow(QMainWindow):
         label = self._osd_font.render("Trigger Src: ", True, color_label)
         overlay.blit(label, (10, y))
         value = self._osd_font.render(src_name, True, color_value)
-        overlay.blit(value, (140, y))
+        overlay.blit(value, (10 + label.get_width(), y))
+        y += line_height
+
+        # Trigger Threshold (draggable, only relevant when source is audio)
+        threshold = self.emulator.audio_manager.trigger_threshold
+        label = self._osd_font.render("Trig Thresh: ", True, color_label)
+        overlay.blit(label, (10, y))
+        thresh_text = f"{int(threshold * 100)}%"
+        # Dim if not using audio trigger, highlight if dragging
+        if self._trigger_source != "audio":
+            thresh_color = color_inactive
+        elif self._dragging_threshold:
+            thresh_color = (255, 255, 100)
+        else:
+            thresh_color = color_value
+        value = self._osd_font.render(thresh_text, True, thresh_color)
+        thresh_x = 10 + label.get_width()
+        overlay.blit(value, (thresh_x, y))
+        # Store rect for hit testing (only active when audio trigger)
+        if self._trigger_source == "audio":
+            value_width = value.get_width()
+            self._threshold_rect = pygame.Rect(osd_offset_x + thresh_x, osd_offset_y + y,
+                                                value_width + 10, line_height)
+        else:
+            self._threshold_rect = None
         y += line_height
 
         # MIDI Device
@@ -2825,7 +3571,7 @@ class EyesyMainWindow(QMainWindow):
         label = self._osd_font.render("MIDI Device: ", True, color_label)
         overlay.blit(label, (10, y))
         value = self._osd_font.render(midi_dev, True, midi_dev_color)
-        overlay.blit(value, (140, y))
+        overlay.blit(value, (10 + label.get_width(), y))
         y += line_height
 
         # MIDI Channel
@@ -3164,6 +3910,14 @@ class EyesyMainWindow(QMainWindow):
             self._update_mouse_cursor()
             return
 
+        # Check if clicking on Trigger Threshold value
+        if self._threshold_rect and self._threshold_rect.collidepoint(native_x, native_y):
+            self._dragging_threshold = True
+            self._drag_start_y = native_y
+            self._drag_start_value = self.emulator.audio_manager.trigger_threshold
+            self._update_mouse_cursor()
+            return
+
         # Check if clicking on a knob bar
         for knob_index, rect in self._knob_bar_rects:
             if rect.collidepoint(native_x, native_y):
@@ -3179,6 +3933,7 @@ class EyesyMainWindow(QMainWindow):
         if not self._show_osd:
             self._hovering_knob = None
             self._hovering_gain = False
+            self._hovering_threshold = False
             self._update_mouse_cursor()
             return
 
@@ -3191,6 +3946,17 @@ class EyesyMainWindow(QMainWindow):
 
             self.emulator.audio_manager.gain = new_value
             self.emulator.settings.audio_gain = new_value
+            return
+
+        # If dragging threshold, update threshold value
+        if self._dragging_threshold:
+            delta_y = self._drag_start_y - native_y  # Up = positive (increase)
+            sensitivity = 0.005  # 200px vertical drag = full range (0-100%)
+            new_value = self._drag_start_value + (delta_y * sensitivity)
+            new_value = max(0.0, min(1.0, new_value))  # Threshold range: 0-100%
+
+            self.emulator.audio_manager.trigger_threshold = new_value
+            self.emulator.settings.trigger_threshold = new_value
             return
 
         # If dragging knob, update knob value
@@ -3207,12 +3973,17 @@ class EyesyMainWindow(QMainWindow):
         # Check hover state (only when not dragging)
         old_hover_knob = self._hovering_knob
         old_hover_gain = self._hovering_gain
+        old_hover_threshold = self._hovering_threshold
         self._hovering_knob = None
         self._hovering_gain = False
+        self._hovering_threshold = False
 
         # Check gain hover
         if self._gain_rect and self._gain_rect.collidepoint(native_x, native_y):
             self._hovering_gain = True
+        # Check threshold hover
+        elif self._threshold_rect and self._threshold_rect.collidepoint(native_x, native_y):
+            self._hovering_threshold = True
         else:
             # Check knob hover
             for knob_index, rect in self._knob_bar_rects:
@@ -3220,7 +3991,9 @@ class EyesyMainWindow(QMainWindow):
                     self._hovering_knob = knob_index
                     break
 
-        if old_hover_knob != self._hovering_knob or old_hover_gain != self._hovering_gain:
+        if (old_hover_knob != self._hovering_knob or
+            old_hover_gain != self._hovering_gain or
+            old_hover_threshold != self._hovering_threshold):
             self._update_mouse_cursor()
 
     def handle_mouse_release(self, native_x: int, native_y: int, button):
@@ -3228,11 +4001,14 @@ class EyesyMainWindow(QMainWindow):
         if button == Qt.MouseButton.LeftButton:
             self._dragging_knob = None
             self._dragging_gain = False
+            self._dragging_threshold = False
             self._update_mouse_cursor()
 
     def _update_mouse_cursor(self):
         """Update cursor based on hover/drag state."""
-        if self._dragging_knob or self._hovering_knob or self._dragging_gain or self._hovering_gain:
+        if (self._dragging_knob or self._hovering_knob or
+            self._dragging_gain or self._hovering_gain or
+            self._dragging_threshold or self._hovering_threshold):
             self._pygame_widget.setCursor(Qt.CursorShape.SizeVerCursor)
         else:
             self._pygame_widget.setCursor(Qt.CursorShape.ArrowCursor)
@@ -3818,6 +4594,217 @@ class EyesyMainWindow(QMainWindow):
                 QMessageBox.warning(self, "Backup Failed", "Failed to backup scenes and modes from hardware.")
         finally:
             connection.disconnect()
+
+    def _import_scenes_from_hardware(self, os_version: str):
+        """Import scenes from hardware into a new collection."""
+        if os_version != "v2":
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware import is not yet implemented."
+            )
+            return
+
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+            from core.scene_export import import_v2_csv
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        try:
+            connection = V2HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        self._status_bar.showMessage("Connecting to hardware...", 0)
+        QApplication.processEvents()
+
+        if not connection.connect(config):
+            QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            self._status_bar.clearMessage()
+            return
+
+        try:
+            # Download Scenes.csv to temp file
+            import tempfile
+            self._status_bar.showMessage("Downloading scenes...", 0)
+            QApplication.processEvents()
+
+            with tempfile.NamedTemporaryFile(suffix='.csv', delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+
+            if not connection.backup_scenes(tmp_path):
+                QMessageBox.warning(self, "Download Failed", "Failed to download Scenes.csv from hardware.")
+                self._status_bar.clearMessage()
+                return
+
+            # Parse CSV
+            default_name = settings.import_default_collection_name
+            collection = import_v2_csv(tmp_path, default_name)
+
+            # Clean up temp file
+            tmp_path.unlink(missing_ok=True)
+
+            if not collection or not collection.scenes:
+                QMessageBox.warning(self, "No Scenes", "No scenes found in Scenes.csv on hardware.")
+                self._status_bar.clearMessage()
+                return
+
+            # Sync registry with filesystem (catches manually added modes)
+            modes_path = Path(settings.modes_path)
+            self._mode_registry.sync_with_filesystem(modes_path)
+
+            # Check which modes exist locally
+            available_modes = set()
+
+            # Scan V2 and Custom/V2 for available modes
+            for search_path in [modes_path / 'V2', modes_path / 'Custom' / 'V2']:
+                if search_path.exists():
+                    for item in search_path.iterdir():
+                        if item.is_dir() and (item / 'main.py').exists():
+                            available_modes.add(item.name)
+
+            # Find unique modes referenced in scenes
+            referenced_modes = set(s.mode for s in collection.scenes if s.mode)
+            missing_modes = referenced_modes - available_modes
+            found_modes = referenced_modes & available_modes
+
+            # Prompt for collection name
+            name, ok = QInputDialog.getText(
+                self, "Import Scenes",
+                f"Found {len(collection.scenes)} scenes using {len(referenced_modes)} modes.\n"
+                f"{len(found_modes)} modes available locally, {len(missing_modes)} missing.\n\n"
+                "Enter a name for this collection:",
+                QLineEdit.EchoMode.Normal,
+                default_name
+            )
+
+            if not ok or not name.strip():
+                self._status_bar.clearMessage()
+                return
+
+            collection.name = name.strip()
+
+            # Show warning about missing modes
+            if missing_modes:
+                missing_list = "\n".join(f"  • {m}" for m in sorted(missing_modes)[:10])
+                if len(missing_modes) > 10:
+                    missing_list += f"\n  ... and {len(missing_modes) - 10} more"
+
+                QMessageBox.warning(
+                    self, "Missing Modes",
+                    f"The following modes are not available locally:\n\n{missing_list}\n\n"
+                    "Scenes using these modes may not load correctly.\n"
+                    "Download them from GitHub or Patchstorage."
+                )
+
+            # Save collection (save() both adds to manager and persists to disk)
+            self._scene_manager.save(collection)
+
+            # Update UI
+            self._update_scenes_menu()
+
+            # Refresh Scene Manager dialog if open
+            if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
+                self._scene_manager_dialog.refresh()
+
+            # Show success message
+            QMessageBox.information(
+                self, "Import Complete",
+                f"Imported {len(collection.scenes)} scenes as '{collection.name}'.\n\n"
+                f"Modes found: {len(found_modes)}\n"
+                f"Modes missing: {len(missing_modes)}"
+            )
+            self._status_bar.showMessage(f"Imported {len(collection.scenes)} scenes", 2000)
+
+        finally:
+            connection.disconnect()
+
+    def _import_all_from_hardware(self, os_version: str):
+        """Import scenes and modes from hardware with reconciliation."""
+        if os_version != "v2":
+            QMessageBox.information(
+                self, "Not Implemented",
+                "v3 hardware import is not yet implemented."
+            )
+            return
+
+        try:
+            from hardware.base import ConnectionConfig
+            from hardware.v2_connection import V2HardwareConnection
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        settings = self.emulator.settings
+        config = ConnectionConfig(
+            host=getattr(settings, f"hardware_{os_version}_host"),
+            username=getattr(settings, f"hardware_{os_version}_username"),
+            password=getattr(settings, f"hardware_{os_version}_password"),
+            os_version=os_version
+        )
+
+        try:
+            connection = V2HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
+            return
+
+        self._status_bar.showMessage("Connecting to hardware...", 0)
+        QApplication.processEvents()
+
+        if not connection.connect(config):
+            QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            self._status_bar.clearMessage()
+            return
+
+        try:
+            # Sync registry with filesystem before import (catches manually added modes)
+            modes_path = Path(settings.modes_path)
+            self._mode_registry.sync_with_filesystem(modes_path)
+
+            # Show import dialog
+            dialog = HardwareImportDialog(
+                connection, self._mode_registry, modes_path,
+                self._scene_manager, settings, self
+            )
+            dialog.import_complete.connect(self._on_import_complete)
+            dialog.exec()
+        finally:
+            connection.disconnect()
+            self._status_bar.clearMessage()
+
+    def _on_import_complete(self):
+        """Handle import completion - refresh modes and scenes."""
+        self._refresh_modes()
+        self._update_scenes_menu()
+
+        # Refresh Scene Manager dialog if open
+        if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
+            self._scene_manager_dialog.refresh()
+
+    def _show_sync_official_db_dialog(self):
+        """Show dialog to sync mode database (non-modal)."""
+        # Reuse existing dialog if open, otherwise create new
+        if hasattr(self, '_sync_db_dialog') and self._sync_db_dialog is not None:
+            self._sync_db_dialog.raise_()
+            self._sync_db_dialog.activateWindow()
+            return
+
+        self._sync_db_dialog = SyncOfficialDbDialog(self._mode_registry, self)
+        self._sync_db_dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._sync_db_dialog.destroyed.connect(lambda: setattr(self, '_sync_db_dialog', None))
+        self._sync_db_dialog.show()
 
     def closeEvent(self, event):
         """Handle window close."""

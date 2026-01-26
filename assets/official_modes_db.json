@@ -1,0 +1,1394 @@
+{
+  "version": 1,
+  "generated_at": "2026-01-25T14:11:20.950925",
+  "sources": {
+    "cg-github-v2": "https://github.com/critterandguitari/EYESY_Modes_Pygame",
+    "cg-github-v3": "https://github.com/critterandguitari/EYESY_Modes_OSv3"
+  },
+  "modes": [
+    {
+      "name": "S - AA Selector",
+      "source": "cg-github",
+      "source_id": "S - AA Selector",
+      "os_version": "v2",
+      "content_hash": "5cc4f68148318784f99123bb9360d138560918de8d309fdc6f67284cf2dc956a",
+      "registered_at": "2026-01-25T14:10:27.259678"
+    },
+    {
+      "name": "S - Aquarium",
+      "source": "cg-github",
+      "source_id": "S - Aquarium",
+      "os_version": "v2",
+      "content_hash": "cd6236e74cb4eaa3bd98b543e5d1df42fcbb82ecaf42f5c8ae201d247131bc3a",
+      "registered_at": "2026-01-25T14:10:27.604839"
+    },
+    {
+      "name": "S - Big City Scroll",
+      "source": "cg-github",
+      "source_id": "S - Big City Scroll",
+      "os_version": "v2",
+      "content_hash": "ae8de672458b917fc054d2aee754c3acbc254a171be9b5de1af3a3e34a58d5b3",
+      "registered_at": "2026-01-25T14:10:27.945424"
+    },
+    {
+      "name": "S - Binary Star",
+      "source": "cg-github",
+      "source_id": "S - Binary Star",
+      "os_version": "v2",
+      "content_hash": "bf342aff365a1f87ff7ba3ca3bd404f3219f83ef84ef0396b397f9c5e1c51036",
+      "registered_at": "2026-01-25T14:10:28.252881"
+    },
+    {
+      "name": "S - Bits Horizontal",
+      "source": "cg-github",
+      "source_id": "S - Bits Horizontal",
+      "os_version": "v2",
+      "content_hash": "f191f3a0b1d3484a52e41bdda7b2bf28515c474e3d4bfb96eefd040b6736c19c",
+      "registered_at": "2026-01-25T14:10:28.642836"
+    },
+    {
+      "name": "S - Bits Vertical",
+      "source": "cg-github",
+      "source_id": "S - Bits Vertical",
+      "os_version": "v2",
+      "content_hash": "452e88e7e4d530416b8d6d0ffbe50c4353e3ebbe507c17bfbe3e03c7b7017ad4",
+      "registered_at": "2026-01-25T14:10:28.920887"
+    },
+    {
+      "name": "S - Breezy Feather LFO",
+      "source": "cg-github",
+      "source_id": "S - Breezy Feather LFO",
+      "os_version": "v2",
+      "content_hash": "195890a49933146e7e110eece01e334cfbcb1b6e5998c90caf8ddade32dae62b",
+      "registered_at": "2026-01-25T14:10:29.180872"
+    },
+    {
+      "name": "S - Circle Row - LFO",
+      "source": "cg-github",
+      "source_id": "S - Circle Row - LFO",
+      "os_version": "v2",
+      "content_hash": "e10df8dddea1b8a4af36386399bdb3ee8bf9b19886186d2c56869871c05d5125",
+      "registered_at": "2026-01-25T14:10:29.432403"
+    },
+    {
+      "name": "S - Circle Scope - Img",
+      "source": "cg-github",
+      "source_id": "S - Circle Scope - Img",
+      "os_version": "v2",
+      "content_hash": "5c85a6309561deed3f69fa9bf89eaa898eb056cf9329242b606b72369308a10b",
+      "registered_at": "2026-01-25T14:10:29.746243"
+    },
+    {
+      "name": "S - Circle Scope Connected",
+      "source": "cg-github",
+      "source_id": "S - Circle Scope Connected",
+      "os_version": "v2",
+      "content_hash": "34256fc10a3f67612ce6aacd1d8158e66ba83722309c0795be8f2deda6cbfe29",
+      "registered_at": "2026-01-25T14:10:30.048079"
+    },
+    {
+      "name": "S - Circular Trigon Field",
+      "source": "cg-github",
+      "source_id": "S - Circular Trigon Field",
+      "os_version": "v2",
+      "content_hash": "ee44037fec729b813e3f7e87c1d6f551af6564360cbb1d2f580a62ac37d5ef14",
+      "registered_at": "2026-01-25T14:10:30.341390"
+    },
+    {
+      "name": "S - Classic Horizontal",
+      "source": "cg-github",
+      "source_id": "S - Classic Horizontal",
+      "os_version": "v2",
+      "content_hash": "ae9163926d83378516c9e96c5aaf3db9e2929ba82d777efbaf63145a3dc0e313",
+      "registered_at": "2026-01-25T14:10:30.598405"
+    },
+    {
+      "name": "S - Classic Vertical",
+      "source": "cg-github",
+      "source_id": "S - Classic Vertical",
+      "os_version": "v2",
+      "content_hash": "2310153139cbbec4d2ef93f09d7881e3b76282b0fe1bb402f16e22995b43aacc",
+      "registered_at": "2026-01-25T14:10:30.886168"
+    },
+    {
+      "name": "S - Concentric",
+      "source": "cg-github",
+      "source_id": "S - Concentric",
+      "os_version": "v2",
+      "content_hash": "a071a23e953abd7280635ba7719110a212092ed086c6567483c42ace1efba0fc",
+      "registered_at": "2026-01-25T14:10:31.179614"
+    },
+    {
+      "name": "S - Cone Scope",
+      "source": "cg-github",
+      "source_id": "S - Cone Scope",
+      "os_version": "v2",
+      "content_hash": "269f6b09737e0ecb73831513c57f97557d32df81a511bae7a6cb3daf13981aaf",
+      "registered_at": "2026-01-25T14:10:31.462551"
+    },
+    {
+      "name": "S - Dancing Circle - Img",
+      "source": "cg-github",
+      "source_id": "S - Dancing Circle - Img",
+      "os_version": "v2",
+      "content_hash": "ab510ff654f0a3d2edde23f073bced64cfbe735c1377fe3471ade5adc4baa7ec",
+      "registered_at": "2026-01-25T14:10:31.768797"
+    },
+    {
+      "name": "S - Five Lines Spin",
+      "source": "cg-github",
+      "source_id": "S - Five Lines Spin",
+      "os_version": "v2",
+      "content_hash": "fe544e4bbd44e596c0dc9df2190f504ff7c11d22f60be07e98cb6f35c45f6847",
+      "registered_at": "2026-01-25T14:10:32.059647"
+    },
+    {
+      "name": "S - Floating Ball",
+      "source": "cg-github",
+      "source_id": "S - Floating Ball",
+      "os_version": "v2",
+      "content_hash": "7002a9827df55042c76a90e43a75749f23ba25c83e58ea5fc2305ded3499e014",
+      "registered_at": "2026-01-25T14:10:32.314360"
+    },
+    {
+      "name": "S - Football Scope",
+      "source": "cg-github",
+      "source_id": "S - Football Scope",
+      "os_version": "v2",
+      "content_hash": "a3457e371c78887be10d5a1dbf86511c636c53d5e2c2cb167b3bb12fb8125b94",
+      "registered_at": "2026-01-25T14:10:32.609148"
+    },
+    {
+      "name": "S - Googly Eyes",
+      "source": "cg-github",
+      "source_id": "S - Googly Eyes",
+      "os_version": "v2",
+      "content_hash": "82b8e98edb232508f11945381c61025cffeac6f22d12469f841682018113810d",
+      "registered_at": "2026-01-25T14:10:32.911249"
+    },
+    {
+      "name": "S - Gradient Cloud",
+      "source": "cg-github",
+      "source_id": "S - Gradient Cloud",
+      "os_version": "v2",
+      "content_hash": "12ae8c8fc36bc5e593dd3983aae42c802082155e75a5ef61cfb443c6f5098173",
+      "registered_at": "2026-01-25T14:10:33.208294"
+    },
+    {
+      "name": "S - Gradient Column",
+      "source": "cg-github",
+      "source_id": "S - Gradient Column",
+      "os_version": "v2",
+      "content_hash": "6b504fa074542ba7b19d134257bacaf7189fcc63cef0c112d1538e3cc7e96fa6",
+      "registered_at": "2026-01-25T14:10:33.455093"
+    },
+    {
+      "name": "S - Gradient Friend",
+      "source": "cg-github",
+      "source_id": "S - Gradient Friend",
+      "os_version": "v2",
+      "content_hash": "88748c8912b6eee22a5752cb845829f3561e8dec5f825e9441a3d430ba9a4f54",
+      "registered_at": "2026-01-25T14:10:33.742453"
+    },
+    {
+      "name": "S - Grid Circles - Filled",
+      "source": "cg-github",
+      "source_id": "S - Grid Circles - Filled",
+      "os_version": "v2",
+      "content_hash": "eb9eaf747a2481583948b528b776c82209b607fc5d870cbb9a99a8d90903f4df",
+      "registered_at": "2026-01-25T14:10:34.057783"
+    },
+    {
+      "name": "S - Grid Polygons",
+      "source": "cg-github",
+      "source_id": "S - Grid Polygons",
+      "os_version": "v2",
+      "content_hash": "d7e3a5d5d2132b5a694d078075d31629ef10c829cac18c3f79600f38068b7967",
+      "registered_at": "2026-01-25T14:10:34.308316"
+    },
+    {
+      "name": "S - Grid Slide Square - Filled",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Filled",
+      "os_version": "v2",
+      "content_hash": "41081609e9d2a5c8affa43316c753c01acb74460bfdcbc66cb13c4d3a466f8fb",
+      "registered_at": "2026-01-25T14:10:34.586607"
+    },
+    {
+      "name": "S - Grid Slide Square",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square",
+      "os_version": "v2",
+      "content_hash": "59b3a6d14e21eec013d64339ae922750636a24ca9eaf36599de4d68e032e2a1c",
+      "registered_at": "2026-01-25T14:10:34.920000"
+    },
+    {
+      "name": "S - Grid Triangles",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles",
+      "os_version": "v2",
+      "content_hash": "2b5b098b13c91dd0fa7f60d04eefcadf3528602cfb7c9d9afce61d7dbf7a933e",
+      "registered_at": "2026-01-25T14:10:35.172454"
+    },
+    {
+      "name": "S - H Circles - Img",
+      "source": "cg-github",
+      "source_id": "S - H Circles - Img",
+      "os_version": "v2",
+      "content_hash": "1ecdf5260e77cdc143ae8aa4a227bddda3e5cc5eb56b8ed0d69210523fe61f76",
+      "registered_at": "2026-01-25T14:10:35.507963"
+    },
+    {
+      "name": "S - Interference - LFO",
+      "source": "cg-github",
+      "source_id": "S - Interference - LFO",
+      "os_version": "v2",
+      "content_hash": "5aeedeaee4af48dccb68d3bc529e3f411f327b3f62945e3a090d7e0f9b07a084",
+      "registered_at": "2026-01-25T14:10:35.846177"
+    },
+    {
+      "name": "S - Line Bounce Four - LFO",
+      "source": "cg-github",
+      "source_id": "S - Line Bounce Four - LFO",
+      "os_version": "v2",
+      "content_hash": "427f837bfee77c52f917b159ce517b2a9d32039528991628cc29272aabccbfcc",
+      "registered_at": "2026-01-25T14:10:36.098674"
+    },
+    {
+      "name": "S - Line Bounce Two - LFO",
+      "source": "cg-github",
+      "source_id": "S - Line Bounce Two - LFO",
+      "os_version": "v2",
+      "content_hash": "e6b9ec98dab5cfdb5de6b2dd7ca93f0ac7e8c37ff939b9ec522915dde3df1932",
+      "registered_at": "2026-01-25T14:10:36.402821"
+    },
+    {
+      "name": "S - Line Traveller",
+      "source": "cg-github",
+      "source_id": "S - Line Traveller",
+      "os_version": "v2",
+      "content_hash": "41cacdae1c220f817da34f17fca1a043dc6a3e6ba7a931b078af922611015ba0",
+      "registered_at": "2026-01-25T14:10:36.707278"
+    },
+    {
+      "name": "S - Mirror Grid Inverse",
+      "source": "cg-github",
+      "source_id": "S - Mirror Grid Inverse",
+      "os_version": "v2",
+      "content_hash": "f208eb46727bf6f624b7b5b52e89a78c36475fd0a65935333501d5c43739994c",
+      "registered_at": "2026-01-25T14:10:37.023364"
+    },
+    {
+      "name": "S - Mirror Grid",
+      "source": "cg-github",
+      "source_id": "S - Mirror Grid",
+      "os_version": "v2",
+      "content_hash": "492b40a72eef0e26d5517aa7ce020eafdd82b79d3cf1c0946e4a85591873926c",
+      "registered_at": "2026-01-25T14:10:37.327444"
+    },
+    {
+      "name": "S - Oscilloscope",
+      "source": "cg-github",
+      "source_id": "S - Oscilloscope",
+      "os_version": "v2",
+      "content_hash": "043b0a437168874ed79616cf40d2173570a2f4267620c410dbea36827b4908a6",
+      "registered_at": "2026-01-25T14:10:37.618773"
+    },
+    {
+      "name": "S - Perspective Lines LFO",
+      "source": "cg-github",
+      "source_id": "S - Perspective Lines LFO",
+      "os_version": "v2",
+      "content_hash": "d97376404775afb2368c2726fcf19023eca15bc3f672a235d3fbec3d7de13532",
+      "registered_at": "2026-01-25T14:10:37.902651"
+    },
+    {
+      "name": "S - Perspective Lines",
+      "source": "cg-github",
+      "source_id": "S - Perspective Lines",
+      "os_version": "v2",
+      "content_hash": "e4e9f9cd38fa423a24af3e479dceefa158d801265d0409dd96143fe3aec4a7c1",
+      "registered_at": "2026-01-25T14:10:38.193600"
+    },
+    {
+      "name": "S - Radial Scope",
+      "source": "cg-github",
+      "source_id": "S - Radial Scope",
+      "os_version": "v2",
+      "content_hash": "365a4637c3ce9d4c3fce6a9b60642c843dc06d7b1025dddc7e41c15342f86823",
+      "registered_at": "2026-01-25T14:10:38.510113"
+    },
+    {
+      "name": "S - Radiating Square",
+      "source": "cg-github",
+      "source_id": "S - Radiating Square",
+      "os_version": "v2",
+      "content_hash": "930113885a184c3663d1816ebe25c828db3063dc005b404599d200509fdd67b2",
+      "registered_at": "2026-01-25T14:10:38.859747"
+    },
+    {
+      "name": "S - Slinky Clock Text",
+      "source": "cg-github",
+      "source_id": "S - Slinky Clock Text",
+      "os_version": "v2",
+      "content_hash": "0b6f0bfb196c1aa232e1c7422804b4f19ec3a9155fc183c5d709daa3eee32f43",
+      "registered_at": "2026-01-25T14:10:39.188044"
+    },
+    {
+      "name": "S - Sound Jaws-AG",
+      "source": "cg-github",
+      "source_id": "S - Sound Jaws-AG",
+      "os_version": "v2",
+      "content_hash": "8467d49bdcbac9a05369916dcc2184b1a64e38b4c42af0ed830080c6ff4e3ca7",
+      "registered_at": "2026-01-25T14:10:39.489851"
+    },
+    {
+      "name": "S - Square Shadows",
+      "source": "cg-github",
+      "source_id": "S - Square Shadows",
+      "os_version": "v2",
+      "content_hash": "e04d3110b07da3e9d487aa9dca5fbf36e3f8a2c8bf8cdf19295d2a85f915871a",
+      "registered_at": "2026-01-25T14:10:39.821289"
+    },
+    {
+      "name": "S - Three Scopes",
+      "source": "cg-github",
+      "source_id": "S - Three Scopes",
+      "os_version": "v2",
+      "content_hash": "4ad9dda828a06d647b81cd4ce2bbc9a887d18691dda94075caddc76fbe1855a8",
+      "registered_at": "2026-01-25T14:10:40.116285"
+    },
+    {
+      "name": "S - Two Scopes",
+      "source": "cg-github",
+      "source_id": "S - Two Scopes",
+      "os_version": "v2",
+      "content_hash": "6800b5381cd7d95032660da78a574e638b64348959596a3afba0f2de88a6f861",
+      "registered_at": "2026-01-25T14:10:40.414534"
+    },
+    {
+      "name": "S - X Scope New",
+      "source": "cg-github",
+      "source_id": "S - X Scope New",
+      "os_version": "v2",
+      "content_hash": "7c0594f9c47a41deb54b6ece28db7afcf2c085ce433ceb18541cea1bc67641c1",
+      "registered_at": "2026-01-25T14:10:40.692517"
+    },
+    {
+      "name": "S - Zoom Scope",
+      "source": "cg-github",
+      "source_id": "S - Zoom Scope",
+      "os_version": "v2",
+      "content_hash": "786374b0219798e12b566d2dcea5f82dc5c1bd107e785f9c0b317c4bc93d8174",
+      "registered_at": "2026-01-25T14:10:40.982466"
+    },
+    {
+      "name": "T - Ball of Mirrors",
+      "source": "cg-github",
+      "source_id": "T - Ball of Mirrors",
+      "os_version": "v2",
+      "content_hash": "d952b396229dcc2a64f295fdaa944c66b4c5eb50a113e594420a90d1f724f897",
+      "registered_at": "2026-01-25T14:10:41.279949"
+    },
+    {
+      "name": "T - Basic Image",
+      "source": "cg-github",
+      "source_id": "T - Basic Image",
+      "os_version": "v2",
+      "content_hash": "f2ac1afe01cf97f20e9178193fb0bd8cd8063c07130e433eec00d16bd7cece92",
+      "registered_at": "2026-01-25T14:10:41.605366"
+    },
+    {
+      "name": "T - Bezier Cousins-Trails",
+      "source": "cg-github",
+      "source_id": "T - Bezier Cousins-Trails",
+      "os_version": "v2",
+      "content_hash": "3e01dfe50c711d1d40b869b47fa73291ac2cbe12afae11afd76f5a077d0854f0",
+      "registered_at": "2026-01-25T14:10:41.907707"
+    },
+    {
+      "name": "T - Bits H",
+      "source": "cg-github",
+      "source_id": "T - Bits H",
+      "os_version": "v2",
+      "content_hash": "14fb475558ef6a5aaad9496112818503d02f6e76e5e5fd9a4884e052f07fa507",
+      "registered_at": "2026-01-25T14:10:42.221496"
+    },
+    {
+      "name": "T - Bits V",
+      "source": "cg-github",
+      "source_id": "T - Bits V",
+      "os_version": "v2",
+      "content_hash": "aea36d5997c86e424226a5d14d219ebb0368aa9885f64de0a6e01084aff9b83a",
+      "registered_at": "2026-01-25T14:10:42.549032"
+    },
+    {
+      "name": "T - BoM OG Trans",
+      "source": "cg-github",
+      "source_id": "T - BoM OG Trans",
+      "os_version": "v2",
+      "content_hash": "1904de6932b935f4584e86ddae01a92343c8e6ff4583caeaacff236559c5e60d",
+      "registered_at": "2026-01-25T14:10:42.819411"
+    },
+    {
+      "name": "T - Density Squares",
+      "source": "cg-github",
+      "source_id": "T - Density Squares",
+      "os_version": "v2",
+      "content_hash": "27b246248a220349dcaeb429b98e6dd4d45a7e3adfa02e32c2db7e82f5fe50bc",
+      "registered_at": "2026-01-25T14:10:43.149624"
+    },
+    {
+      "name": "T - Draws Hashmarks New",
+      "source": "cg-github",
+      "source_id": "T - Draws Hashmarks New",
+      "os_version": "v2",
+      "content_hash": "549ffe4d8de0c4158f08acfc3bb62bea9cb900ac3f7b0a820648a6ab8f865220",
+      "registered_at": "2026-01-25T14:10:43.390832"
+    },
+    {
+      "name": "T - Font Patterns",
+      "source": "cg-github",
+      "source_id": "T - Font Patterns",
+      "os_version": "v2",
+      "content_hash": "98233cafd4ee11f2f0c061ee33dcf63bd1f328fdf9dce01ee1c6ea17235ceddc",
+      "registered_at": "2026-01-25T14:10:43.657032"
+    },
+    {
+      "name": "T - Font Recedes",
+      "source": "cg-github",
+      "source_id": "T - Font Recedes",
+      "os_version": "v2",
+      "content_hash": "2b3f0b822bad0c36311610cfdf25b8707b63c546a0bbf3ecae80a0788706a33b",
+      "registered_at": "2026-01-25T14:10:43.936675"
+    },
+    {
+      "name": "T - Image + Circle - Img",
+      "source": "cg-github",
+      "source_id": "T - Image + Circle - Img",
+      "os_version": "v2",
+      "content_hash": "131a8013d1dff9ed5916b00b9521e27d48e9019d3c601e9731332b9b299eaecc",
+      "registered_at": "2026-01-25T14:10:44.245891"
+    },
+    {
+      "name": "T - Line Rotate-Trails",
+      "source": "cg-github",
+      "source_id": "T - Line Rotate-Trails",
+      "os_version": "v2",
+      "content_hash": "f0896dfb83b3dacbae51cf50a6d31a23f8f8fe894480be84727524308943af62",
+      "registered_at": "2026-01-25T14:10:44.557982"
+    },
+    {
+      "name": "T - Magnify Cloud - LFO",
+      "source": "cg-github",
+      "source_id": "T - Magnify Cloud - LFO",
+      "os_version": "v2",
+      "content_hash": "31d1f605803afae50c426f8837c582ee300b37b61bd755861831a2c0a6635369",
+      "registered_at": "2026-01-25T14:10:44.841075"
+    },
+    {
+      "name": "T - Marching Four - Img",
+      "source": "cg-github",
+      "source_id": "T - Marching Four - Img",
+      "os_version": "v2",
+      "content_hash": "0a24faf9fb098843f7583e4fb06898a8eb569fda67054da610eead10086cede4",
+      "registered_at": "2026-01-25T14:10:45.114846"
+    },
+    {
+      "name": "T - Migrating Circle Grids",
+      "source": "cg-github",
+      "source_id": "T - Migrating Circle Grids",
+      "os_version": "v2",
+      "content_hash": "51d4fa92350a355211985688c0e4591e4f0a1cbd9a66d3f50956d2ab2ff9e670",
+      "registered_at": "2026-01-25T14:10:45.438343"
+    },
+    {
+      "name": "T - Origami Triangles",
+      "source": "cg-github",
+      "source_id": "T - Origami Triangles",
+      "os_version": "v2",
+      "content_hash": "5c03b8b60d0b6417c9095cbc8848119446581676890201a7001077398d2f834e",
+      "registered_at": "2026-01-25T14:10:45.727825"
+    },
+    {
+      "name": "T - Reckie",
+      "source": "cg-github",
+      "source_id": "T - Reckie",
+      "os_version": "v2",
+      "content_hash": "75e4c12e34683880c2fb3dc7ce554a2e50cc3a7102408820197e675ace196e7a",
+      "registered_at": "2026-01-25T14:10:46.031169"
+    },
+    {
+      "name": "T - Slideshow Grid-AG-Alpha",
+      "source": "cg-github",
+      "source_id": "T - Slideshow Grid-AG-Alpha",
+      "os_version": "v2",
+      "content_hash": "38769c72c17017d4fc057b225dcd3ad673cdaf9bfc89af5d81e565b5eb3b5b7f",
+      "registered_at": "2026-01-25T14:10:46.368963"
+    },
+    {
+      "name": "S - 0 Arrival Scope",
+      "source": "cg-github",
+      "source_id": "S - 0 Arrival Scope",
+      "os_version": "v3",
+      "content_hash": "a066419064111b08da23e0bc34da0dfae8a352dfc6b4b1790d7be98462f65aa3",
+      "registered_at": "2026-01-25T14:10:47.062640"
+    },
+    {
+      "name": "S - AA Selector",
+      "source": "cg-github",
+      "source_id": "S - AA Selector",
+      "os_version": "v3",
+      "content_hash": "7cc59d4827fabd6f1272215f0c423a9013b570ebfb221e791170580fef8e7f05",
+      "registered_at": "2026-01-25T14:10:47.346140"
+    },
+    {
+      "name": "S - Amp Color - 5gon Filled",
+      "source": "cg-github",
+      "source_id": "S - Amp Color - 5gon Filled",
+      "os_version": "v3",
+      "content_hash": "0fff6d82f5d8b225169782cc0ce6caf424b15560adefd2dd31eb8c207d703d48",
+      "registered_at": "2026-01-25T14:10:47.664664"
+    },
+    {
+      "name": "S - Amp Color - 5gon Outlines",
+      "source": "cg-github",
+      "source_id": "S - Amp Color - 5gon Outlines",
+      "os_version": "v3",
+      "content_hash": "f4d423c970cad81604b5f03a9d01a8188c0b5ca285f63854459cf916ee11e3dd",
+      "registered_at": "2026-01-25T14:10:47.990263"
+    },
+    {
+      "name": "S - Amp Color - Circles",
+      "source": "cg-github",
+      "source_id": "S - Amp Color - Circles",
+      "os_version": "v3",
+      "content_hash": "41bdf008609f678944d566f695e484a49abf1835a0072b6e718a48a4d03f5a19",
+      "registered_at": "2026-01-25T14:10:48.324389"
+    },
+    {
+      "name": "S - Amp Color - Rectangles",
+      "source": "cg-github",
+      "source_id": "S - Amp Color - Rectangles",
+      "os_version": "v3",
+      "content_hash": "d432f28d7beff90983005580ee5ececb39b4b4acdabbcfc8e00b6e0f286440bc",
+      "registered_at": "2026-01-25T14:10:48.705716"
+    },
+    {
+      "name": "S - Amp Color",
+      "source": "cg-github",
+      "source_id": "S - Amp Color",
+      "os_version": "v3",
+      "content_hash": "b7e4959b4731ade0a207f3a3b8441ac5569e7abac3ecc445ac956a566b1b05a1",
+      "registered_at": "2026-01-25T14:10:49.031033"
+    },
+    {
+      "name": "S - Aquarium",
+      "source": "cg-github",
+      "source_id": "S - Aquarium",
+      "os_version": "v3",
+      "content_hash": "339be5801c85acf66eff97064539deb8506523c63068c610533ccca88af9c837",
+      "registered_at": "2026-01-25T14:10:49.373571"
+    },
+    {
+      "name": "S - Arcway Black",
+      "source": "cg-github",
+      "source_id": "S - Arcway Black",
+      "os_version": "v3",
+      "content_hash": "09f0be676d33a906f63d69bc1409723b69ad297f3f943cec9d335d5022cb629e",
+      "registered_at": "2026-01-25T14:10:49.676763"
+    },
+    {
+      "name": "S - Arcway",
+      "source": "cg-github",
+      "source_id": "S - Arcway",
+      "os_version": "v3",
+      "content_hash": "f9fe936513cb23d80d5f09fc952a18719f5eddd73c3b71ed612e7158aa4543a1",
+      "registered_at": "2026-01-25T14:10:50.005705"
+    },
+    {
+      "name": "S - Audio Printer",
+      "source": "cg-github",
+      "source_id": "S - Audio Printer",
+      "os_version": "v3",
+      "content_hash": "9f1d76c510a8df5b879bf0aa758d816ab8f29e0348cf453c720ebb91b6514675",
+      "registered_at": "2026-01-25T14:10:50.296304"
+    },
+    {
+      "name": "S - Bezier H Scope",
+      "source": "cg-github",
+      "source_id": "S - Bezier H Scope",
+      "os_version": "v3",
+      "content_hash": "67057fa9c05068206d5c49bae6f45409adbf21c7e5ab69d1a12828b1fa8daca3",
+      "registered_at": "2026-01-25T14:10:50.551600"
+    },
+    {
+      "name": "S - Bezier V Scope",
+      "source": "cg-github",
+      "source_id": "S - Bezier V Scope",
+      "os_version": "v3",
+      "content_hash": "adf9e25f589d2a33463417a95bc4b5a7c15363c1fdbea5206470b2714cef7c1d",
+      "registered_at": "2026-01-25T14:10:50.893392"
+    },
+    {
+      "name": "S - Bits Horizontal",
+      "source": "cg-github",
+      "source_id": "S - Bits Horizontal",
+      "os_version": "v3",
+      "content_hash": "179e9e33860430cb6c5648267b9c7c129fc13491c88ff2f3b3f78277ad5c8ae0",
+      "registered_at": "2026-01-25T14:10:51.192303"
+    },
+    {
+      "name": "S - Bits Vertical",
+      "source": "cg-github",
+      "source_id": "S - Bits Vertical",
+      "os_version": "v3",
+      "content_hash": "53377bb5027b92ce7fce79aefe7d5a0d4a9bdf7ec7d3f7157807ef747be1c4a0",
+      "registered_at": "2026-01-25T14:10:51.496158"
+    },
+    {
+      "name": "S - Boids",
+      "source": "cg-github",
+      "source_id": "S - Boids",
+      "os_version": "v3",
+      "content_hash": "48d5cb061274446b33aca3509e41f1afe22a0a736d7f270a0b0197ad7d61ee6d",
+      "registered_at": "2026-01-25T14:10:51.810079"
+    },
+    {
+      "name": "S - Breezy Feather LFO",
+      "source": "cg-github",
+      "source_id": "S - Breezy Feather LFO",
+      "os_version": "v3",
+      "content_hash": "f16d182653f37e1bd75108abb66f9ebda6b63fd338903e4085c77267b7604351",
+      "registered_at": "2026-01-25T14:10:52.134299"
+    },
+    {
+      "name": "S - Circle Row - LFO",
+      "source": "cg-github",
+      "source_id": "S - Circle Row - LFO",
+      "os_version": "v3",
+      "content_hash": "f133956927ffe8d0e1deee0464690cc75c39bb2ea885a6ce1c3ea78dbb36536b",
+      "registered_at": "2026-01-25T14:10:52.495308"
+    },
+    {
+      "name": "S - Circle Scope - Image",
+      "source": "cg-github",
+      "source_id": "S - Circle Scope - Image",
+      "os_version": "v3",
+      "content_hash": "628fe17589c5e8b25bdf51c327fa7d0ab635cd3189d38bed117ccc850e67f44d",
+      "registered_at": "2026-01-25T14:10:52.863567"
+    },
+    {
+      "name": "S - Circle Scope - Opposite Colors",
+      "source": "cg-github",
+      "source_id": "S - Circle Scope - Opposite Colors",
+      "os_version": "v3",
+      "content_hash": "25a835c73c232f7c77f28084dc0ed0d063223fc0c86867a3980782e2e7e61d71",
+      "registered_at": "2026-01-25T14:10:53.142086"
+    },
+    {
+      "name": "S - Circle Scope",
+      "source": "cg-github",
+      "source_id": "S - Circle Scope",
+      "os_version": "v3",
+      "content_hash": "445ad5d357c7f6abf8b31f9f5e6164b9a3420783f54329ac9a35d6c24149be8f",
+      "registered_at": "2026-01-25T14:10:53.462565"
+    },
+    {
+      "name": "S - Circular Trigon Field",
+      "source": "cg-github",
+      "source_id": "S - Circular Trigon Field",
+      "os_version": "v3",
+      "content_hash": "d8503ced9b895221fbe35cd3d6260356e5b64f1051d59ad3ce5fc6152aebe2b6",
+      "registered_at": "2026-01-25T14:10:53.731215"
+    },
+    {
+      "name": "S - Classic Horizontal",
+      "source": "cg-github",
+      "source_id": "S - Classic Horizontal",
+      "os_version": "v3",
+      "content_hash": "6b768efefb0f640b94e28b736e5abd21bcd9abaf06f8645dfc6e13768ded036e",
+      "registered_at": "2026-01-25T14:10:54.049560"
+    },
+    {
+      "name": "S - Classic Vertical",
+      "source": "cg-github",
+      "source_id": "S - Classic Vertical",
+      "os_version": "v3",
+      "content_hash": "fece9c18526342f437f458209f8d5864cde79371d377511da2326a77620b3c7b",
+      "registered_at": "2026-01-25T14:10:54.319269"
+    },
+    {
+      "name": "S - Concentric",
+      "source": "cg-github",
+      "source_id": "S - Concentric",
+      "os_version": "v3",
+      "content_hash": "ff1496f3bcd1eb39e1442d462029ed90bb5d7f2086a2cd444f10b6b955a86876",
+      "registered_at": "2026-01-25T14:10:54.661078"
+    },
+    {
+      "name": "S - Cone Scope",
+      "source": "cg-github",
+      "source_id": "S - Cone Scope",
+      "os_version": "v3",
+      "content_hash": "b705502e2b7c4d3d454b8a1ae93ecdf22bf34a1dce0196cdc73b1da5942d244a",
+      "registered_at": "2026-01-25T14:10:54.961394"
+    },
+    {
+      "name": "S - Dancing Circle - Image",
+      "source": "cg-github",
+      "source_id": "S - Dancing Circle - Image",
+      "os_version": "v3",
+      "content_hash": "715a00ad7f41470096ebe33d616abd81a6f4523f422817b3b88ae4ceba69c666",
+      "registered_at": "2026-01-25T14:10:55.255254"
+    },
+    {
+      "name": "S - Five Lines Spin",
+      "source": "cg-github",
+      "source_id": "S - Five Lines Spin",
+      "os_version": "v3",
+      "content_hash": "b3469519ece96fffe3ae6d55e9e56a683640e377c86976999bf413be9066d05f",
+      "registered_at": "2026-01-25T14:10:55.610708"
+    },
+    {
+      "name": "S - Folia Angles",
+      "source": "cg-github",
+      "source_id": "S - Folia Angles",
+      "os_version": "v3",
+      "content_hash": "d9c75f0caeea2f709f02da5192ce682fefd86f7895f9c8d448b21981a12932e0",
+      "registered_at": "2026-01-25T14:10:55.910280"
+    },
+    {
+      "name": "S - Folia Curves",
+      "source": "cg-github",
+      "source_id": "S - Folia Curves",
+      "os_version": "v3",
+      "content_hash": "d5f888ac308eb25fd40fb5d15c9b1fb190ebdaaccd2fdd925d3ce88674585fd6",
+      "registered_at": "2026-01-25T14:10:56.228358"
+    },
+    {
+      "name": "S - Football Scope",
+      "source": "cg-github",
+      "source_id": "S - Football Scope",
+      "os_version": "v3",
+      "content_hash": "d12c55cc950794b85eba80a85e75940fa64fc32a52939831706077249a8d928a",
+      "registered_at": "2026-01-25T14:10:56.534145"
+    },
+    {
+      "name": "S - Googly Eyes",
+      "source": "cg-github",
+      "source_id": "S - Googly Eyes",
+      "os_version": "v3",
+      "content_hash": "7eb92ebd9e9792c5bc3b3a0c747705e01c0b6229afa3686e37bf56c7777695f0",
+      "registered_at": "2026-01-25T14:10:56.858044"
+    },
+    {
+      "name": "S - Gradient Cloud",
+      "source": "cg-github",
+      "source_id": "S - Gradient Cloud",
+      "os_version": "v3",
+      "content_hash": "1873a69ca51f6cedd7b326f0f59db9297e1037cae44e859be78aea2fd4010a64",
+      "registered_at": "2026-01-25T14:10:57.208686"
+    },
+    {
+      "name": "S - Gradient Column",
+      "source": "cg-github",
+      "source_id": "S - Gradient Column",
+      "os_version": "v3",
+      "content_hash": "1a9f481b51f96042c21e8bf182fd51e924956812b57f5465ae661f8cd5bcc1bb",
+      "registered_at": "2026-01-25T14:10:57.526593"
+    },
+    {
+      "name": "S - Gradient Friend",
+      "source": "cg-github",
+      "source_id": "S - Gradient Friend",
+      "os_version": "v3",
+      "content_hash": "41a1f616a59b04324957d63ad663549330604705e4291ba0f3874b2407a2947c",
+      "registered_at": "2026-01-25T14:10:57.836208"
+    },
+    {
+      "name": "S - Grid Circles - Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Circles - Column Color",
+      "os_version": "v3",
+      "content_hash": "3bf44fac04ffcf65fa535e9087dcb95d2d636737e2c7f1832b7533aaf6d655ae",
+      "registered_at": "2026-01-25T14:10:58.172189"
+    },
+    {
+      "name": "S - Grid Circles - Outlined Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Circles - Outlined Column Color",
+      "os_version": "v3",
+      "content_hash": "97819612a715e87d177ae77bda5215843691e2e590535ddd433126d62662f0a6",
+      "registered_at": "2026-01-25T14:10:58.431737"
+    },
+    {
+      "name": "S - Grid Circles - Outlined",
+      "source": "cg-github",
+      "source_id": "S - Grid Circles - Outlined",
+      "os_version": "v3",
+      "content_hash": "95ce11dbc1019353628eb75ceca2fa9bbcef78153acbbf8563efe6f75e9c3e00",
+      "registered_at": "2026-01-25T14:10:58.735594"
+    },
+    {
+      "name": "S - Grid Circles - Patchwork Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Circles - Patchwork Color",
+      "os_version": "v3",
+      "content_hash": "6c4b0d979c9fc5ceafa68a0854631f141204135f2bee8fdd2fb469973e3bf019",
+      "registered_at": "2026-01-25T14:10:59.041012"
+    },
+    {
+      "name": "S - Grid Circles - Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Circles - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "8fa8f0c2738486c7afbaeee33622994ea8f48cc2ab819c503c7aab7d01f9e539",
+      "registered_at": "2026-01-25T14:10:59.344790"
+    },
+    {
+      "name": "S - Grid Polygons - Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Polygons - Column Color",
+      "os_version": "v3",
+      "content_hash": "bc6cea72071de33f9975dfc90b21b5677f0d2d57fe9885845f4b536d0c503e53",
+      "registered_at": "2026-01-25T14:10:59.648131"
+    },
+    {
+      "name": "S - Grid Polygons - Patchwork Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Polygons - Patchwork Color",
+      "os_version": "v3",
+      "content_hash": "a1f9e5820a14141b8d4871e9807cb8106c9f6680775a4226fe5312d2533a71a2",
+      "registered_at": "2026-01-25T14:10:59.963071"
+    },
+    {
+      "name": "S - Grid Polygons - Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Polygons - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "7593af10a68fc4b1c323ae24924d5a4f7b8a65dbc3ee44e64d1df36235d72268",
+      "registered_at": "2026-01-25T14:11:00.238585"
+    },
+    {
+      "name": "S - Grid Slide Square - Filled Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Filled Column Color",
+      "os_version": "v3",
+      "content_hash": "ca06c52cfaa0896dd7de2828b9ed1c999038612d54eefaf8057ecf4168f6ec86",
+      "registered_at": "2026-01-25T14:11:00.556646"
+    },
+    {
+      "name": "S - Grid Slide Square - Filled Patchwork Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Filled Patchwork Color",
+      "os_version": "v3",
+      "content_hash": "0850158c4e3b231e9fe772ec20ca262d0e385b7a6d6fd2737a28f7b4ffd30cb4",
+      "registered_at": "2026-01-25T14:11:00.892736"
+    },
+    {
+      "name": "S - Grid Slide Square - Filled Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Filled Uniform Color",
+      "os_version": "v3",
+      "content_hash": "4e9be807076adec09f3d48e266318c3823da3f9ecdb93e56c3829a2963dd743b",
+      "registered_at": "2026-01-25T14:11:01.185998"
+    },
+    {
+      "name": "S - Grid Slide Square - Unfilled Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Unfilled Column Color",
+      "os_version": "v3",
+      "content_hash": "2739d58de91d9e5489f7d85d033ebd796f2cf1f22fb07fbef3e1e6e3fb40f32f",
+      "registered_at": "2026-01-25T14:11:01.474345"
+    },
+    {
+      "name": "S - Grid Slide Square - Unfilled Patchwork Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Unfilled Patchwork Color",
+      "os_version": "v3",
+      "content_hash": "58b329372cc96ba0a81e6c3b0f1604abf2d41b27031f3b27fc1bf065f9df760e",
+      "registered_at": "2026-01-25T14:11:01.737815"
+    },
+    {
+      "name": "S - Grid Slide Square - Unfilled Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Slide Square - Unfilled Uniform Color",
+      "os_version": "v3",
+      "content_hash": "44a9e95417a73d72457e3b8aa178de8abbfc60ec0e381022c2a52115b74e98a1",
+      "registered_at": "2026-01-25T14:11:02.054465"
+    },
+    {
+      "name": "S - Grid Triangles - Filled Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles - Filled Column Color",
+      "os_version": "v3",
+      "content_hash": "1b448f33e198ad36e265305c09c4db3d7f960160445168c917df65260c8d07ba",
+      "registered_at": "2026-01-25T14:11:02.363304"
+    },
+    {
+      "name": "S - Grid Triangles - Filled Patchwork Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles - Filled Patchwork Color",
+      "os_version": "v3",
+      "content_hash": "bb7a6169af87ecca269ef716535bf1af8cb2cece37c014bc6f8e89c66bcf9909",
+      "registered_at": "2026-01-25T14:11:02.655467"
+    },
+    {
+      "name": "S - Grid Triangles - Filled Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles - Filled Uniform Color",
+      "os_version": "v3",
+      "content_hash": "872cedf948441833f9db2cc12012c5ca1df4a2d6c808e8ddbebdf28afabaa503",
+      "registered_at": "2026-01-25T14:11:02.950732"
+    },
+    {
+      "name": "S - Grid Triangles - Unfilled Column Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles - Unfilled Column Color",
+      "os_version": "v3",
+      "content_hash": "415e578e3817e136984ff9f7cc320b8aae7c711408097052965a2a5eae4da68c",
+      "registered_at": "2026-01-25T14:11:03.293326"
+    },
+    {
+      "name": "S - Grid Triangles - Unfilled Patchwork Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles - Unfilled Patchwork Color",
+      "os_version": "v3",
+      "content_hash": "d09e5abb9c04a5137435bd88b7e1eb83b804c56f128e33d1212960c112533743",
+      "registered_at": "2026-01-25T14:11:03.552967"
+    },
+    {
+      "name": "S - Grid Triangles - Unfilled Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Grid Triangles - Unfilled Uniform Color",
+      "os_version": "v3",
+      "content_hash": "82297020f38794efac073a879df3b634140f9363f7dd4b3dab170caee574329c",
+      "registered_at": "2026-01-25T14:11:03.940878"
+    },
+    {
+      "name": "S - H Circles - Image",
+      "source": "cg-github",
+      "source_id": "S - H Circles - Image",
+      "os_version": "v3",
+      "content_hash": "c95885425d740783b2b68c6288d921c91ed46c56fc1daffee9dd856b527e4c7d",
+      "registered_at": "2026-01-25T14:11:04.257175"
+    },
+    {
+      "name": "S - Horizontal + Trails",
+      "source": "cg-github",
+      "source_id": "S - Horizontal + Trails",
+      "os_version": "v3",
+      "content_hash": "fe3bd534d28e8b37302595b340d065f9b75fbc57070043d6b84f025c8f1dbb2a",
+      "registered_at": "2026-01-25T14:11:04.617249"
+    },
+    {
+      "name": "S - Line Bounce Four - LFO Alternate",
+      "source": "cg-github",
+      "source_id": "S - Line Bounce Four - LFO Alternate",
+      "os_version": "v3",
+      "content_hash": "a28d0e842e7cde3f5a189353e476ec0eaeb24c047ddc4b76c5c28a3e2e4a20ed",
+      "registered_at": "2026-01-25T14:11:04.934488"
+    },
+    {
+      "name": "S - Line Bounce Two - LFO Alternate",
+      "source": "cg-github",
+      "source_id": "S - Line Bounce Two - LFO Alternate",
+      "os_version": "v3",
+      "content_hash": "b4fc5263f871294799405dfc2cd2d7bb6357be6e0a91c40c87ff0b3f99fe6e2a",
+      "registered_at": "2026-01-25T14:11:05.210144"
+    },
+    {
+      "name": "S - Line Traveller",
+      "source": "cg-github",
+      "source_id": "S - Line Traveller",
+      "os_version": "v3",
+      "content_hash": "0406667a2dde574caed68d0af51e4b9147839d8882af70b66733fca28e589f9e",
+      "registered_at": "2026-01-25T14:11:05.551527"
+    },
+    {
+      "name": "S - Mirror Grid - Inverse",
+      "source": "cg-github",
+      "source_id": "S - Mirror Grid - Inverse",
+      "os_version": "v3",
+      "content_hash": "8e0cdc704618aaad6ea5e22eaee0b01b644ddfb0616e99a5c36e973081b8684c",
+      "registered_at": "2026-01-25T14:11:05.922256"
+    },
+    {
+      "name": "S - Mirror Grid",
+      "source": "cg-github",
+      "source_id": "S - Mirror Grid",
+      "os_version": "v3",
+      "content_hash": "1e902d50a7d6fa890ed7a3edf4616ce39199f6ccf05081e455bd3d8d2ed7f6c1",
+      "registered_at": "2026-01-25T14:11:06.226602"
+    },
+    {
+      "name": "S - Nested Ellipses - Filled",
+      "source": "cg-github",
+      "source_id": "S - Nested Ellipses - Filled",
+      "os_version": "v3",
+      "content_hash": "cd0aac4eccdc318dfec3f74a8077c821f6f1ec23c690dfef1e41db172786b0cd",
+      "registered_at": "2026-01-25T14:11:06.522804"
+    },
+    {
+      "name": "S - Nested Ellipses - Outlines",
+      "source": "cg-github",
+      "source_id": "S - Nested Ellipses - Outlines",
+      "os_version": "v3",
+      "content_hash": "1c89c5c3d41f93a51911c04ca86811598047615674eeecf7d952b5c2025eeae9",
+      "registered_at": "2026-01-25T14:11:06.854368"
+    },
+    {
+      "name": "S - Oscilloscope",
+      "source": "cg-github",
+      "source_id": "S - Oscilloscope",
+      "os_version": "v3",
+      "content_hash": "a4702f345c48bfffdb92a7440609a97183c9af756511f802edabaa4998168598",
+      "registered_at": "2026-01-25T14:11:07.172609"
+    },
+    {
+      "name": "S - Perspective Lines",
+      "source": "cg-github",
+      "source_id": "S - Perspective Lines",
+      "os_version": "v3",
+      "content_hash": "971369608f51193ed6c29398058ee593d562c3ae51370060fec9e07fdaa2dfdb",
+      "registered_at": "2026-01-25T14:11:07.468864"
+    },
+    {
+      "name": "S - Radial Scope - Rotate Stepped Color",
+      "source": "cg-github",
+      "source_id": "S - Radial Scope - Rotate Stepped Color",
+      "os_version": "v3",
+      "content_hash": "7afb529e3296fb0dd3556f97ab74945ff8a18a4a6fa981de10164bc5246141f8",
+      "registered_at": "2026-01-25T14:11:07.812973"
+    },
+    {
+      "name": "S - Radial Scope - Rotate Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Radial Scope - Rotate Uniform Color",
+      "os_version": "v3",
+      "content_hash": "274793f7456d20bc972441bf59e4058fe94346b1b8ba91da25afb87c20bbb2e3",
+      "registered_at": "2026-01-25T14:11:08.162448"
+    },
+    {
+      "name": "S - Radiating Square - Stepped Color",
+      "source": "cg-github",
+      "source_id": "S - Radiating Square - Stepped Color",
+      "os_version": "v3",
+      "content_hash": "820e7ac754fe9cf89ccbe88733b3ae049b4e0109f5286adad41eebfbef95c985",
+      "registered_at": "2026-01-25T14:11:08.473896"
+    },
+    {
+      "name": "S - Radiating Square - Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Radiating Square - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "bbbb23d31845153d98cae99f9f2190106976ac1d49a6e8d32369daab6bfeec54",
+      "registered_at": "2026-01-25T14:11:08.792994"
+    },
+    {
+      "name": "S - Sound Jaws - Stepped Color",
+      "source": "cg-github",
+      "source_id": "S - Sound Jaws - Stepped Color",
+      "os_version": "v3",
+      "content_hash": "76dd43250d7198164d2619effd7bdf5b76e7777ffbb7d7574b89548fd06e2480",
+      "registered_at": "2026-01-25T14:11:09.138988"
+    },
+    {
+      "name": "S - Sound Jaws - Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Sound Jaws - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "b1bda7092ff1493ae47849bfa1fe71255f8492cc3a8eb834356f1ddf1411ce71",
+      "registered_at": "2026-01-25T14:11:09.433344"
+    },
+    {
+      "name": "S - Spinning Discs",
+      "source": "cg-github",
+      "source_id": "S - Spinning Discs",
+      "os_version": "v3",
+      "content_hash": "7d56241bd295d2f3cc4c960d9475af61561418c703fe7711f860ba5ff2ce3c6d",
+      "registered_at": "2026-01-25T14:11:09.737110"
+    },
+    {
+      "name": "S - Square Shadows - Uniform Color",
+      "source": "cg-github",
+      "source_id": "S - Square Shadows - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "91b2507ab30ffa99a22f8f78bc01cea7d0a1bc4969955f8742d6c37436770303",
+      "registered_at": "2026-01-25T14:11:09.997447"
+    },
+    {
+      "name": "S - Three Scopes",
+      "source": "cg-github",
+      "source_id": "S - Three Scopes",
+      "os_version": "v3",
+      "content_hash": "d4e50b12848984808e0a13396caf81b57e908530da62ae16bc55395e8a92dcff",
+      "registered_at": "2026-01-25T14:11:10.334302"
+    },
+    {
+      "name": "S - Two Scopes",
+      "source": "cg-github",
+      "source_id": "S - Two Scopes",
+      "os_version": "v3",
+      "content_hash": "0bb10447231bae0a5edaf785fd7da36dd25d8c87d241e7b6e2e45bb2594326ff",
+      "registered_at": "2026-01-25T14:11:10.710956"
+    },
+    {
+      "name": "S - X Scope",
+      "source": "cg-github",
+      "source_id": "S - X Scope",
+      "os_version": "v3",
+      "content_hash": "09514a4ac27bed504d0827c66d44638b2266dce489c5e0d24329b4cc4020e88b",
+      "registered_at": "2026-01-25T14:11:10.997351"
+    },
+    {
+      "name": "S - Zoom Scope",
+      "source": "cg-github",
+      "source_id": "S - Zoom Scope",
+      "os_version": "v3",
+      "content_hash": "8fac1e60893da8aaed97a4e82a7ee67067f046460f2e66bb94ba8f6a749fe527",
+      "registered_at": "2026-01-25T14:11:11.286511"
+    },
+    {
+      "name": "T - Ball of Mirrors - Trails",
+      "source": "cg-github",
+      "source_id": "T - Ball of Mirrors - Trails",
+      "os_version": "v3",
+      "content_hash": "84483d13b732f474f2ed0c3f7a7dcb5d8b9677f58e021f6214d699bfb727ec1c",
+      "registered_at": "2026-01-25T14:11:11.599416"
+    },
+    {
+      "name": "T - Ball of Mirrors",
+      "source": "cg-github",
+      "source_id": "T - Ball of Mirrors",
+      "os_version": "v3",
+      "content_hash": "f511e2e9b5390fea4deb345414777d66f7b99caa44ad43229059e0897d7a94d9",
+      "registered_at": "2026-01-25T14:11:11.878341"
+    },
+    {
+      "name": "T - Basic Image",
+      "source": "cg-github",
+      "source_id": "T - Basic Image",
+      "os_version": "v3",
+      "content_hash": "5d9598f77ff8c0e2e03f93834610e0dd7eba05b789ded0ce0b5393adf76780d8",
+      "registered_at": "2026-01-25T14:11:12.227883"
+    },
+    {
+      "name": "T - Bezier Cousins - Trails",
+      "source": "cg-github",
+      "source_id": "T - Bezier Cousins - Trails",
+      "os_version": "v3",
+      "content_hash": "b534ff8ab7a89215cef1ecb371c3416f24a76a9f2693c40a43907adc284e203d",
+      "registered_at": "2026-01-25T14:11:12.541688"
+    },
+    {
+      "name": "T - Bits H - Row Color",
+      "source": "cg-github",
+      "source_id": "T - Bits H - Row Color",
+      "os_version": "v3",
+      "content_hash": "a7734e4c1935d890fe952aa5abc06cc40475b447ac063048309a41ddd0c30b99",
+      "registered_at": "2026-01-25T14:11:12.852592"
+    },
+    {
+      "name": "T - Bits H - Uniform Color",
+      "source": "cg-github",
+      "source_id": "T - Bits H - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "641c67f8c32375bf0aaff9966c5a64c4bcdb50a07dc54ab2fbb931d378b37ff6",
+      "registered_at": "2026-01-25T14:11:13.133638"
+    },
+    {
+      "name": "T - Bits V - Column Color",
+      "source": "cg-github",
+      "source_id": "T - Bits V - Column Color",
+      "os_version": "v3",
+      "content_hash": "979f3b24e765e6807825749ff5c51b9baf2ca64de4a53ebde651c200f11bd981",
+      "registered_at": "2026-01-25T14:11:13.475563"
+    },
+    {
+      "name": "T - Bits V - Uniform Color",
+      "source": "cg-github",
+      "source_id": "T - Bits V - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "85fb7b00cdf2df7ba14ef26673023df260df56dacdbe713a964d77d819f4b82e",
+      "registered_at": "2026-01-25T14:11:13.789543"
+    },
+    {
+      "name": "T - Density Units",
+      "source": "cg-github",
+      "source_id": "T - Density Units",
+      "os_version": "v3",
+      "content_hash": "5a563bc40f93ea848c94a79cca09fedaa8f73e5cfc83fd145d6d26cdebd52c91",
+      "registered_at": "2026-01-25T14:11:14.104575"
+    },
+    {
+      "name": "T - Draws Hashmarks - Angled Stepped Color",
+      "source": "cg-github",
+      "source_id": "T - Draws Hashmarks - Angled Stepped Color",
+      "os_version": "v3",
+      "content_hash": "93aa1fbae3d45ab2901161ba7f1e73c07026d1b848478e29756913793eabd339",
+      "registered_at": "2026-01-25T14:11:14.412288"
+    },
+    {
+      "name": "T - Draws Hashmarks - Angled Uniform Color",
+      "source": "cg-github",
+      "source_id": "T - Draws Hashmarks - Angled Uniform Color",
+      "os_version": "v3",
+      "content_hash": "2654cb8d958c7a7a625fb99f8d8942fda9c17a759b331e354eda77bf00ea0461",
+      "registered_at": "2026-01-25T14:11:14.741988"
+    },
+    {
+      "name": "T - Draws Hashmarks - Stepped Color",
+      "source": "cg-github",
+      "source_id": "T - Draws Hashmarks - Stepped Color",
+      "os_version": "v3",
+      "content_hash": "336db6290b552ea2188d1a30be83cb1ffbd71784910956af8d9dcfbe766b65e3",
+      "registered_at": "2026-01-25T14:11:15.070976"
+    },
+    {
+      "name": "T - Draws Hashmarks - Uniform Color",
+      "source": "cg-github",
+      "source_id": "T - Draws Hashmarks - Uniform Color",
+      "os_version": "v3",
+      "content_hash": "3446b19c43b8929070b8d958221d89c4744d47a587da999107366d2b3d771017",
+      "registered_at": "2026-01-25T14:11:15.378312"
+    },
+    {
+      "name": "T - Font Patterns",
+      "source": "cg-github",
+      "source_id": "T - Font Patterns",
+      "os_version": "v3",
+      "content_hash": "b6910cc460c481b46f5c69a6ecea9e9709cdc1c34675aa93c3180d587007dd68",
+      "registered_at": "2026-01-25T14:11:15.660556"
+    },
+    {
+      "name": "T - Font Recedes",
+      "source": "cg-github",
+      "source_id": "T - Font Recedes",
+      "os_version": "v3",
+      "content_hash": "0164c4613970f99e083da473a9570f3350eaf2d09773937171bd4f56d6d1812f",
+      "registered_at": "2026-01-25T14:11:16.043949"
+    },
+    {
+      "name": "T - Image + Circle",
+      "source": "cg-github",
+      "source_id": "T - Image + Circle",
+      "os_version": "v3",
+      "content_hash": "26ecc59947620db8bb313900a7b04c9839cb643fcb8bb05a8540598b32aa1bc7",
+      "registered_at": "2026-01-25T14:11:16.325498"
+    },
+    {
+      "name": "T - Line Rotate - Trails",
+      "source": "cg-github",
+      "source_id": "T - Line Rotate - Trails",
+      "os_version": "v3",
+      "content_hash": "99e0c74695571c9ee34a063bf84c65ac075ae57f76ab7d641bcf67c937b5aca7",
+      "registered_at": "2026-01-25T14:11:16.585330"
+    },
+    {
+      "name": "T - MIDI Grid",
+      "source": "cg-github",
+      "source_id": "T - MIDI Grid",
+      "os_version": "v3",
+      "content_hash": "06c785891e0c95e2dde9af33ab04ff62b2795f6cf27d4ec77b6b1d6072310f59",
+      "registered_at": "2026-01-25T14:11:16.959774"
+    },
+    {
+      "name": "T - MIDI Note Printer",
+      "source": "cg-github",
+      "source_id": "T - MIDI Note Printer",
+      "os_version": "v3",
+      "content_hash": "a09940ea2f749bceb78b74a93189209247af7e0a8e2f2f3ecba9e113d6da3f9c",
+      "registered_at": "2026-01-25T14:11:17.255846"
+    },
+    {
+      "name": "T - Magnify Cloud - LFO",
+      "source": "cg-github",
+      "source_id": "T - Magnify Cloud - LFO",
+      "os_version": "v3",
+      "content_hash": "062395b8f9092d8b6769fb529fc5183e3dd823a58b18bdb580818762a32e8c36",
+      "registered_at": "2026-01-25T14:11:17.593012"
+    },
+    {
+      "name": "T - Marching Four - Image",
+      "source": "cg-github",
+      "source_id": "T - Marching Four - Image",
+      "os_version": "v3",
+      "content_hash": "f91210bdbc1a34d16294e2f2cafa92067b492d97c1bf855cf9675bd5a15cad86",
+      "registered_at": "2026-01-25T14:11:17.887068"
+    },
+    {
+      "name": "T - Migrating Circle Grids",
+      "source": "cg-github",
+      "source_id": "T - Migrating Circle Grids",
+      "os_version": "v3",
+      "content_hash": "8b16cd49540f4a9ee1f17db11b59d3135b251b168d139b762eb0b2b9e48f197c",
+      "registered_at": "2026-01-25T14:11:18.228769"
+    },
+    {
+      "name": "T - Origami Triangles",
+      "source": "cg-github",
+      "source_id": "T - Origami Triangles",
+      "os_version": "v3",
+      "content_hash": "aaf8553b6399a3aa980b35c5a6967c3901da5d5aea394f0e9c8ce576ec3f49be",
+      "registered_at": "2026-01-25T14:11:18.557517"
+    },
+    {
+      "name": "T - Reckie",
+      "source": "cg-github",
+      "source_id": "T - Reckie",
+      "os_version": "v3",
+      "content_hash": "9915afe14920fa9e1c8c734bd7b4c9c87f33535c0e69f0fa1a39ba23ffaf961b",
+      "registered_at": "2026-01-25T14:11:18.870400"
+    },
+    {
+      "name": "T - Slideshow Grid-AG-Alpha",
+      "source": "cg-github",
+      "source_id": "T - Slideshow Grid-AG-Alpha",
+      "os_version": "v3",
+      "content_hash": "d7284ab19c3768966819c16db1623d128db9ea12316186c2f89828e312c48dcb",
+      "registered_at": "2026-01-25T14:11:19.289444"
+    },
+    {
+      "name": "T - Tiles - Filled",
+      "source": "cg-github",
+      "source_id": "T - Tiles - Filled",
+      "os_version": "v3",
+      "content_hash": "5cb284cbd5c7b3d4d50d0bdb85aeff37fd30d7c7a067bd83065602ef46212111",
+      "registered_at": "2026-01-25T14:11:19.566168"
+    },
+    {
+      "name": "T - Tiles - Outlines",
+      "source": "cg-github",
+      "source_id": "T - Tiles - Outlines",
+      "os_version": "v3",
+      "content_hash": "80eb81b253c9c532a049f6f1f5fcd26df43047ae7c1bb66a702fcd8b94093f97",
+      "registered_at": "2026-01-25T14:11:19.911701"
+    },
+    {
+      "name": "T - Trigon Traveller",
+      "source": "cg-github",
+      "source_id": "T - Trigon Traveller",
+      "os_version": "v3",
+      "content_hash": "3f299d7ca24f3d4e5ceb1369934dcd28463f38df11995768e8eceac58a06aaa8",
+      "registered_at": "2026-01-25T14:11:20.203024"
+    },
+    {
+      "name": "T - Woven Feedback",
+      "source": "cg-github",
+      "source_id": "T - Woven Feedback",
+      "os_version": "v3",
+      "content_hash": "8e9d975950129171d68f732cef30d87b7e76d5ba3e00be99c4d47356d5d7167c",
+      "registered_at": "2026-01-25T14:11:20.549705"
+    },
+    {
+      "name": "U - Timer",
+      "source": "cg-github",
+      "source_id": "U - Timer",
+      "os_version": "v3",
+      "content_hash": "842ab6a01e766b0a17eafde74b72afa9a120fa42f45278d5f1caa78f44864f1c",
+      "registered_at": "2026-01-25T14:11:20.845857"
+    }
+  ]
+}

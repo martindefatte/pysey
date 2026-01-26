@@ -16,6 +16,9 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 - **Virtual audio support** - Route Spotify, browsers, DAWs via Loopback/BlackHole
 - **GitHub mode browser** - Download official C&G modes directly from the app
 - **Patchstorage browser** - Download community-contributed modes from Patchstorage.com
+- **Mode Manager** - Browse, search, filter, and remove local modes (Cmd+B)
+- **Scene system** - Save and load complete visual states (mode + knobs + persist)
+- **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
 - **On-screen displays** - Status OSD (Tab) and keyboard shortcuts help (?)
 
 ---
@@ -147,7 +150,12 @@ eyesy-synth-v2-emulator/
 ├── main.py              # Legacy entry point (pygame fullscreen)
 ├── core/
 │   ├── emulator.py      # Main loop orchestration
-│   └── mode_loader.py   # Dynamic Python module loading
+│   ├── mode_loader.py   # Dynamic Python module loading
+│   ├── mode_registry.py # Mode source tracking and fingerprints
+│   └── scene_export.py  # v2 CSV and v3 folder import/export
+├── hardware/
+│   ├── base.py          # Abstract hardware connection
+│   └── v2_connection.py # EYESY v2.3 SSH/SFTP connection
 ├── os_layer/
 │   ├── base.py          # Abstract OS API
 │   ├── os_v2.py         # ETC class (v2.1 modes)
@@ -157,8 +165,11 @@ eyesy-synth-v2-emulator/
 │   └── ring_buffer.py   # Lock-free buffer (real-time safe)
 ├── controllers/         # Keyboard, mouse, MIDI input
 ├── ui/
-│   ├── qt_window.py     # Main Qt window and menus
-│   └── github_browser.py # Mode downloader
+│   ├── qt_window.py     # Main Qt window, menus, Mode Manager
+│   ├── github_browser.py # GitHub mode downloader
+│   ├── patchstorage_browser.py # Patchstorage community browser
+│   ├── scene_manager.py # Scene data models and manager
+│   └── hardware_import_dialog.py # Hardware import wizard
 ├── config/
 │   └── settings.py      # JSON settings persistence
 ├── modes/               # Mode storage
@@ -253,8 +264,8 @@ Press **R** to hot reload after editing.
 |-----|--------|
 | `←` | Previous mode |
 | `→` | Next mode |
-| `[` | Previous item in setlist |
-| `]` | Next item in setlist |
+| `[` | Previous scene in collection |
+| `]` | Next scene in collection |
 
 ### Knob Control
 
@@ -307,18 +318,18 @@ Triggers are momentary signals that modes can react to - spawning particles, cha
 |-----|--------|
 | `S` | Save screenshot to grabs folder |
 
-### Scenes (Save/Load Knob States)
+### Scenes
+
+Scenes store complete visual state: mode + all 5 knobs + persist + palette (v3).
 
 | Key | Action |
 |-----|--------|
-| `Shift+1` | Save current knob values to Scene 1 |
-| `Shift+2` | Save current knob values to Scene 2 |
-| `Shift+3` | Save current knob values to Scene 3 |
-| `Shift+4` | Save current knob values to Scene 4 |
-| `Ctrl+1` | Load Scene 1 |
-| `Ctrl+2` | Load Scene 2 |
-| `Ctrl+3` | Load Scene 3 |
-| `Ctrl+4` | Load Scene 4 |
+| `[` | Previous scene in active collection |
+| `]` | Next scene in active collection |
+| `Shift+S` | Save current state as new scene (appends to collection) |
+| `Shift+D` | Delete current scene from collection |
+
+**Scene Manager:** Access via Scenes menu to create collections, import/export scenes, and manage scene data.
 
 ### Menu Shortcuts (Cmd+Key)
 
@@ -331,9 +342,9 @@ Triggers are momentary signals that modes can react to - spawning particles, cha
 | `Cmd+Shift+S` | Save screenshot |
 | `Cmd+G` | View screen grabs folder |
 | `Cmd+I` | Open audio input settings |
-| `Cmd+B` | Open mode browser |
+| `Cmd+B` | Open Mode Manager |
 | `Cmd+F` | Toggle fullscreen |
-| `Cmd+L` | Manage setlists |
+| `Cmd+L` | Open Scene Manager |
 
 ### General
 
@@ -377,6 +388,10 @@ Includes:
 - Modes path
 - Knob positions
 - Trigger threshold
+- MIDI device and channel
+- Window size
+- Active scene collection and index
+- Hardware connection credentials
 
 Settings persist across sessions.
 

@@ -55,6 +55,11 @@ DEFAULT_CONFIG = {
             "username": "music",
             "password": "music"
         }
+    },
+    "import": {
+        "default_collection_name": "Imported from Hardware",
+        "auto_skip_identical": True,    # Skip modes that match local/official fingerprint
+        "modified_to_custom": True      # Import modified versions to Custom/V2 instead of V2
     }
 }
 
@@ -340,3 +345,31 @@ class Settings:
     @hardware_v3_password.setter
     def hardware_v3_password(self, value: str) -> None:
         self.set("hardware.v3.password", value)
+
+    # Import settings
+    @property
+    def import_default_collection_name(self) -> str:
+        """Default name for imported scene collections."""
+        return self.get("import.default_collection_name", "Imported from Hardware")
+
+    @import_default_collection_name.setter
+    def import_default_collection_name(self, value: str) -> None:
+        self.set("import.default_collection_name", value)
+
+    @property
+    def import_auto_skip_identical(self) -> bool:
+        """Whether to automatically skip modes that match local/official fingerprint."""
+        return self.get("import.auto_skip_identical", True)
+
+    @import_auto_skip_identical.setter
+    def import_auto_skip_identical(self, value: bool) -> None:
+        self.set("import.auto_skip_identical", value)
+
+    @property
+    def import_modified_to_custom(self) -> bool:
+        """Whether to import modified versions to Custom/V2 instead of V2."""
+        return self.get("import.modified_to_custom", True)
+
+    @import_modified_to_custom.setter
+    def import_modified_to_custom(self, value: bool) -> None:
+        self.set("import.modified_to_custom", value)

@@ -32,6 +32,8 @@
 - Help overlay (? key) with keyboard shortcuts reference
 - Recent Grabs viewer with selection, deletion, and drag-to-Finder support
 - **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
+- **Hardware import** - Import scenes and modes from hardware with smart reconciliation
+- **Mode Registry** - Tracks mode sources and fingerprints for deduplication
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -107,6 +109,14 @@ Connect to real EYESY hardware to push scenes and modes directly from the emulat
 | Push Scenes + Modes to Hardware | Upload scenes and any missing modes |
 | Backup Scenes from Hardware | Download Scenes.csv from device |
 | Backup Scenes + Modes from Hardware | Download Scenes.csv and all mode folders |
+| Import Scenes from Hardware... | Import scenes only (warns about missing modes) |
+| Import Scenes + Modes from Hardware... | Full import with mode reconciliation wizard |
+
+### Menu: Hardware (Top-level)
+
+| Menu Item | Description |
+|-----------|-------------|
+| Sync Mode Database... | Sync mode hashes from GitHub and Patchstorage |
 
 ### Credentials
 
@@ -137,6 +147,130 @@ Default EYESY credentials: `music` / `music`
 
 - `hardware/base.py` - Abstract base class for connections
 - `hardware/v2_connection.py` - v2 SSH/SFTP implementation via Paramiko
+
+---
+
+## Hardware Import (New)
+
+Import scenes and modes from EYESY v2.3 hardware into the emulator with intelligent mode reconciliation.
+
+### Menu Items
+
+| Menu Item | Description |
+|-----------|-------------|
+| Import Scenes from Hardware... | Import scenes only (warns about missing modes) |
+| Import Scenes + Modes from Hardware... | Full import with mode reconciliation wizard |
+
+### Mode Reconciliation
+
+When importing modes, the system compares content fingerprints (SHA256 of main.py) to determine:
+
+| Status | Color | Meaning | Action |
+|--------|-------|---------|--------|
+| **Official** | Green | Matches fingerprint of downloaded official mode | Skip (already have it) |
+| **Modified** | Orange | Same name as official, different fingerprint | Import to Custom/V2 |
+| **Custom** | Blue | Not found in any official source | Import to Custom/V2 |
+| **Conflict** | Red | Local Custom/V2 already has this name | Ask user |
+| **Identical** | Gray | Exactly matches local mode | Skip (already have it) |
+
+### Import Workflow
+
+1. Connect to hardware via SSH
+2. Download Scenes.csv and scan all modes
+3. Compute fingerprints and compare against registry
+4. Show selection list with status badges
+5. User selects which modes to import
+6. Download selected modes to appropriate locations
+7. Create scene collection in Scene Manager
+
+### Files
+
+- `ui/hardware_import_dialog.py` - Import wizard dialog
+- `core/mode_registry.py` - Mode source tracking
+
+---
+
+## Mode Registry
+
+Tracks mode sources and content fingerprints for smart reconciliation.
+
+### Purpose
+
+- Detect if hardware mode matches official version (same fingerprint)
+- Track which modes came from GitHub vs Patchstorage vs hardware
+- Enable "is this downloaded?" detection without re-downloading
+- Recognize official C&G modes during hardware import (even if not downloaded locally)
+
+### Storage
+
+- **User registry**: `~/Library/Application Support/EYESY Emulator/mode_registry.json`
+- **Bundled DB**: `assets/official_modes_db.json` (173 official C&G mode hashes, shipped with app)
+
+### Data Model
+
+```python
+ModeEntry:
+    name: str           # "S - Circle Grid"
+    source: str         # "cg-github", "patchstorage", "hardware", "local", "custom"
+    source_id: str      # GitHub path or Patchstorage ID
+    os_version: str     # "v2" or "v3"
+    content_hash: str   # SHA256 fingerprint of main.py
+    local_path: str     # "V2/S - Circle Grid" or None (reference only)
+    registered_at: str  # ISO timestamp
+```
+
+### Source Types
+
+| Source | Meaning |
+|--------|---------|
+| `cg-github` | Critter & Guitari official GitHub repos |
+| `patchstorage` | Downloaded from Patchstorage.com |
+| `hardware` | Imported from EYESY hardware |
+| `local` | Local mode in V2/ or V3/ folders |
+| `custom` | Local mode in Custom/V2/ or Custom/V3/ |
+
+### Bundled Official Database
+
+The app ships with pre-computed SHA256 hashes for all 173 official C&G modes (65 v2 + 108 v3). This enables recognizing official modes during hardware import even if they haven't been downloaded locally.
+
+**Location:** `assets/official_modes_db.json` (included in app bundle)
+
+**Loading order:**
+1. On startup, `ModeRegistry` loads the bundled DB first
+2. Bundled entries have `local_path: null` (reference-only, not downloaded)
+3. User's registry from Application Support is loaded next
+4. User entries (with `local_path` set) represent actually downloaded modes
+
+**Why this matters for distribution:**
+- New users can import from EYESY hardware immediately
+- Hardware import recognizes official C&G modes without downloading them first
+- Modified modes on hardware are correctly identified (same name, different hash)
+
+**Regenerate bundled database:**
+```bash
+python scripts/generate_official_db.py
+```
+
+**Sync from sources (in app):**
+Menu: Hardware > Sync Mode Database...
+
+**When to regenerate:** Before releases, if Critter & Guitari updates their official modes on GitHub.
+
+### Filesystem Sync
+
+The registry automatically syncs with the filesystem to detect new local modes:
+- On app startup
+- On Cmd+R (Refresh Modes)
+- Before hardware import dialogs
+
+Stale entries (modes that no longer exist locally) are automatically removed.
+
+### Integration
+
+- **GitHub browser**: Registers modes after download with `source="cg-github"`
+- **Patchstorage browser**: Registers modes after download with `source="patchstorage"`
+- **Hardware import**: Compares against registry to detect official/modified/custom
+- **Startup**: Loads bundled DB, syncs with filesystem
 
 ---
 
@@ -322,6 +456,190 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-25, Part 2)
+
+### Mode Manager
+
+Replaced the Mode Browser with a full-featured **Mode Manager** for browsing, selecting, and managing local modes.
+
+**Menu:** View > Mode Manager... (Cmd+B)
+
+**Features:**
+- OS version indicator (shows current V2/V3)
+- Search filter by mode name
+- Source filter dropdown: All Sources / C&G GitHub / Patchstorage / Custom
+- Multi-select with ExtendedSelection (Shift+click for range, Cmd+click for multiple)
+- Source badges with color coding (GitHub=green, Patchstorage=blue, Custom=purple)
+- Error indicators (red text with ⚠ for modes that failed to load)
+- Selection persistence across filters (tracked by mode index)
+- Scene dependency checking before removal
+
+**Buttons:**
+| Button | Behavior |
+|--------|----------|
+| Load: \<mode name\> | Loads selected mode (enabled when exactly 1 selected) |
+| Open in Finder | Reveals selected mode folder(s) in Finder |
+| Remove X Mode(s) | Deletes with confirmation, warns about scenes using the mode |
+| Select All / Select None | Bulk selection helpers |
+| Close | Closes dialog |
+
+**Remove button styling:** Red background (#c0392b) with white text for accessibility (not pink text on grey).
+
+**Files modified:**
+- `ui/qt_window.py` - `ModeManagerDialog` class (replaced `ModeBrowserDialog`)
+- `core/mode_registry.py` - Added `get_local_mode()`, `remove_local_mode()` methods
+
+### Sync Mode Database Dialog UI
+
+Redesigned the Sync Mode Database dialog for cleaner visual hierarchy.
+
+**Changes:**
+- Removed QGroupBox containers
+- Horizontal stats layout (modes count inline with source name)
+- Better spacing (16px between sections, 20px margins)
+- Inline speed hints ("— fast" for GitHub, "— slower" for Patchstorage)
+- Color feedback after sync (green for success/new modes, red for errors)
+- Removed redundant completion popup (status shown inline)
+
+**File modified:** `ui/sync_official_db_dialog.py`
+
+### Patchstorage Browser Fixes
+
+**API reload after download:**
+- Previously, downloading a mode triggered a full API reload, clearing the list
+- Now updates `is_downloaded` flag locally and calls `_populate_list()` instead of `_fetch_modes()`
+- Same fix applied to `_remove_selected()`
+
+**Selection highlight bleeding:**
+- Issue: Blue selection background bled into adjacent rows after filtering
+- Root cause: `RichTextDelegate.sizeHint()` returned variable heights based on content
+- Fix: Changed to fixed row height (26px) for consistent sizing
+
+**Files modified:** `ui/patchstorage_browser.py`
+
+### Scene Manager Missing Mode Warnings
+
+Added visual warnings in Scene Manager when scenes reference modes that have been removed or are not downloaded.
+
+**Features:**
+- **Banner warning** at top of dialog summarizing missing modes and affected scene count
+- **Individual scene indicators** - Mode name shown in red with "⚠ Missing" badge
+- **"Remove Missing" button** - Removes all scenes with missing modes from selected collection
+- Only active when mode list is available (passed from mode_loader)
+
+**Styling:**
+- Banner: amber background (#5a3a00) with yellow text (#ffcc00), centered text, compact height
+- Missing mode text: coral red (#ff6b6b) with warning indicator
+- Remove Missing button: yellow text (#ffcc00) when enabled
+
+**Files modified:** `ui/qt_window.py`
+- Added `mode_names` parameter to `SceneManagerDialog`
+- Added `_check_missing_modes()` to scan all collections
+- Added `_is_mode_missing()` helper
+- Added `_remove_missing_scenes()` to bulk remove broken scenes
+- Updated `_create_scene_widget()` to show missing indicator
+- Updated `_update_scene_buttons()` to enable Remove Missing button
+
+### Scene Manager Collection List Fix
+
+Fixed selection highlight not covering full text when collection names wrap to multiple lines.
+
+**Problem:** Collections with long names (e.g., "Imported from Hardware [v2] - 100 scenes") would wrap to two lines, but selection highlight only covered the first line.
+
+**Solution:** Created `VariableHeightRichTextDelegate` that calculates item height based on actual text content instead of using fixed row height.
+
+**Files modified:** `ui/qt_window.py`
+- Added `VariableHeightRichTextDelegate` class
+- Updated collection list to use variable height delegate
+- Enabled word wrap on collection list
+
+### SMPTE Color Bars Fallback Display
+
+Replaced the plain "EYESY Emulator - Press Cmd+B for modes" text on blue background with classic SMPTE color bars test pattern when no mode is loaded or mode has error.
+
+**Pattern drawn with pygame (no external assets):**
+- Top section (67%): 7 main color bars - Gray, Yellow, Cyan, Green, Magenta, Red, Blue
+- Middle section (8%): Reverse bars - Blue, Black, Magenta, Black, Cyan, Black, Gray
+- Bottom section (25%): PLUGE reference pattern with -I, White, +Q, and black level gradients
+
+**Files modified:** `ui/qt_window.py`
+- Added `_draw_smpte_bars()` method
+- Updated fallback display to call SMPTE bars
+
+### OSD Trigger Threshold
+
+Added Trigger Threshold to the OSD overlay, draggable like Input Gain.
+
+**Display:**
+- Shows after "Trigger Src" as "Trig Thresh: XX%"
+- Dimmed (gray) when trigger source is not "Audio Level"
+- Highlights yellow while dragging
+- Values positioned naturally after labels (not column-aligned)
+
+**Mouse interaction:**
+- Draggable when trigger source is "Audio Level"
+- Cursor changes to vertical resize on hover
+- Drag sensitivity: 200px vertical = 0-100% range
+- Updates `audio_manager.trigger_threshold` and saves to settings
+
+**Files modified:** `ui/qt_window.py`
+- Added `_threshold_rect`, `_hovering_threshold`, `_dragging_threshold` state
+- Updated OSD rendering with threshold display
+- Updated mouse handlers for threshold dragging
+
+### Audio Settings Dialog Cleanup
+
+Simplified the Audio Settings dialog for visual consistency.
+
+**Changes:**
+- Input Gain now uses slider + label (was slider + spinbox with incrementer)
+- Both Input Gain and Trigger Threshold use identical layout
+- Both display as percentage (e.g., "100%" not "1.00")
+- Reduced excess spacing between rows with `setContentsMargins(0, 0, 0, 0)`
+
+**Files modified:** `ui/qt_window.py`
+- Simplified `AudioSettingsDialog` gain controls
+- Unified callback pattern for gain and threshold
+
+---
+
+## Recent Changes (Session 2026-01-25)
+
+### Hardware Import Feature
+
+Added ability to import scenes and modes from EYESY v2.3 hardware into the emulator.
+
+**New Menu Items (Hardware > EYESY OS v2.3):**
+- Import Scenes from Hardware... - Quick import of scenes only
+- Import Scenes + Modes from Hardware... - Full import with mode reconciliation wizard
+
+**Mode Registry:**
+- New `core/mode_registry.py` - Tracks mode sources and SHA256 fingerprints
+- Registers modes when downloading from GitHub/Patchstorage
+- Enables detection of official vs modified vs custom modes during hardware import
+
+**Import Workflow:**
+1. Connect to hardware via SSH
+2. Scan all modes and compute fingerprints
+3. Compare against registry to determine status (Official/Modified/Custom/Identical)
+4. Show selection wizard with status badges
+5. User cherry-picks which modes to import
+6. Download to appropriate locations (V2/ for official, Custom/V2/ for modified/custom)
+7. Create scene collection in Scene Manager
+
+**Files created:**
+- `core/mode_registry.py` - Mode tracking and fingerprint comparison
+- `ui/hardware_import_dialog.py` - Multi-step import wizard
+
+**Files modified:**
+- `ui/qt_window.py` - Import menu items and handlers, registry integration
+- `ui/github_browser.py` - Register downloaded modes
+- `ui/patchstorage_browser.py` - Register downloaded modes
+- `hardware/v2_connection.py` - Added `get_mode_main_py()` for remote content fetch
+- `config/settings.py` - Added import preferences
 
 ---
 

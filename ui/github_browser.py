@@ -5,8 +5,11 @@ import urllib.request
 import urllib.error
 import urllib.parse
 from pathlib import Path
-from typing import List, Dict, Optional, Set
+from typing import List, Dict, Optional, Set, TYPE_CHECKING
 from dataclasses import dataclass
+
+if TYPE_CHECKING:
+    from core.mode_registry import ModeRegistry
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -94,9 +97,9 @@ class GitHubFetcher(QThread):
                 with urllib.request.urlopen(req, timeout=30) as response:
                     data = json.loads(response.read().decode('utf-8'))
 
-                # Filter for mode directories (start with S - or T -)
+                # Filter for mode directories (S/T/U prefix with dash)
                 for item in data:
-                    if item['type'] == 'dir' and (item['name'].startswith('S -') or item['name'].startswith('T -')):
+                    if item['type'] == 'dir' and item['name'].startswith(('S -', 'T -', 'U -', 'S- ', 'T- ', 'U- ')):
                         mode = GitHubMode(
                             name=item['name'],
                             path=item['path'],
@@ -134,10 +137,12 @@ class ModeDownloader(QThread):
     finished = pyqtSignal(int, int)  # success_count, fail_count
     error = pyqtSignal(str)
 
-    def __init__(self, modes: List[GitHubMode], modes_base_path: Path):
+    def __init__(self, modes: List[GitHubMode], modes_base_path: Path,
+                 registry: Optional['ModeRegistry'] = None):
         super().__init__()
         self._modes = modes
         self._modes_base_path = modes_base_path
+        self._registry = registry
 
     def run(self):
         success_count = 0
@@ -171,10 +176,23 @@ class ModeDownloader(QThread):
                     content = response.read()
 
                 # Save main.py
-                (mode_dir / 'main.py').write_bytes(content)
+                main_py_path = mode_dir / 'main.py'
+                main_py_path.write_bytes(content)
 
                 # Try to download any additional files (images, etc.)
                 self._download_extra_files(mode, repo, mode_dir)
+
+                # Register mode in the registry
+                if self._registry is not None:
+                    os_folder = 'V2' if mode.os_version == 'v2' else 'V3'
+                    self._registry.register_mode(
+                        name=mode.name,
+                        source="cg-github",
+                        source_id=mode.path,
+                        os_version=mode.os_version,
+                        local_path=f"{os_folder}/{mode.name}",
+                        main_py_path=main_py_path
+                    )
 
                 success_count += 1
 
@@ -239,10 +257,12 @@ class GitHubBrowserDialog(QDialog):
 
     modes_downloaded = pyqtSignal()  # Emitted when modes are downloaded
 
-    def __init__(self, os_version: str, modes_base_path: Path, parent=None):
+    def __init__(self, os_version: str, modes_base_path: Path,
+                 registry: Optional['ModeRegistry'] = None, parent=None):
         super().__init__(parent)
         self._initial_os_version = os_version  # Keep for reference but not used for default
         self._modes_base_path = modes_base_path
+        self._registry = registry
         self._modes: List[GitHubMode] = []
         self._fetcher: Optional[GitHubFetcher] = None
         self._downloader: Optional[ModeDownloader] = None
@@ -580,7 +600,7 @@ class GitHubBrowserDialog(QDialog):
         self._progress_bar.setValue(0)
 
         # Start download
-        self._downloader = ModeDownloader(selected_modes, self._modes_base_path)
+        self._downloader = ModeDownloader(selected_modes, self._modes_base_path, self._registry)
         self._downloader.progress.connect(self._on_download_progress)
         self._downloader.finished.connect(self._on_download_finished)
         self._downloader.error.connect(self._on_download_error)
@@ -608,6 +628,10 @@ class GitHubBrowserDialog(QDialog):
         # Re-enable UI
         self._set_ui_enabled(True)
         self._progress_bar.setVisible(False)
+
+        # Save registry if modes were registered
+        if self._registry is not None and success_count > 0:
+            self._registry.save()
 
         if fail_count == 0:
             self._status_label.setText(f"Downloaded {success_count} modes successfully!")

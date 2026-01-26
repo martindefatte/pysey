@@ -9,8 +9,11 @@ import urllib.error
 import urllib.parse
 import zipfile
 from pathlib import Path
-from typing import List, Optional, Set
+from typing import List, Optional, Set, TYPE_CHECKING
 from dataclasses import dataclass
+
+if TYPE_CHECKING:
+    from core.mode_registry import ModeRegistry
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -25,14 +28,11 @@ from PyQt6.QtGui import QTextDocument, QPalette, QAbstractTextDocumentLayout
 class RichTextDelegate(QStyledItemDelegate):
     """Custom delegate for rendering rich text (HTML) in list items."""
 
+    ROW_HEIGHT = 26  # Fixed row height for consistency
+
     def paint(self, painter, option, index):
         options = QStyleOptionViewItem(option)
         self.initStyleOption(options, index)
-
-        # Get the text and create a document
-        doc = QTextDocument()
-        doc.setHtml(options.text)
-        doc.setTextWidth(options.rect.width())
 
         # Clear text from options so default painting doesn't draw it
         options.text = ""
@@ -41,14 +41,16 @@ class RichTextDelegate(QStyledItemDelegate):
         style = options.widget.style() if options.widget else QStyle()
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, options, painter, options.widget)
 
-        # Calculate text position
-        text_rect = style.subElementRect(
-            QStyle.SubElement.SE_ItemViewItemText, options, options.widget
-        )
+        # Get the text and create a document
+        doc = QTextDocument()
+        doc.setHtml(index.data(Qt.ItemDataRole.DisplayRole) or "")
+
+        # Use the full item rect with small padding
+        text_rect = option.rect.adjusted(4, 2, -4, -2)
+        doc.setTextWidth(text_rect.width())
 
         painter.save()
         painter.translate(text_rect.topLeft())
-        painter.setClipRect(QRect(0, 0, text_rect.width(), text_rect.height()))
 
         # Draw the rich text
         ctx = QAbstractTextDocumentLayout.PaintContext()
@@ -60,13 +62,8 @@ class RichTextDelegate(QStyledItemDelegate):
         painter.restore()
 
     def sizeHint(self, option, index):
-        options = QStyleOptionViewItem(option)
-        self.initStyleOption(options, index)
-
-        doc = QTextDocument()
-        doc.setHtml(options.text)
-        doc.setTextWidth(options.rect.width() if options.rect.width() > 0 else 600)
-        return QSize(int(doc.idealWidth()), int(doc.size().height()))
+        # Use fixed row height to avoid inconsistent sizing after filtering
+        return QSize(option.rect.width() if option.rect.width() > 0 else 600, self.ROW_HEIGHT)
 
 
 # Patchstorage API configuration
@@ -272,12 +269,14 @@ class PatchstorageDownloader(QThread):
     finished = pyqtSignal(int, int, int)  # success_count, fail_count, skipped_count
     error = pyqtSignal(str)
 
-    def __init__(self, modes: List[PatchstorageMode], modes_base_path: Path):
+    def __init__(self, modes: List[PatchstorageMode], modes_base_path: Path,
+                 registry: Optional['ModeRegistry'] = None):
         super().__init__()
         self._modes = modes
         self._modes_base_path = modes_base_path
         self._v2_path = modes_base_path / 'V2'
         self._v3_path = modes_base_path / 'V3'
+        self._registry = registry
 
     def run(self):
         success_count = 0
@@ -393,6 +392,18 @@ class PatchstorageDownloader(QThread):
 
             # Copy mode folder to target
             shutil.copytree(mode_folder, target_path)
+
+            # Register mode in the registry
+            if self._registry is not None:
+                os_folder = 'V2' if os_version == 'v2' else 'V3'
+                self._registry.register_mode(
+                    name=safe_name,
+                    source="patchstorage",
+                    source_id=str(mode.id),
+                    os_version=os_version,
+                    local_path=f"{os_folder}/{safe_name}",
+                    main_py_path=target_path / 'main.py'
+                )
 
             return "success"
 
@@ -516,7 +527,8 @@ class PatchstorageBrowserDialog(QDialog):
 
     modes_downloaded = pyqtSignal()  # Emitted when modes are downloaded
 
-    def __init__(self, modes_base_path: Path, settings=None, parent=None):
+    def __init__(self, modes_base_path: Path, settings=None,
+                 registry: Optional['ModeRegistry'] = None, parent=None):
         super().__init__(parent)
         self._modes_base_path = modes_base_path
         self._local_modes_path_v2 = modes_base_path / 'V2'
@@ -526,6 +538,7 @@ class PatchstorageBrowserDialog(QDialog):
         self._downloader: Optional[PatchstorageDownloader] = None
         self._detector: Optional[OSVersionDetector] = None
         self._settings = settings
+        self._registry = registry
 
         # Load OS detection cache from settings
         self._os_cache: dict = {}
@@ -959,12 +972,18 @@ class PatchstorageBrowserDialog(QDialog):
             shutil.rmtree(mode_path)
             removed += 1
 
-        # Update status and refresh
+        # Update is_downloaded flags locally (no API call needed)
+        removed_names = {mode.name for mode, _ in mode_paths}
+        for mode in self._modes:
+            if mode.name in removed_names:
+                mode.is_downloaded = False
+
+        # Update status and refresh display
         self._status_label.setText(f"Removed {removed} mode(s)")
         self._status_label.setStyleSheet("color: green;")
 
-        # Refresh to update is_downloaded flags
-        self._fetch_modes()
+        # Repopulate list with updated data (no API call)
+        self._populate_list()
 
         # Notify main window to rescan modes
         self.modes_downloaded.emit()
@@ -1005,7 +1024,7 @@ class PatchstorageBrowserDialog(QDialog):
         self._progress_bar.setValue(0)
 
         # Start download
-        self._downloader = PatchstorageDownloader(selected_modes, self._modes_base_path)
+        self._downloader = PatchstorageDownloader(selected_modes, self._modes_base_path, self._registry)
         self._downloader.progress.connect(self._on_download_progress)
         self._downloader.finished.connect(self._on_download_finished)
         self._downloader.error.connect(self._on_download_error)
@@ -1035,6 +1054,10 @@ class PatchstorageBrowserDialog(QDialog):
         self._set_ui_enabled(True)
         self._progress_bar.setVisible(False)
 
+        # Save registry if modes were registered
+        if self._registry is not None and success_count > 0:
+            self._registry.save()
+
         if fail_count == 0 and skipped_count == 0:
             self._status_label.setText(f"Downloaded {success_count} modes successfully!")
             self._status_label.setStyleSheet("color: green;")
@@ -1049,11 +1072,27 @@ class PatchstorageBrowserDialog(QDialog):
             )
             self._status_label.setStyleSheet("color: orange;")
 
-        # Refresh the list
-        self._fetch_modes()
+        # Update is_downloaded flags locally for successfully downloaded modes
+        # We need to check which modes now exist locally
+        existing_modes = self._get_existing_modes()
+        for mode in self._modes:
+            mode.is_downloaded = mode.name in existing_modes
+
+        # Repopulate list with updated data (no API call)
+        self._populate_list()
 
         # Emit signal to refresh main window
         self.modes_downloaded.emit()
+
+    def _get_existing_modes(self) -> Set[str]:
+        """Get names of modes already downloaded."""
+        existing = set()
+        for path in [self._local_modes_path_v2, self._local_modes_path_v3]:
+            if path.exists():
+                for item in path.iterdir():
+                    if item.is_dir() and (item / 'main.py').exists():
+                        existing.add(item.name)
+        return existing
 
     def _on_download_error(self, error: str):
         """Handle download error."""

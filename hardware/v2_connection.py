@@ -296,6 +296,32 @@ class V2HardwareConnection(HardwareConnection):
         except Exception:
             return False
 
+    def get_mode_main_py(self, mode_name: str) -> Optional[bytes]:
+        """Get the main.py content from a mode on hardware.
+
+        This is useful for computing content hashes without downloading
+        the entire mode folder.
+
+        Args:
+            mode_name: Name of mode folder on hardware.
+
+        Returns:
+            Bytes content of main.py, or None on error.
+        """
+        if not self.is_connected():
+            return None
+
+        try:
+            remote_path = f"{self.MODES_PATH}{mode_name}/main.py"
+            with self._sftp.file(remote_path, 'rb') as f:
+                return f.read()
+        except FileNotFoundError:
+            print(f"main.py not found for mode: {mode_name}")
+            return None
+        except Exception as e:
+            print(f"Failed to read main.py for {mode_name}: {e}")
+            return None
+
     def backup_mode(self, mode_name: str, local_dir: Path) -> bool:
         """Backup a single mode folder from hardware.
 
