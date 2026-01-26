@@ -162,42 +162,9 @@ This appends properly formatted credentials to the config file. Network connects
 
 ## Emulator Codebase Summary
 
-### Project Identity
-**EYESY Video Synthesizer Emulator** - macOS desktop app emulating EYESY hardware
-
-### Current Capabilities (Working)
-- Dual OS emulation (v2.1 ETC API, v3.1 Eyesy API)
-- Audio input (mic, virtual devices like BlackHole/Loopback)
-- Lock-free ring buffer for real-time audio
-- Mode hot reload (Cmd+R)
-- GitHub mode downloader (official C&G repos)
-- Patchstorage browser (community modes with OS auto-detection)
-- Full scene system matching hardware terminology
-- MIDI controller support
-- Ableton Link tempo sync (optional)
-- Native macOS Qt window with menus
-
-### Architecture
-```
-main_qt.py (entry)
-├── core/emulator.py          # Main orchestrator
-├── os_layer/os_v2.py         # ETC class (v2 modes)
-├── os_layer/os_v3.py         # Eyesy class (v3 modes)
-├── audio/manager.py          # Audio coordination
-├── audio/ring_buffer.py      # Lock-free SPSC queue
-├── controllers/              # Keyboard, mouse, MIDI
-├── ui/qt_window.py           # Main Qt window
-├── ui/github_browser.py      # Official mode downloader
-├── ui/patchstorage_browser.py # Community mode browser
-├── ui/scene_manager.py       # Scene collections
-└── config/settings.py        # JSON persistence
-```
-
-### What the Emulator Does NOT Have
-- **No web interface** - It's a desktop app with Qt menus
-- No browser/web editor
-- No `eyesy.local` equivalent
-- No direct file system browsing UI (only mode folder access)
+> **See [CLAUDE.md](/CLAUDE.md)** for current emulator capabilities, architecture, and changelog.
+>
+> Key difference from hardware: The emulator is a **desktop Qt app** with native menus — no web interface, no `eyesy.local` equivalent.
 
 ---
 

@@ -207,9 +207,10 @@ class QtEmulator:
         self._os_version = version
         self.settings.os_version = version
 
-        # Preserve knob values and screen
+        # Preserve knob values, screen, and resolution
         knob_values = [self._os.get_knob(i) for i in range(1, 6)]
         screen = self._os.screen
+        xres, yres = self._os.xres, self._os.yres
 
         # Create new OS instance
         self._os = create_os(version)
@@ -218,6 +219,9 @@ class QtEmulator:
         # Restore knob values
         for i, value in enumerate(knob_values, 1):
             self._os.set_knob(i, value)
+
+        # Restore resolution
+        self._os.set_resolution(xres, yres)
 
         # Set up meta-mode support on new OS instance
         if hasattr(self._os, 'mode_names'):

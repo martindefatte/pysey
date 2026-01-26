@@ -358,6 +358,10 @@ class V2HardwareConnection(HardwareConnection):
         local_path.mkdir(parents=True, exist_ok=True)
 
         for item in self._sftp.listdir(remote_path):
+            # Skip Python cache directories and compiled files
+            if item == '__pycache__' or item.endswith('.pyc'):
+                continue
+
             remote_item = f"{remote_path}/{item}"
             local_item = local_path / item
 

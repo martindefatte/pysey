@@ -17,9 +17,9 @@
 
 ## Key Finding: v2 and v3 Modes Are NOT Cross-Compatible
 
-Modes written for OS v2.x will **not run** on OS v3.x and vice versa due to different API class names and attributes.
+Modes written for OS v2.3 will **not run** on OS v3.1 and vice versa due to different API class names and attributes.
 
-| Aspect | OS v2.x (ETC) | OS v3.x (Eyesy) |
+| Aspect | OS v2.3 (ETC) | OS v3.1 (Eyesy) |
 |--------|---------------|-----------------|
 | **Class name** | `ETC` | `Eyesy` |
 | **Variable in draw()** | `etc` | `eyesy` |

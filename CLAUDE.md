@@ -11,7 +11,7 @@
 
 ---
 
-## Current State (2026-01-25)
+## Current State (2026-01-26)
 
 ### What Works
 - Core emulator loop at 30 FPS
@@ -21,6 +21,8 @@
   - Exponential gain curve (200% = 4x actual) matches hardware sensitivity
 - Keyboard controls with comprehensive shortcuts
 - **MIDI controller support** - tested with Akai LPK25 and LPD8
+  - OS-specific CC mappings (v2: CC 21-25, v3: CC 20-24)
+  - Configurable CC assignments via Controllers > MIDI CC Settings
 - Native macOS menu bar (Qt-based)
 - Mode browser and GitHub downloader for official C&G modes (including subdirectories)
 - Patchstorage browser for community-contributed modes (auto-detects OS version)
@@ -36,11 +38,20 @@
 - **Mode Registry** - Tracks mode sources and fingerprints for deduplication
 - **Scene editing** - Edit knob values and persist toggle for saved scenes
 - **User knob priority** - User adjustments override mode-set knob values (matches hardware)
+- **Color Palettes (v3)** - 12 built-in cosine wave palettes, fg/bg palette selection
+- **Palette Editor (v3)** - Visual tool for creating custom palettes (Cmd+Shift+P)
+- **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`)
+- **Video Resolution** - 5 configurable resolutions (both OS versions)
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
 - Ableton Link tempo sync (requires `pip install aalink`, see README)
-- v3 hardware connection (v2 is implemented, v3 is stubbed)
+
+### Hardware Connection Status
+- **v2 hardware** - Fully working (SSH enabled by default on device)
+- **v3 hardware** - Fully working after enabling SSH (see docs/hardware-connection.md)
+  - Tested: connection, list modes (103 found), backup scenes/modes
+  - Note: v3 uses `/sdcard/Modes/` not `/sdcard/Modes/Python/`
 
 ### Known Issues
 - Compiled app (`dist/EYESY Emulator.app`) is outdated - use dev mode
@@ -141,14 +152,20 @@ Default EYESY credentials: `music` / `music`
 
 | Aspect | v2 | v3 |
 |--------|----|----|
+| SSH | Enabled by default | **Disabled by default** (must enable manually) |
+| Hostname | `eyesy.local` (mDNS) | IP address only (from WiFi menu) |
+| Modes path | `/sdcard/Modes/Python/` | `/sdcard/Modes/` (no Python subfolder) |
 | Scenes storage | `/sdcard/Scenes.csv` | `/sdcard/Scenes/` folder |
 | Scene format | CSV (Mode,K1,K2,K3,K4,K5,Persist) | JSON per scene folder |
-| Implementation | Complete | Stubbed (not yet implemented) |
+| Implementation | Complete | Basic (connection + test working) |
+
+**Important:** v3 connection failure shows SSH enablement instructions. See `docs/hardware-connection.md`.
 
 ### Files
 
 - `hardware/base.py` - Abstract base class for connections
 - `hardware/v2_connection.py` - v2 SSH/SFTP implementation via Paramiko
+- `hardware/v3_connection.py` - v3 SSH/SFTP implementation (different modes path)
 
 ---
 
@@ -495,6 +512,186 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-26) - OS v3.1 Full Implementation
+
+This session completed the full OS v3.1 implementation plan (Phases 1-7).
+
+### Phase 1: Color Palettes (v3 only)
+
+Implemented cosine wave color palette system matching EYESY v3 hardware.
+
+**Features:**
+- 12 built-in palettes matching hardware presets
+- Foreground and background palette selection
+- `color_picker()` uses foreground palette
+- `color_picker_bg()` uses background palette
+- `color_picker_lfo()` animated color sweep
+- Menu: View > Color Palette (v3 only)
+- Keyboard shortcuts: Shift+4 (fg palette), Shift+5 (bg palette)
+
+**Files created:**
+- `core/palette_loader.py` - Palette loading and cosine color formula
+
+**Files modified:**
+- `os_layer/os_v3.py` - Palette integration, color_picker methods
+- `ui/qt_window.py` - Palette menus and keyboard handlers
+
+### Phase 2: Stereo Audio (v3 only)
+
+Verified stereo audio support for v3 modes.
+
+**Features:**
+- `eyesy.audio_in` - Left channel (100 samples)
+- `eyesy.audio_in_r` - Right channel (100 samples)
+- Stereo-aware `update_audio()` in OS v3
+
+### Phase 3: v3 Scene Format
+
+Extended scene system with palette support.
+
+**Features:**
+- `fg_palette` and `bg_palette` fields in scenes
+- Scene export/import preserves palette settings
+- v3 folder format support (`scene-NNNN/scene.json`)
+
+**Files modified:**
+- `ui/scene_manager.py` - Added palette fields to Scene dataclass
+- `core/scene_export.py` - v3 format with palettes
+
+### Phase 4: v3 Hardware Connection
+
+Documented v3 hardware SSH requirements.
+
+**Key finding:** EYESY OS v3.1 has SSH disabled by default. Users must enable it manually via console.
+
+**Files created:**
+- `docs/hardware-connection.md` - Full guide including SSH enable steps
+
+### Phase 5: Resolution Options
+
+Added configurable video resolution for both OS versions.
+
+**Features:**
+- 5 resolution options: 640x480, 720x480, 800x600, 1280x720 (default), 1920x1080
+- Menu: View > Video Resolution
+- Resolution persists across sessions and OS switches
+- `eyesy.xres` and `eyesy.yres` reflect current resolution
+
+**Files modified:**
+- `os_layer/base.py` - `SUPPORTED_RESOLUTIONS` constant
+- `os_layer/os_v2.py`, `os_layer/os_v3.py` - Resolution support
+- `ui/qt_window.py` - Resolution menu and handlers
+- `config/settings.py` - `video_resolution_index` setting
+- `main_qt.py` - Resolution preservation on OS switch
+
+**Files created:**
+- `docs/video-resolution.md` - Resolution documentation
+
+### Phase 6: Palette Editor Tool
+
+Created visual tool for designing custom color palettes.
+
+**Features:**
+- Cosine wave visualization (RGB curves)
+- Per-channel sliders for a, b, c, d parameters
+- Real-time gradient preview
+- Randomize, Copy JSON, Load, Save functionality
+- Apply directly to emulator
+
+**Menu:** View > Palette Editor... (Cmd+Shift+P)
+
+**Files created:**
+- `ui/palette_editor.py` - `PaletteEditorDialog`, `CosineWaveWidget`, `GradientPreviewWidget`
+
+**Files created:**
+- `docs/color-palettes.md` - Palette system documentation
+
+### Phase 7: MIDI CC Configuration
+
+Implemented OS-specific MIDI CC settings.
+
+**Features:**
+- Separate CC mappings for v2 and v3
+- v2 defaults: CC 21-25 (matches hardware)
+- v3 defaults: CC 20-24 (configurable)
+- v3-only controls: auto_clear, fg_palette, bg_palette CC mappings
+- Settings dialog shows OS-specific options
+- CC mappings auto-update when switching OS versions
+
+**Menu:** Controllers > MIDI CC Settings...
+
+**Files modified:**
+- `config/settings.py` - `midi_cc_v2` and `midi_cc_v3` sections, OS-specific methods
+- `ui/qt_window.py` - `MIDICCSettingsDialog` with OS awareness
+- `controllers/manager.py` - CC map parameter support
+
+**Files created:**
+- `docs/midi-configuration.md` - MIDI setup guide
+
+### Additional: v3 Palette Menu Visibility
+
+Restricted Color Palette menu and Palette Editor to v3 only.
+
+**Implementation:**
+- `_palette_menu.menuAction().setVisible(is_v3)` hides menu entirely in v2
+- `_palette_editor_action.setVisible(is_v3)` hides menu item in v2
+
+### Additional: Keyboard Shortcut Fix
+
+Fixed Shift+4/Shift+5 palette cycling shortcuts.
+
+**Issue:** Qt sends `Qt.Key.Key_Dollar` for Shift+4, not `Qt.Key.Key_4` with ShiftModifier.
+
+**Fix:** Changed key detection to check for `Qt.Key.Key_Dollar` and `Qt.Key.Key_Percent`.
+
+### v3 Hardware Connection Testing
+
+Tested actual v3 hardware connection and discovered path differences.
+
+**Issue:** v3 uses `/sdcard/Modes/` not `/sdcard/Modes/Python/` like v2.
+
+**Fix:** Updated `hardware/v3_connection.py`:
+```python
+MODES_PATH = "/sdcard/Modes/"  # v3 has no Python subfolder
+```
+
+**Improved error messages:**
+- Connection failure for v3 now shows SSH enablement instructions
+- Error message uses `setText()` + `setInformativeText()` for better visual hierarchy
+- Shows correct modes path for each OS version
+
+### Hardware Backup Improvements
+
+Added filtering to skip Python cache files during backup.
+
+**Files modified:** `hardware/v2_connection.py`, `hardware/v3_connection.py`
+
+**Filter added to `_download_directory()`:**
+```python
+if item == '__pycache__' or item.endswith('.pyc'):
+    continue
+```
+
+### Menu Reorganization
+
+Moved "Sync Mode Database..." from Hardware menu to File menu.
+
+**New location:** File menu, after "Browse Patchstorage..."
+
+**Rationale:** Groups all mode download/sync operations together.
+
+### Documentation Updates
+
+Created comprehensive documentation in `docs/` folder:
+- `docs/hardware-connection.md` - Hardware SSH setup, v2/v3 differences, CLI commands
+- `docs/color-palettes.md` - Palette system, editor, JSON format
+- `docs/midi-configuration.md` - MIDI controller setup, CC mapping
+- `docs/video-resolution.md` - Resolution options
+
+Updated README.md with new features and documentation links.
 
 ---
 

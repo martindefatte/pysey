@@ -8,19 +8,26 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 
 ## Features
 
-- **Full EYESY compatibility** - Runs official v2.1 and v3.1 modes unmodified
+- **Full EYESY compatibility** - Runs official v2.3 and v3.1 modes unmodified
 - **Audio reactive** - Responds to microphone, audio interfaces, or system audio
 - **Native macOS menus** - Full menu bar with keyboard shortcuts
 - **Multiple control modes** - Keyboard, mouse, MIDI controllers
 - **Hardware-accurate knobs** - User adjustments always override mode-set values
-- **Hot reload** - Edit modes and reload without restarting (press R)
+- **Hot reload** - Edit modes and reload without restarting (Cmd+R)
 - **Virtual audio support** - Route Spotify, browsers, DAWs via Loopback/BlackHole
 - **GitHub mode browser** - Download official C&G modes directly from the app
 - **Patchstorage browser** - Download community-contributed modes from Patchstorage.com
 - **Mode Manager** - Browse, search, filter, and remove local modes (Cmd+B)
-- **Scene system** - Save and load complete visual states (mode + knobs + persist)
+- **Scene system** - Save and load complete visual states (mode + knobs + persist + palettes)
 - **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
 - **On-screen displays** - Status OSD (Tab) and keyboard shortcuts help (?)
+
+### OS v3.1 Exclusive Features
+
+- **Color Palettes** - 12 built-in cosine wave palettes + custom palette editor
+- **Stereo Audio** - Separate left/right audio channels (`eyesy.audio_in`, `eyesy.audio_in_r`)
+- **Palette Editor** - Visual tool for creating custom color palettes (Cmd+Shift+P)
+- **Configurable MIDI CC** - Customize which CC numbers control each knob
 
 ---
 
@@ -56,7 +63,7 @@ python main_qt.py --test-signal sine
 # Run with specific audio device
 python main_qt.py --audio-device "Loopback Audio"
 
-# Run with OS v2.1 instead of v3.1
+# Run with OS v2.3 instead of v3.1
 python main_qt.py --os v2
 
 # List available audio devices
@@ -153,14 +160,15 @@ eyesy-synth-v2-emulator/
 │   ├── emulator.py      # Main loop orchestration
 │   ├── mode_loader.py   # Dynamic Python module loading
 │   ├── mode_registry.py # Mode source tracking and fingerprints
-│   └── scene_export.py  # v2 CSV and v3 folder import/export
+│   ├── scene_export.py  # v2 CSV and v3 folder import/export
+│   └── palette_loader.py # Color palette loading (v3)
 ├── hardware/
 │   ├── base.py          # Abstract hardware connection
 │   └── v2_connection.py # EYESY v2.3 SSH/SFTP connection
 ├── os_layer/
 │   ├── base.py          # Abstract OS API
-│   ├── os_v2.py         # ETC class (v2.1 modes)
-│   └── os_v3.py         # Eyesy class (v3.1 modes)
+│   ├── os_v2.py         # ETC class (v2.3 modes)
+│   └── os_v3.py         # Eyesy class (v3.1 modes, palettes, stereo)
 ├── audio/
 │   ├── manager.py       # Audio source coordination
 │   └── ring_buffer.py   # Lock-free buffer (real-time safe)
@@ -170,11 +178,17 @@ eyesy-synth-v2-emulator/
 │   ├── github_browser.py # GitHub mode downloader
 │   ├── patchstorage_browser.py # Patchstorage community browser
 │   ├── scene_manager.py # Scene data models and manager
+│   ├── palette_editor.py # Visual palette editor (v3)
 │   └── hardware_import_dialog.py # Hardware import wizard
 ├── config/
 │   └── settings.py      # JSON settings persistence
+├── docs/                # Documentation
+│   ├── hardware-connection.md
+│   ├── color-palettes.md
+│   ├── midi-configuration.md
+│   └── video-resolution.md
 ├── modes/               # Mode storage
-│   ├── V2/              # OS v2.1 modes
+│   ├── V2/              # OS v2.3 modes
 │   ├── V3/              # OS v3.1 modes
 │   └── Custom/          # User custom modes
 ├── requirements.txt
@@ -192,7 +206,7 @@ Modes are organized by OS version:
 
 ```
 modes/
-├── V2/                      # OS v2.1 modes (ETC API)
+├── V2/                      # OS v2.3 modes (ETC API)
 │   ├── S - Audio Waveform/
 │   │   └── main.py
 │   └── T - Some Effect/
@@ -222,7 +236,7 @@ Or manually:
 git clone https://github.com/critterandguitari/EYESY_Modes_OSv3.git
 cp -r EYESY_Modes_OSv3/* modes/V3/
 
-# v2.1 modes
+# v2.3 modes
 git clone https://github.com/critterandguitari/EYESY_Modes_Pygame.git
 cp -r EYESY_Modes_Pygame/* modes/V2/
 ```
@@ -241,19 +255,25 @@ def setup(eyesy):
 def draw(eyesy):
     """Called every frame at 30 FPS (required)."""
     # Knobs: eyesy.knob1-5 (0.0 to 1.0)
-    # Audio: eyesy.audio_in (100 samples, numpy array)
+    # Audio: eyesy.audio_in (100 samples, left channel)
+    #        eyesy.audio_in_r (100 samples, right channel - v3 only)
     # Trigger: eyesy.trig (bool)
-    # Color: eyesy.color_picker(0.5) → (R, G, B)
-    # Screen: eyesy.screen (pygame.Surface, 1280x720)
+    # Color: eyesy.color_picker(0.5) → (R, G, B) from fg palette
+    #        eyesy.color_picker_bg(0.5) → (R, G, B) from bg palette
+    #        eyesy.color_picker_lfo(speed) → animated color
+    # Screen: eyesy.screen (pygame.Surface)
+    # Resolution: eyesy.xres, eyesy.yres
 
     level = abs(eyesy.audio_in).mean()
     color = eyesy.color_picker(eyesy.knob1)
     radius = int(50 + level * 300)
 
-    pygame.draw.circle(eyesy.screen, color, (640, 360), radius)
+    center_x = eyesy.xres // 2
+    center_y = eyesy.yres // 2
+    pygame.draw.circle(eyesy.screen, color, (center_x, center_y), radius)
 ```
 
-Press **R** to hot reload after editing.
+Press **Cmd+R** to hot reload after editing.
 
 ---
 
@@ -308,6 +328,8 @@ Triggers are momentary signals that modes can react to - spawning particles, cha
 | `Tab` | Toggle OSD overlay (status info) |
 | `?` | Toggle keyboard shortcuts help |
 | `P` | Toggle persist/trails (disables screen clear) |
+| `Shift+4` | Cycle foreground palette (v3 only) |
+| `Shift+5` | Cycle background palette (v3 only) |
 
 **OSD Overlay (Tab):** Shows current mode, knob values, input level, trigger state, gain, MIDI channel, scene, persist status, Link status, and MIDI notes grid.
 
@@ -346,6 +368,7 @@ Scenes store complete visual state: mode + all 5 knobs + persist + palette (v3).
 | `Cmd+B` | Open Mode Manager |
 | `Cmd+F` | Toggle fullscreen |
 | `Cmd+L` | Open Scene Manager |
+| `Cmd+Shift+P` | Open Palette Editor (v3 only) |
 
 ### General
 
@@ -395,6 +418,51 @@ Includes:
 - Hardware connection credentials
 
 Settings persist across sessions.
+
+---
+
+## Hardware Connection
+
+Push scenes and modes to real EYESY hardware via SSH.
+
+### EYESY v2.3
+
+Works out of the box:
+1. Connect EYESY to your WiFi network
+2. **Hardware > EYESY OS v2.3 > Test Connection**
+3. Default: `eyesy.local` with credentials `music`/`music`
+
+### EYESY v3.1
+
+**SSH is disabled by default on v3.** You must enable it first:
+
+1. Connect USB keyboard to EYESY
+2. Press `ESC` to exit video, then `Ctrl+Alt+F3` for console
+3. Login: `music` / `music`
+4. Run:
+   ```bash
+   sudo mount -o remount,rw /
+   sudo systemctl unmask ssh
+   sudo systemctl enable ssh
+   sudo systemctl start ssh
+   sudo reboot
+   ```
+5. Use IP address (from WiFi menu) instead of `eyesy.local`
+
+See [docs/hardware-connection.md](docs/hardware-connection.md) for full details.
+
+---
+
+## Documentation
+
+Detailed guides are available in the `docs/` folder:
+
+| Document | Description |
+|----------|-------------|
+| [Hardware Connection](docs/hardware-connection.md) | Connect to real EYESY hardware, SSH setup for v3 |
+| [Color Palettes](docs/color-palettes.md) | v3.1 palette system, palette editor |
+| [MIDI Configuration](docs/midi-configuration.md) | MIDI controller setup, CC mapping |
+| [Video Resolution](docs/video-resolution.md) | Resolution options and settings |
 
 ---
 

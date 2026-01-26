@@ -17,13 +17,26 @@ class EyesyOS(ABC):
     and methods to access audio, controls, and rendering surfaces.
     """
 
-    # Display constants
+    # Default display constants (can be changed via resolution setting)
     SCREEN_WIDTH = 1280
     SCREEN_HEIGHT = 720
+
+    # Supported resolutions (width, height, label)
+    SUPPORTED_RESOLUTIONS = [
+        (640, 480, "640x480 (4:3)"),
+        (720, 480, "720x480 (3:2)"),
+        (800, 600, "800x600 (4:3)"),
+        (1280, 720, "1280x720 (16:9) - Default"),
+        (1920, 1080, "1920x1080 (16:9)"),
+    ]
 
     def __init__(self):
         # Screen surface - modes draw to this
         self._screen: Optional[pygame.Surface] = None
+
+        # Resolution (can be changed via settings)
+        self._xres: int = self.SCREEN_WIDTH
+        self._yres: int = self.SCREEN_HEIGHT
 
         # Knob values (0.0 to 1.0)
         self._knob1: float = 0.5
@@ -127,6 +140,38 @@ class EyesyOS(ABC):
             return self.knob5
         return 0.5
 
+    # Resolution properties
+    @property
+    def xres(self) -> int:
+        """Screen width in pixels."""
+        return self._xres
+
+    @xres.setter
+    def xres(self, value: int) -> None:
+        self._xres = value
+
+    @property
+    def yres(self) -> int:
+        """Screen height in pixels."""
+        return self._yres
+
+    @yres.setter
+    def yres(self, value: int) -> None:
+        self._yres = value
+
+    def set_resolution(self, width: int, height: int) -> None:
+        """Set the display resolution.
+
+        Args:
+            width: Screen width in pixels
+            height: Screen height in pixels
+        """
+        self._xres = width
+        self._yres = height
+        # Update class constants for compatibility
+        EyesyOS.SCREEN_WIDTH = width
+        EyesyOS.SCREEN_HEIGHT = height
+
     @property
     @abstractmethod
     def audio_in(self) -> np.ndarray:
@@ -194,6 +239,25 @@ class EyesyOS(ABC):
         return self._frame_count
 
     @property
+    def fg_palette(self) -> int:
+        """Foreground palette index (v3 only, returns 0 for v2)."""
+        return 0
+
+    @property
+    def bg_palette(self) -> int:
+        """Background palette index (v3 only, returns 0 for v2)."""
+        return 0
+
+    @property
+    def palette_count(self) -> int:
+        """Number of available palettes (v3 only, returns 1 for v2)."""
+        return 1
+
+    def get_palette_name(self, index: int) -> str:
+        """Get palette name by index (v3 only, returns 'Default' for v2)."""
+        return "Default"
+
+    @property
     @abstractmethod
     def os_name(self) -> str:
         """Human-readable OS name."""
@@ -202,5 +266,5 @@ class EyesyOS(ABC):
     @property
     @abstractmethod
     def os_version(self) -> str:
-        """OS version string (e.g., 'v2.1', 'v3.1')."""
+        """OS version string (e.g., 'v2.3', 'v3.1')."""
         pass

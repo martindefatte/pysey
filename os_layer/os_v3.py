@@ -1,43 +1,30 @@
 """EYESY OS v3.1 implementation.
 
 This implements the Eyesy class API as used by OSv3 modes.
-Features: stereo audio, trig property, auto_clear, palette-based color picker, color_picker_lfo.
+Features: stereo audio, trig property, auto_clear, cosine palette color picker, color_picker_lfo.
 """
 import colorsys
 import math
+import random
+from pathlib import Path
 from typing import List, Tuple, Optional
 import numpy as np
 
 from .base import EyesyOS
 
-
-# Default color palettes matching EYESY v3
-DEFAULT_PALETTES = [
-    # Palette 0: Rainbow
-    [(255, 0, 0), (255, 127, 0), (255, 255, 0), (0, 255, 0),
-     (0, 0, 255), (75, 0, 130), (148, 0, 211)],
-    # Palette 1: Warm
-    [(255, 0, 0), (255, 69, 0), (255, 140, 0), (255, 165, 0),
-     (255, 215, 0), (255, 255, 0), (255, 250, 205)],
-    # Palette 2: Cool
-    [(0, 0, 128), (0, 0, 255), (0, 128, 255), (0, 255, 255),
-     (0, 255, 128), (0, 128, 128), (0, 64, 128)],
-    # Palette 3: Earth
-    [(101, 67, 33), (139, 90, 43), (160, 82, 45), (210, 180, 140),
-     (139, 119, 101), (85, 107, 47), (34, 139, 34)],
-    # Palette 4: Neon
-    [(255, 0, 255), (0, 255, 255), (255, 255, 0), (0, 255, 0),
-     (255, 0, 128), (128, 0, 255), (255, 128, 0)],
-    # Palette 5: Grayscale
-    [(0, 0, 0), (42, 42, 42), (85, 85, 85), (128, 128, 128),
-     (170, 170, 170), (213, 213, 213), (255, 255, 255)],
-    # Palette 6: Pastel
-    [(255, 182, 193), (255, 218, 185), (255, 255, 186), (186, 255, 201),
-     (186, 225, 255), (218, 186, 255), (255, 186, 243)],
-    # Palette 7: Cyberpunk
-    [(0, 0, 0), (255, 0, 128), (0, 255, 255), (255, 255, 0),
-     (128, 0, 255), (0, 255, 0), (255, 0, 255)],
-]
+# Import palette_loader directly to avoid circular import through core/__init__.py
+import importlib.util
+import os as _os
+_spec = importlib.util.spec_from_file_location(
+    "palette_loader",
+    _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "core", "palette_loader.py")
+)
+_palette_loader = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_palette_loader)
+CosineWavePalette = _palette_loader.CosineWavePalette
+cosine_color = _palette_loader.cosine_color
+get_default_palettes = _palette_loader.get_default_palettes
+load_palettes = _palette_loader.load_palettes
 
 
 class Eyesy(EyesyOS):
@@ -59,9 +46,10 @@ class Eyesy(EyesyOS):
         # Mode info (for loading assets from mode folder)
         self._mode_root: str = ""
 
-        # Color palettes
-        self._palettes: List[List[Tuple[int, int, int]]] = DEFAULT_PALETTES.copy()
-        self._palette_index: int = 0
+        # Color palettes (cosine wave format)
+        self._palettes: List[CosineWavePalette] = get_default_palettes()
+        self._fg_palette_index: int = 0  # Foreground palette (knob 4)
+        self._bg_palette_index: int = 0  # Background palette (knob 5)
 
         # MIDI clock
         self._midi_clk: int = 0
@@ -70,8 +58,9 @@ class Eyesy(EyesyOS):
         self._knob_seq: List[List[float]] = [[0.5] * 16 for _ in range(5)]
         self._seq_step: int = 0
 
-        # LFO state for color_picker_lfo
-        self._lfo_phase: float = 0.0
+        # LFO state for color_picker_lfo (v3 hardware behavior)
+        self._color_lfo_index: float = 0.0
+        self._color_lfo_inc: float = 0.0
 
     @property
     def audio_in(self) -> np.ndarray:
@@ -126,47 +115,126 @@ class Eyesy(EyesyOS):
         self._trig = value
 
     def color_picker(self, value: float, palette: Optional[int] = None) -> Tuple[int, int, int]:
-        """Get a color from the current palette.
+        """Get a color from the foreground palette using cosine wave interpolation.
 
         Args:
-            value: Position in palette (0.0 to 1.0), wraps around
-            palette: Optional palette index override
+            value: Position in palette (0.0 to 1.0)
+            palette: Optional palette index override (uses fg_palette if None)
+
+        Returns:
+            RGB tuple (0-255 each)
+        """
+        pal_idx = palette if palette is not None else self._fg_palette_index
+        pal_idx = pal_idx % len(self._palettes)
+
+        # Palette 0 ("Original") uses legacy v2-style algorithm
+        if pal_idx == 0:
+            return self._color_picker_original(value)
+
+        # All other palettes use cosine wave interpolation
+        return cosine_color(value % 1.0, self._palettes[pal_idx])
+
+    def _color_picker_original(self, value: float) -> Tuple[int, int, int]:
+        """Legacy v2-style color picker algorithm (for palette 0).
+
+        This matches the original EYESY v2.3 color_picker behavior:
+        - 0.00-0.02: Random black/white
+        - 0.02-0.04: Random greys
+        - 0.04-0.16: Discrete grey steps
+        - 0.16-0.96: Sine-wave rainbow
+        - 0.96-0.98: Full random colors
+        - 0.98-1.00: Random primary colors
+
+        Args:
+            value: Position (0.0 to 1.0)
 
         Returns:
             RGB tuple
         """
-        pal_idx = palette if palette is not None else self._palette_index
-        pal = self._palettes[pal_idx % len(self._palettes)]
+        c = float(value) % 1.0
 
-        # Map value to palette with interpolation
-        value = value % 1.0
-        pos = value * (len(pal) - 1)
-        idx = int(pos)
-        frac = pos - idx
+        # 0.00-0.02: Random black or white
+        color = (random.randrange(0, 2) * 255,) * 3
 
-        if idx >= len(pal) - 1:
-            return pal[-1]
+        # 0.02-0.04: Random grey
+        if c > 0.02:
+            rando = random.randrange(0, 255)
+            color = (rando, rando, rando)
 
-        # Interpolate between adjacent colors
-        c1 = pal[idx]
-        c2 = pal[idx + 1]
-        r = int(c1[0] + (c2[0] - c1[0]) * frac)
-        g = int(c1[1] + (c2[1] - c1[1]) * frac)
-        b = int(c1[2] + (c2[2] - c1[2]) * frac)
-        return (r, g, b)
+        # 0.04-0.16: Discrete grey steps
+        if c > 0.04:
+            color = (50, 50, 50)
+        if c > 0.06:
+            color = (100, 100, 100)
+        if c > 0.08:
+            color = (150, 150, 150)
+        if c > 0.10:
+            color = (150, 150, 150)
+        if c > 0.12:
+            color = (200, 200, 200)
+        if c > 0.14:
+            color = (250, 250, 250)
 
-    def color_picker_lfo(self, speed: float = 1.0, palette: Optional[int] = None) -> Tuple[int, int, int]:
-        """Get a color that cycles through the palette over time.
+        # 0.16-0.96: Sine-wave rainbow
+        if c > 0.16:
+            r = math.sin(c * 2 * math.pi) * 0.5 + 0.5
+            g = math.sin(c * 4 * math.pi) * 0.5 + 0.5
+            b = math.sin(c * 8 * math.pi) * 0.5 + 0.5
+            color = (int(r * 255), int(g * 255), int(b * 255))
+
+        # 0.96-0.98: Full random RGB
+        if c > 0.96:
+            color = (
+                random.randrange(0, 255),
+                random.randrange(0, 255),
+                random.randrange(0, 255)
+            )
+
+        # 0.98-1.00: Random primary colors (0 or 255 per channel)
+        if c > 0.98:
+            r = random.randrange(0, 2) * 255
+            g = random.randrange(0, 2) * 255
+            b = random.randrange(0, 2) * 255
+            color = (r, g, b)
+
+        return color
+
+    def color_picker_lfo(self, knob_val: float, inc_amt: float = 0.1) -> Tuple[int, int, int]:
+        """Get an animated color that sweeps through the palette using an LFO.
+
+        This matches EYESY v3.1 hardware behavior:
+        - Knob 0.0-0.5: Static color selection (lower half selects hue)
+        - Knob 0.5-1.0: LFO animation (upper half controls sweep speed)
+
+        The LFO sweeps up through the palette (0→1), then back down (1→0),
+        creating a continuous up-down motion.
 
         Args:
-            speed: LFO speed multiplier
-            palette: Optional palette index override
+            knob_val: Knob value (0.0 to 1.0), typically from knob 4
+            inc_amt: LFO rate multiplier (default 0.1)
 
         Returns:
             RGB tuple
         """
-        self._lfo_phase = (self._lfo_phase + speed * 0.01) % 1.0
-        return self.color_picker(self._lfo_phase, palette)
+        if knob_val <= 0.5:
+            # Lower half: static color selection
+            # Map 0.0-0.5 to full palette range 0.0-1.0
+            return self.color_picker((knob_val * 2) % 1.0)
+        else:
+            # Upper half: LFO animation
+            # Calculate increment based on knob position
+            self._color_lfo_inc = (knob_val - 0.5) * 2 * inc_amt
+
+            # Advance LFO index (0 to 2 range for up-down sweep)
+            self._color_lfo_index = (self._color_lfo_index + self._color_lfo_inc) % 2.0
+
+            # Convert to palette position (0→1→0 sweep)
+            if self._color_lfo_index <= 1.0:
+                # Ramping up: 0 to 1
+                return self.color_picker(self._color_lfo_index)
+            else:
+                # Ramping down: 1 to 0
+                return self.color_picker(2.0 - self._color_lfo_index)
 
     def hsv_to_rgb(self, h: float, s: float, v: float) -> Tuple[int, int, int]:
         """Convert HSV to RGB (utility method).
@@ -183,18 +251,46 @@ class Eyesy(EyesyOS):
         return (int(r * 255), int(g * 255), int(b * 255))
 
     @property
+    def fg_palette(self) -> int:
+        """Current foreground palette index."""
+        return self._fg_palette_index
+
+    @fg_palette.setter
+    def fg_palette(self, value: int) -> None:
+        self._fg_palette_index = value % len(self._palettes)
+
+    @property
+    def bg_palette(self) -> int:
+        """Current background palette index."""
+        return self._bg_palette_index
+
+    @bg_palette.setter
+    def bg_palette(self, value: int) -> None:
+        self._bg_palette_index = value % len(self._palettes)
+
+    @property
     def palette(self) -> int:
-        """Current palette index."""
-        return self._palette_index
+        """Current foreground palette index (alias for fg_palette)."""
+        return self._fg_palette_index
 
     @palette.setter
     def palette(self, value: int) -> None:
-        self._palette_index = value % len(self._palettes)
+        self._fg_palette_index = value % len(self._palettes)
 
     @property
-    def palettes(self) -> List[List[Tuple[int, int, int]]]:
+    def palettes(self) -> List[CosineWavePalette]:
         """All available palettes."""
         return self._palettes
+
+    @property
+    def palette_count(self) -> int:
+        """Number of available palettes."""
+        return len(self._palettes)
+
+    def get_palette_name(self, index: int) -> str:
+        """Get the name of a palette by index."""
+        idx = index % len(self._palettes)
+        return self._palettes[idx].name
 
     @property
     def midi_clk(self) -> int:
@@ -228,16 +324,7 @@ class Eyesy(EyesyOS):
         super().post_draw()
         self._trig = False
 
-    # v2-compatible APIs (official v3 modes use these)
-    @property
-    def xres(self) -> int:
-        """Screen width in pixels."""
-        return self.SCREEN_WIDTH
-
-    @property
-    def yres(self) -> int:
-        """Screen height in pixels."""
-        return self.SCREEN_HEIGHT
+    # xres/yres inherited from base class
 
     @property
     def mode_root(self) -> str:
@@ -248,15 +335,85 @@ class Eyesy(EyesyOS):
     def mode_root(self, value: str) -> None:
         self._mode_root = value
 
-    def color_picker_bg(self, value: float) -> None:
-        """Set background color for screen clear (v2-compatible API).
+    def color_picker_bg(self, value: float) -> Tuple[int, int, int]:
+        """Get background color from the background palette.
+
+        Uses the same cosine wave interpolation as color_picker(),
+        but with the background palette index.
 
         Args:
-            value: Hue position (0.0 to 1.0)
+            value: Position in palette (0.0 to 1.0)
+
+        Returns:
+            RGB tuple (also sets self._bg_color)
         """
-        h = value % 1.0
+        pal_idx = self._bg_palette_index % len(self._palettes)
+
+        # Palette 0 uses legacy algorithm (darker background variant)
+        if pal_idx == 0:
+            color = self._color_picker_bg_original(value)
+        else:
+            color = cosine_color(value % 1.0, self._palettes[pal_idx])
+
+        self._bg_color = color
+        return color
+
+    def _color_picker_bg_original(self, value: float) -> Tuple[int, int, int]:
+        """Legacy v2-style background color picker (for palette 0).
+
+        Similar to v2's bg_color() - produces darker, desaturated colors.
+
+        Args:
+            value: Position (0.0 to 1.0)
+
+        Returns:
+            RGB tuple
+        """
+        h = float(value) % 1.0
         r, g, b = colorsys.hsv_to_rgb(h, 0.8, 0.3)
-        self._bg_color = (int(r * 255), int(g * 255), int(b * 255))
+        return (int(r * 255), int(g * 255), int(b * 255))
+
+    def cycle_fg_palette(self, direction: int = 1) -> int:
+        """Cycle the foreground palette index.
+
+        Args:
+            direction: 1 for next, -1 for previous
+
+        Returns:
+            New palette index
+        """
+        self._fg_palette_index = (self._fg_palette_index + direction) % len(self._palettes)
+        return self._fg_palette_index
+
+    def cycle_bg_palette(self, direction: int = 1) -> int:
+        """Cycle the background palette index.
+
+        Args:
+            direction: 1 for next, -1 for previous
+
+        Returns:
+            New palette index
+        """
+        self._bg_palette_index = (self._bg_palette_index + direction) % len(self._palettes)
+        return self._bg_palette_index
+
+    def load_palettes_from_path(self, system_path: Path) -> bool:
+        """Load palettes from a System folder.
+
+        Args:
+            system_path: Path to System folder containing palettes.json
+
+        Returns:
+            True if palettes were loaded, False if using defaults
+        """
+        loaded = load_palettes(system_path)
+        if loaded:
+            self._palettes = loaded
+            # Reset indices if they're now out of bounds
+            self._fg_palette_index = self._fg_palette_index % len(self._palettes)
+            self._bg_palette_index = self._bg_palette_index % len(self._palettes)
+            return True
+        return False
 
     @property
     def os_name(self) -> str:

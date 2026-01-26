@@ -225,11 +225,12 @@ class ControllerManager:
         """Check if MIDI is available."""
         return MIDO_AVAILABLE
 
-    def set_midi_device(self, port_name: str) -> bool:
+    def set_midi_device(self, port_name: str, cc_map: Optional[Dict[int, int]] = None) -> bool:
         """Set and activate a specific MIDI device by port name.
 
         Args:
             port_name: MIDI port name to open
+            cc_map: Optional custom CC to knob mapping {cc_number: knob_index}
 
         Returns:
             True if successfully opened
@@ -243,13 +244,32 @@ class ControllerManager:
             self._midi = None
 
         try:
-            self._midi = GenericMIDIController(port_name=port_name)
+            self._midi = GenericMIDIController(port_name=port_name, cc_map=cc_map)
             self._midi.start()
             self._active_type = "midi"
             return self._midi.enabled
         except Exception as e:
             print(f"Failed to open MIDI device '{port_name}': {e}")
             return False
+
+    def set_midi_cc_map(self, cc_mappings: Dict[str, int]) -> None:
+        """Set MIDI CC mappings from settings format.
+
+        Args:
+            cc_mappings: Dict with keys like 'knob1'-'knob5' and CC values
+        """
+        if not self._midi:
+            return
+
+        # Build CC map from settings format
+        cc_map = {}
+        for i in range(1, 6):
+            key = f"knob{i}"
+            cc = cc_mappings.get(key, -1)
+            if cc >= 0:
+                cc_map[cc] = i
+
+        self._midi._cc_map = cc_map
 
     def set_midi_channel(self, channel: int) -> None:
         """Set MIDI channel filter.

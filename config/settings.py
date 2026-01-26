@@ -29,7 +29,25 @@ DEFAULT_CONFIG = {
         "midi_device": None,
         "midi_channel": -1,
         "trigger_source": "audio",
-        "link_enabled": False
+        "link_enabled": False,
+        # MIDI CC mappings - separate settings for each OS version
+        "midi_cc_v2": {
+            "knob1": 21,
+            "knob2": 22,
+            "knob3": 23,
+            "knob4": 24,
+            "knob5": 25
+        },
+        "midi_cc_v3": {
+            "knob1": 20,
+            "knob2": 21,
+            "knob3": 22,
+            "knob4": 23,
+            "knob5": 24,
+            "auto_clear": -1,   # -1 = disabled (v3 only)
+            "fg_palette": -1,   # -1 = disabled (v3 only)
+            "bg_palette": -1    # -1 = disabled (v3 only)
+        }
     },
     "knobs": {
         "knob1": 0.5,
@@ -190,6 +208,15 @@ class Settings:
         self.set("display.fullscreen", value)
 
     @property
+    def video_resolution_index(self) -> int:
+        """Index into EyesyOS.SUPPORTED_RESOLUTIONS (default 3 = 1280x720)."""
+        return self.get("display.video_resolution_index", 3)
+
+    @video_resolution_index.setter
+    def video_resolution_index(self, value: int) -> None:
+        self.set("display.video_resolution_index", value)
+
+    @property
     def fps(self) -> int:
         # Locked to match EYESY hardware - see EYESY_FPS constant
         return EYESY_FPS
@@ -236,6 +263,74 @@ class Settings:
     @link_enabled.setter
     def link_enabled(self, value: bool) -> None:
         self.set("controller.link_enabled", value)
+
+    def get_midi_cc(self, name: str, os_version: str) -> int:
+        """Get MIDI CC number for a control.
+
+        Args:
+            name: Control name ('knob1'-'knob5', 'auto_clear', 'fg_palette', 'bg_palette')
+            os_version: 'v2' or 'v3'
+
+        Returns:
+            CC number (0-127) or -1 if disabled
+        """
+        return self.get(f"controller.midi_cc_{os_version}.{name}", -1)
+
+    def set_midi_cc(self, name: str, cc: int, os_version: str) -> None:
+        """Set MIDI CC number for a control.
+
+        Args:
+            name: Control name
+            cc: CC number (0-127) or -1 to disable
+            os_version: 'v2' or 'v3'
+        """
+        self.set(f"controller.midi_cc_{os_version}.{name}", cc)
+
+    def get_all_midi_cc(self, os_version: str) -> dict:
+        """Get all MIDI CC mappings for an OS version.
+
+        Args:
+            os_version: 'v2' or 'v3'
+
+        Returns:
+            Dict of CC mappings
+        """
+        if os_version == "v3":
+            defaults = {
+                "knob1": 20, "knob2": 21, "knob3": 22, "knob4": 23, "knob5": 24,
+                "auto_clear": -1, "fg_palette": -1, "bg_palette": -1
+            }
+        else:
+            defaults = {
+                "knob1": 21, "knob2": 22, "knob3": 23, "knob4": 24, "knob5": 25
+            }
+        return self.get(f"controller.midi_cc_{os_version}", defaults)
+
+    def set_all_midi_cc(self, mappings: dict, os_version: str) -> None:
+        """Set all MIDI CC mappings for an OS version.
+
+        Args:
+            mappings: Dict of CC mappings
+            os_version: 'v2' or 'v3'
+        """
+        self.set(f"controller.midi_cc_{os_version}", mappings)
+
+    def reset_midi_cc_to_defaults(self, os_version: str) -> None:
+        """Reset MIDI CC mappings to defaults for the given OS version.
+
+        Args:
+            os_version: 'v2' for CC 21-25, 'v3' for CC 20-24
+        """
+        if os_version == "v3":
+            defaults = {
+                "knob1": 20, "knob2": 21, "knob3": 22, "knob4": 23, "knob5": 24,
+                "auto_clear": -1, "fg_palette": -1, "bg_palette": -1
+            }
+        else:
+            defaults = {
+                "knob1": 21, "knob2": 22, "knob3": 23, "knob4": 24, "knob5": 25
+            }
+        self.set(f"controller.midi_cc_{os_version}", defaults)
 
     def get_knob(self, index: int) -> float:
         """Get knob value (1-5)."""

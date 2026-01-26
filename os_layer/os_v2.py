@@ -36,9 +36,7 @@ class ETC(EyesyOS):
         self._mode_names: List[str] = []  # All mode folder names
         self._modes_path: str = ""  # Base path to modes directory
 
-        # Resolution (settable for meta-modes that backup/restore)
-        self._xres: int = self.SCREEN_WIDTH
-        self._yres: int = self.SCREEN_HEIGHT
+        # Note: _xres/_yres are initialized by base class __init__
 
         # MIDI state (v2 API)
         self._midi_note_new: bool = False
@@ -247,23 +245,7 @@ class ETC(EyesyOS):
         r, g, b = colorsys.hsv_to_rgb(h, 0.8, 0.3)
         self._bg_color = (int(r * 255), int(g * 255), int(b * 255))
 
-    @property
-    def xres(self) -> int:
-        """Screen width in pixels (v2 API, settable for meta-modes)."""
-        return self._xres
-
-    @xres.setter
-    def xres(self, value: int) -> None:
-        self._xres = value
-
-    @property
-    def yres(self) -> int:
-        """Screen height in pixels (v2 API, settable for meta-modes)."""
-        return self._yres
-
-    @yres.setter
-    def yres(self, value: int) -> None:
-        self._yres = value
+    # xres/yres inherited from base class (settable for meta-modes)
 
     @property
     def persist(self) -> bool:

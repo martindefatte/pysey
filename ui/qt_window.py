@@ -132,10 +132,34 @@ class PygameWidget(QWidget):
         """Set reference to main window for mouse event delegation."""
         self._main_window = main_window
 
+    def set_native_resolution(self, width: int, height: int):
+        """Change the native rendering resolution.
+
+        This recreates the pygame surfaces at the new resolution.
+        Modes will render at this size, then be scaled to the window.
+
+        Args:
+            width: Native width in pixels
+            height: Native height in pixels
+        """
+        self._native_width = width
+        self._native_height = height
+
+        # Update class constants for compatibility
+        PygameWidget.NATIVE_WIDTH = width
+        PygameWidget.NATIVE_HEIGHT = height
+        PygameWidget.ASPECT_RATIO = width / height
+
+        # Recreate surfaces at new resolution
+        self._mode_surface = pygame.Surface((width, height))
+        self._mode_surface.fill((0, 0, 0))
+        self._display_surface = pygame.Surface((width, height))
+        self._display_surface.fill((0, 0, 0))
+
     def _transform_mouse_coords(self, qt_x: float, qt_y: float) -> tuple:
-        """Transform Qt window coords to native 1280x720 coords."""
-        scale_x = self.NATIVE_WIDTH / self.width()
-        scale_y = self.NATIVE_HEIGHT / self.height()
+        """Transform Qt window coords to native resolution coords."""
+        scale_x = self._native_width / self.width()
+        scale_y = self._native_height / self.height()
         return int(qt_x * scale_x), int(qt_y * scale_y)
 
     def mousePressEvent(self, event):
@@ -373,6 +397,126 @@ class HardwareSettingsDialog(QDialog):
             'username': self.username_input.text().strip(),
             'password': self.password_input.text(),
         }
+
+
+class MIDICCSettingsDialog(QDialog):
+    """Dialog for configuring MIDI CC mappings.
+
+    Separate settings for each OS version:
+    - v2: CC 21-25 for knobs 1-5 (matches hardware)
+    - v3: CC 20-24 for knobs 1-5, plus palette/auto_clear controls
+    """
+
+    def __init__(self, settings, os_version: str, parent=None):
+        super().__init__(parent)
+        os_label = "v2.3" if os_version == "v2" else "v3.1"
+        self.setWindowTitle(f"MIDI CC Settings (OS {os_label})")
+        self.setModal(True)
+        self.setMinimumWidth(350)
+        self._settings = settings
+        self._os_version = os_version
+
+        layout = QVBoxLayout(self)
+
+        # Info label
+        if os_version == "v2":
+            info = QLabel("Configure MIDI CC mappings for OS v2.3.\n"
+                          "Hardware default: CC 21-25 for knobs 1-5.")
+        else:
+            info = QLabel("Configure MIDI CC mappings for OS v3.1.\n"
+                          "Hardware default: CC 20-24 for knobs 1-5.")
+        info.setStyleSheet("color: #888; margin-bottom: 10px;")
+        layout.addWidget(info)
+
+        # CC mappings form
+        form = QFormLayout()
+        form.setSpacing(8)
+
+        self._cc_spinboxes = {}
+        current_mappings = settings.get_all_midi_cc(os_version)
+
+        # Knob mappings
+        for i in range(1, 6):
+            key = f"knob{i}"
+            default_cc = current_mappings.get(key, 20 + i - 1 if os_version == "v3" else 20 + i)
+            spinbox = self._create_cc_spinbox(default_cc)
+            form.addRow(f"Knob {i}:", spinbox)
+            self._cc_spinboxes[key] = spinbox
+
+        # Additional controls (v3 only)
+        if os_version == "v3":
+            # Separator
+            line = QFrame()
+            line.setFrameShape(QFrame.Shape.HLine)
+            line.setFrameShadow(QFrame.Shadow.Sunken)
+            form.addRow(line)
+
+            additional_label = QLabel("Additional Controls:")
+            additional_label.setStyleSheet("color: #888; font-size: 11px; margin-top: 5px;")
+            form.addRow(additional_label)
+
+            for key, label in [("auto_clear", "Auto Clear Toggle:"),
+                               ("fg_palette", "FG Palette Cycle:"),
+                               ("bg_palette", "BG Palette Cycle:")]:
+                default_cc = current_mappings.get(key, -1)
+                spinbox = self._create_cc_spinbox(default_cc, allow_disabled=True)
+                form.addRow(label, spinbox)
+                self._cc_spinboxes[key] = spinbox
+
+        layout.addLayout(form)
+
+        # Buttons
+        buttons_layout = QHBoxLayout()
+
+        reset_btn = QPushButton("Reset to Defaults")
+        if os_version == "v2":
+            reset_btn.setToolTip("CC 21-25 for knobs 1-5")
+        else:
+            reset_btn.setToolTip("CC 20-24 for knobs 1-5")
+        reset_btn.clicked.connect(self._reset_defaults)
+        buttons_layout.addWidget(reset_btn)
+
+        buttons_layout.addStretch()
+
+        layout.addLayout(buttons_layout)
+
+        # Dialog buttons
+        dialog_buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+        dialog_buttons.accepted.connect(self.accept)
+        dialog_buttons.rejected.connect(self.reject)
+        layout.addWidget(dialog_buttons)
+
+    def _create_cc_spinbox(self, value: int, allow_disabled: bool = False):
+        """Create a CC number spinbox."""
+        from PyQt6.QtWidgets import QSpinBox
+        spinbox = QSpinBox()
+        if allow_disabled:
+            spinbox.setRange(-1, 127)
+            spinbox.setSpecialValueText("Disabled")
+        else:
+            spinbox.setRange(0, 127)
+        spinbox.setValue(value)
+        spinbox.setMinimumWidth(80)
+        return spinbox
+
+    def _reset_defaults(self):
+        """Reset spinboxes to default values for current OS."""
+        if self._os_version == "v3":
+            defaults = {"knob1": 20, "knob2": 21, "knob3": 22, "knob4": 23, "knob5": 24,
+                        "auto_clear": -1, "fg_palette": -1, "bg_palette": -1}
+        else:
+            defaults = {"knob1": 21, "knob2": 22, "knob3": 23, "knob4": 24, "knob5": 25}
+
+        for key, spinbox in self._cc_spinboxes.items():
+            if key in defaults:
+                spinbox.setValue(defaults[key])
+
+    def get_mappings(self) -> dict:
+        """Get the configured CC mappings."""
+        return {key: spinbox.value() for key, spinbox in self._cc_spinboxes.items()}
 
 
 class ModeManagerDialog(QDialog):
@@ -2070,6 +2214,14 @@ class EyesyMainWindow(QMainWindow):
         # Initialize emulator with our surface
         emulator.init(self._pygame_widget.surface)
 
+        # Apply saved video resolution
+        from os_layer.base import EyesyOS
+        res_index = emulator.settings.video_resolution_index
+        if 0 <= res_index < len(EyesyOS.SUPPORTED_RESOLUTIONS):
+            width, height, _ = EyesyOS.SUPPORTED_RESOLUTIONS[res_index]
+            emulator._os.set_resolution(width, height)
+            self._pygame_widget.set_native_resolution(width, height)
+
         # Status bar
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
@@ -2199,6 +2351,10 @@ class EyesyMainWindow(QMainWindow):
         patchstorage_action.triggered.connect(self._show_patchstorage_browser)
         file_menu.addAction(patchstorage_action)
 
+        sync_db_action = QAction("Sync Mode Database...", self)
+        sync_db_action.triggered.connect(self._show_sync_official_db_dialog)
+        file_menu.addAction(sync_db_action)
+
         file_menu.addSeparator()
 
         reload_action = QAction("Reload Current Mode", self)
@@ -2281,6 +2437,31 @@ class EyesyMainWindow(QMainWindow):
         self._persist_action.triggered.connect(self._toggle_persist)
         view_menu.addAction(self._persist_action)
 
+        view_menu.addSeparator()
+
+        # Color Palette submenu (v3 only)
+        self._palette_menu = view_menu.addMenu("Color Palette")
+        self._fg_palette_menu = self._palette_menu.addMenu("Foreground Palette (Shift+4)")
+        self._bg_palette_menu = self._palette_menu.addMenu("Background Palette (Shift+5)")
+        self._fg_palette_actions = {}
+        self._bg_palette_actions = {}
+
+        # Palette Editor (v3 only)
+        self._palette_editor_action = QAction("Palette Editor...", self)
+        self._palette_editor_action.setShortcut(QKeySequence("Ctrl+Shift+P"))
+        self._palette_editor_action.triggered.connect(self._show_palette_editor)
+        view_menu.addAction(self._palette_editor_action)
+
+        # Initialize palette menus (must be after _palette_editor_action is created)
+        self._update_palette_menus()
+
+        view_menu.addSeparator()
+
+        # Video Resolution submenu (both OS versions)
+        self._resolution_menu = view_menu.addMenu("Video Resolution")
+        self._resolution_actions = {}
+        self._update_resolution_menu()
+
         # Note: Fullscreen is handled natively by macOS (⌃⌘F, green button, fn+F)
 
         # Controllers menu
@@ -2326,6 +2507,13 @@ class EyesyMainWindow(QMainWindow):
         self._link_action.setChecked(self._link_enabled)
         self._link_action.triggered.connect(self._toggle_link)
         ctrl_menu.addAction(self._link_action)
+
+        ctrl_menu.addSeparator()
+
+        # MIDI CC Settings
+        midi_cc_action = QAction("MIDI CC Settings...", self)
+        midi_cc_action.triggered.connect(self._show_midi_cc_settings)
+        ctrl_menu.addAction(midi_cc_action)
 
         # Scenes menu
         scenes_menu = menubar.addMenu("Scenes")
@@ -2449,13 +2637,6 @@ class EyesyMainWindow(QMainWindow):
         v3_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v3"))
         v3_hw_menu.addAction(v3_import_all_action)
 
-        # Top-level hardware menu items (not in version submenus)
-        hardware_menu.addSeparator()
-
-        sync_db_action = QAction("Sync Mode Database...", self)
-        sync_db_action.triggered.connect(self._show_sync_official_db_dialog)
-        hardware_menu.addAction(sync_db_action)
-
         # Help menu (macOS convention: last menu)
         help_menu = menubar.addMenu("Help")
 
@@ -2511,6 +2692,124 @@ class EyesyMainWindow(QMainWindow):
                 )
         else:
             self._status_bar.showMessage("Collection cleared - showing all modes", 2000)
+
+    def _update_palette_menus(self):
+        """Update color palette menus (v3 only)."""
+        os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
+
+        # Show/hide palette menu and editor based on OS version
+        is_v3 = os_version == "v3"
+        # Use menuAction() to properly gray out the menu in the menu bar
+        self._palette_menu.menuAction().setVisible(is_v3)
+        self._palette_editor_action.setVisible(is_v3)
+
+        # Clear existing actions
+        self._fg_palette_menu.clear()
+        self._bg_palette_menu.clear()
+        self._fg_palette_actions = {}
+        self._bg_palette_actions = {}
+
+        if not is_v3:
+            # Add placeholder for disabled menu
+            placeholder = QAction("(v3 only)", self)
+            placeholder.setEnabled(False)
+            self._fg_palette_menu.addAction(placeholder)
+            placeholder2 = QAction("(v3 only)", self)
+            placeholder2.setEnabled(False)
+            self._bg_palette_menu.addAction(placeholder2)
+            return
+
+        # Get current palette indices and count
+        if hasattr(self.emulator._os, 'palette_count'):
+            palette_count = self.emulator._os.palette_count
+            fg_idx = self.emulator._os.fg_palette
+            bg_idx = self.emulator._os.bg_palette
+
+            # Populate foreground palette menu
+            for i in range(palette_count):
+                name = self.emulator._os.get_palette_name(i)
+                action = QAction(f"{i} - {name}", self)
+                action.setCheckable(True)
+                action.setChecked(i == fg_idx)
+                action.triggered.connect(lambda checked, idx=i: self._select_fg_palette(idx))
+                self._fg_palette_menu.addAction(action)
+                self._fg_palette_actions[i] = action
+
+            # Populate background palette menu
+            for i in range(palette_count):
+                name = self.emulator._os.get_palette_name(i)
+                action = QAction(f"{i} - {name}", self)
+                action.setCheckable(True)
+                action.setChecked(i == bg_idx)
+                action.triggered.connect(lambda checked, idx=i: self._select_bg_palette(idx))
+                self._bg_palette_menu.addAction(action)
+                self._bg_palette_actions[i] = action
+
+    def _select_fg_palette(self, index: int):
+        """Select foreground palette."""
+        if hasattr(self.emulator._os, 'fg_palette'):
+            self.emulator._os.fg_palette = index
+            name = self.emulator._os.get_palette_name(index)
+            self._status_bar.showMessage(f"FG Palette: {index} - {name}", 2000)
+            # Update checkmarks
+            for i, action in self._fg_palette_actions.items():
+                action.setChecked(i == index)
+
+    def _select_bg_palette(self, index: int):
+        """Select background palette."""
+        if hasattr(self.emulator._os, 'bg_palette'):
+            self.emulator._os.bg_palette = index
+            name = self.emulator._os.get_palette_name(index)
+            self._status_bar.showMessage(f"BG Palette: {index} - {name}", 2000)
+            # Update checkmarks
+            for i, action in self._bg_palette_actions.items():
+                action.setChecked(i == index)
+
+    def _update_resolution_menu(self):
+        """Update video resolution menu."""
+        from os_layer.base import EyesyOS
+
+        self._resolution_menu.clear()
+        self._resolution_actions = {}
+
+        current_index = self.emulator.settings.video_resolution_index
+
+        for i, (width, height, label) in enumerate(EyesyOS.SUPPORTED_RESOLUTIONS):
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setChecked(i == current_index)
+            action.triggered.connect(lambda checked, idx=i: self._select_resolution(idx))
+            self._resolution_menu.addAction(action)
+            self._resolution_actions[i] = action
+
+    def _select_resolution(self, index: int):
+        """Select video resolution."""
+        from os_layer.base import EyesyOS
+
+        if index < 0 or index >= len(EyesyOS.SUPPORTED_RESOLUTIONS):
+            return
+
+        width, height, label = EyesyOS.SUPPORTED_RESOLUTIONS[index]
+
+        # Save setting
+        self.emulator.settings.video_resolution_index = index
+        self.emulator.settings.save()
+
+        # Update OS layer resolution
+        self.emulator._os.set_resolution(width, height)
+
+        # Recreate pygame surfaces at new resolution
+        self._pygame_widget.set_native_resolution(width, height)
+
+        # Reload current mode to use new resolution
+        if self.emulator._current_mode:
+            self.emulator._mode_initialized = False
+
+        # Update checkmarks
+        for i, action in self._resolution_actions.items():
+            action.setChecked(i == index)
+
+        self._status_bar.showMessage(f"Resolution: {width}x{height}", 2000)
 
     def _update_device_menu(self):
         """Update audio device menu."""
@@ -2731,6 +3030,18 @@ class EyesyMainWindow(QMainWindow):
                 self.emulator._mode_initialized = False
             self._update_status()
             self._update_scenes_menu()
+            self._update_palette_menus()
+
+            # Update MIDI CC mappings for new OS version
+            midi_ctrl = self.emulator.controller_manager.midi_controller
+            if midi_ctrl:
+                cc_mappings = self.emulator.settings.get_all_midi_cc(version)
+                cc_map = {}
+                for i in range(1, 6):
+                    cc = cc_mappings.get(f"knob{i}", -1)
+                    if cc >= 0:
+                        cc_map[cc] = i
+                midi_ctrl._cc_map = cc_map
 
     def _show_mode_browser(self):
         """Show mode browser dialog (non-modal)."""
@@ -2842,6 +3153,66 @@ class EyesyMainWindow(QMainWindow):
 
         self._update_status()
         self._status_bar.showMessage("Modes refreshed", 2000)
+
+    def _show_palette_editor(self):
+        """Show palette editor dialog (v3 only)."""
+        # Check if running v3
+        if self.emulator._os_version != "v3":
+            QMessageBox.information(
+                self,
+                "Palette Editor",
+                "The Palette Editor is only available in OS v3.1 mode.\n\n"
+                "Switch to v3 mode using the OS menu."
+            )
+            return
+
+        from ui.palette_editor import PaletteEditorDialog
+        from core.palette_loader import CosineWavePalette
+
+        # Get current foreground palette as starting point
+        os_obj = self.emulator._os
+        if hasattr(os_obj, 'palettes') and hasattr(os_obj, 'fg_palette'):
+            current_palette = os_obj.palettes[os_obj.fg_palette]
+        else:
+            current_palette = None
+
+        dialog = PaletteEditorDialog(self, current_palette)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            palette = dialog.get_palette()
+            if palette and hasattr(os_obj, '_palettes'):
+                # Add custom palette to the list
+                os_obj._palettes.append(palette)
+                # Select the new palette as foreground
+                os_obj._fg_palette_index = len(os_obj._palettes) - 1
+                # Update menus
+                self._update_palette_menus()
+                self._status_bar.showMessage(f"Added palette: {palette.name}", 2000)
+
+    def _show_midi_cc_settings(self):
+        """Show MIDI CC settings dialog."""
+        dialog = MIDICCSettingsDialog(
+            self.emulator.settings,
+            self.emulator._os_version,
+            self
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            mappings = dialog.get_mappings()
+
+            # Save to settings (OS-specific)
+            self.emulator.settings.set_all_midi_cc(mappings, self.emulator._os_version)
+            self.emulator.settings.save()
+
+            # Update the MIDI controller's CC map
+            midi_ctrl = self.emulator.controller_manager.midi_controller
+            if midi_ctrl:
+                # Clear existing mappings and set new ones
+                midi_ctrl._cc_map = {}
+                for i in range(1, 6):
+                    cc = mappings.get(f"knob{i}", -1)
+                    if cc >= 0:
+                        midi_ctrl._cc_map[cc] = i
+
+            self._status_bar.showMessage("MIDI CC settings saved", 2000)
 
     def _show_scene_manager(self):
         """Show scene manager dialog."""
@@ -3186,7 +3557,18 @@ class EyesyMainWindow(QMainWindow):
                 self.emulator.settings.midi_device = None
                 print("MIDI device: None")
             else:
-                success = self.emulator.controller_manager.set_midi_device(name)
+                # Build CC map from saved settings (OS-specific)
+                cc_mappings = self.emulator.settings.get_all_midi_cc(self.emulator._os_version)
+                cc_map = {}
+                for i in range(1, 6):
+                    cc = cc_mappings.get(f"knob{i}", -1)
+                    if cc >= 0:
+                        cc_map[cc] = i
+
+                success = self.emulator.controller_manager.set_midi_device(
+                    name,
+                    cc_map=cc_map if cc_map else None
+                )
                 if success:
                     self._midi_device = name
                     self.emulator.settings.midi_device = name
@@ -3778,6 +4160,25 @@ class EyesyMainWindow(QMainWindow):
         overlay.blit(value, (45, y))
         y += line_height
 
+        # Color Palettes (v3 only - show when palette_count > 1)
+        if hasattr(self.emulator._os, 'palette_count') and self.emulator._os.palette_count > 1:
+            fg_idx = self.emulator._os.fg_palette
+            bg_idx = self.emulator._os.bg_palette
+            fg_name = self.emulator._os.get_palette_name(fg_idx)
+            bg_name = self.emulator._os.get_palette_name(bg_idx)
+            # FG Palette
+            label = self._osd_font.render("FG Palette: ", True, color_label)
+            overlay.blit(label, (10, y))
+            value = self._osd_font.render(f"{fg_idx} - {fg_name}", True, color_value)
+            overlay.blit(value, (10 + label.get_width(), y))
+            y += line_height
+            # BG Palette
+            label = self._osd_font.render("BG Palette: ", True, color_label)
+            overlay.blit(label, (10, y))
+            value = self._osd_font.render(f"{bg_idx} - {bg_name}", True, color_value)
+            overlay.blit(value, (10 + label.get_width(), y))
+            y += line_height
+
         # MIDI Notes visualization (4-row grid, 32 notes per row)
         y += 10
         text = self._osd_font_small.render("MIDI Notes:", True, (180, 180, 180))
@@ -3952,7 +4353,18 @@ class EyesyMainWindow(QMainWindow):
 
         # Restore saved MIDI device connection
         if self._midi_device:
-            success = self.emulator.controller_manager.set_midi_device(self._midi_device)
+            # Build CC map from saved settings (OS-specific)
+            cc_mappings = self.emulator.settings.get_all_midi_cc(self.emulator._os_version)
+            cc_map = {}
+            for i in range(1, 6):
+                cc = cc_mappings.get(f"knob{i}", -1)
+                if cc >= 0:
+                    cc_map[cc] = i
+
+            success = self.emulator.controller_manager.set_midi_device(
+                self._midi_device,
+                cc_map=cc_map if cc_map else None
+            )
             if success:
                 print(f"Restored MIDI device: {self._midi_device}")
                 # Update menu checkmarks
@@ -4202,6 +4614,28 @@ class EyesyMainWindow(QMainWindow):
             self._delete_scene_from_collection()
             return
 
+        # Palette cycling shortcuts (v3 only, matches hardware Shift+Knob behavior)
+        # Shift+4 (produces $): Cycle foreground palette
+        # Shift+5 (produces %): Cycle background palette
+        if key == Qt.Key.Key_Dollar:  # Shift+4 on US keyboard
+            if self.emulator._os_version == "v3" and hasattr(self.emulator._os, 'cycle_fg_palette'):
+                new_idx = self.emulator._os.cycle_fg_palette()
+                name = self.emulator._os.get_palette_name(new_idx)
+                self._status_bar.showMessage(f"FG Palette: {new_idx} - {name}", 2000)
+                # Update menu checkmarks
+                for i, action in self._fg_palette_actions.items():
+                    action.setChecked(i == new_idx)
+            return
+        if key == Qt.Key.Key_Percent:  # Shift+5 on US keyboard
+            if self.emulator._os_version == "v3" and hasattr(self.emulator._os, 'cycle_bg_palette'):
+                new_idx = self.emulator._os.cycle_bg_palette()
+                name = self.emulator._os.get_palette_name(new_idx)
+                self._status_bar.showMessage(f"BG Palette: {new_idx} - {name}", 2000)
+                # Update menu checkmarks
+                for i, action in self._bg_palette_actions.items():
+                    action.setChecked(i == new_idx)
+            return
+
         # Number keys 1-5 select knobs (no modifiers)
         if Qt.Key.Key_1 <= key <= Qt.Key.Key_5 and modifiers == Qt.KeyboardModifier.NoModifier:
             self._selected_knob = key - Qt.Key.Key_1 + 1
@@ -4302,6 +4736,7 @@ class EyesyMainWindow(QMainWindow):
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection
         except ImportError as e:
             QMessageBox.warning(
                 self, "Missing Dependency",
@@ -4318,17 +4753,13 @@ class EyesyMainWindow(QMainWindow):
             os_version=os_version
         )
 
-        if os_version == "v2":
-            try:
+        try:
+            if os_version == "v2":
                 connection = V2HardwareConnection()
-            except ImportError as e:
-                QMessageBox.warning(self, "Missing Dependency", str(e))
-                return
-        else:
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware connection is not yet implemented."
-            )
+            else:
+                connection = V3HardwareConnection()
+        except ImportError as e:
+            QMessageBox.warning(self, "Missing Dependency", str(e))
             return
 
         self._status_bar.showMessage(f"Connecting to {config.host}...", 0)
@@ -4344,22 +4775,45 @@ class EyesyMainWindow(QMainWindow):
                 )
                 self._status_bar.showMessage("Connection successful", 2000)
             else:
+                # Different paths for v2 vs v3
+                if os_version == "v2":
+                    modes_path = "/sdcard/Modes/Python/"
+                else:
+                    modes_path = "/sdcard/Modes/"
                 QMessageBox.warning(
                     self, "Connection Issue",
-                    "Connected but couldn't access /sdcard/Modes/Python/\n\n"
-                    "Check that the device is running EYESY OS."
+                    f"Connected but couldn't access {modes_path}\n\n"
+                    f"Check that the device is running EYESY OS {os_version}."
                 )
                 self._status_bar.showMessage("Connection issue", 2000)
             connection.disconnect()
         else:
-            QMessageBox.warning(
-                self, "Connection Failed",
-                f"Could not connect to {config.host}\n\n"
-                f"Check that:\n"
-                f"• The device is powered on\n"
-                f"• You're on the same network\n"
-                f"• Username and password are correct"
-            )
+            # v3 requires SSH to be manually enabled
+            if os_version == "v3":
+                msg = QMessageBox(self)
+                msg.setIcon(QMessageBox.Icon.Warning)
+                msg.setWindowTitle("Connection Failed")
+                msg.setText(f"Could not connect to {config.host}")
+                msg.setInformativeText(
+                    "EYESY OS v3 has SSH disabled by default.\n\n"
+                    "To enable SSH:\n"
+                    "1. Connect USB keyboard to EYESY\n"
+                    "2. Press ESC, then Ctrl+Alt+F3\n"
+                    "3. Login: music / music\n"
+                    "4. Run: sudo systemctl enable ssh &&\n"
+                    "   sudo systemctl start ssh\n"
+                    "5. Reboot: sudo reboot"
+                )
+                msg.exec()
+            else:
+                QMessageBox.warning(
+                    self, "Connection Failed",
+                    f"Could not connect to {config.host}\n\n"
+                    f"Check that:\n"
+                    f"• The device is powered on\n"
+                    f"• You're on the same network\n"
+                    f"• Username and password are correct"
+                )
             self._status_bar.showMessage("Connection failed", 2000)
 
     def _push_scenes_to_hardware(self, os_version: str):
@@ -4384,18 +4838,16 @@ class EyesyMainWindow(QMainWindow):
             )
             return
 
-        if os_version != "v2":
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware push is not yet implemented."
-            )
-            return
-
         # Confirm
+        if os_version == "v2":
+            overwrite_msg = "This will overwrite Scenes.csv on the device."
+        else:
+            overwrite_msg = "This will replace all scene folders on the device."
+
         reply = QMessageBox.question(
             self, "Push Scenes",
             f"Push {len(collection.scenes)} scenes to {os_version} hardware?\n\n"
-            f"This will overwrite Scenes.csv on the device.",
+            f"{overwrite_msg}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No
         )
@@ -4406,6 +4858,7 @@ class EyesyMainWindow(QMainWindow):
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4419,7 +4872,10 @@ class EyesyMainWindow(QMainWindow):
         )
 
         try:
-            connection = V2HardwareConnection()
+            if os_version == "v2":
+                connection = V2HardwareConnection()
+            else:
+                connection = V3HardwareConnection()
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4437,15 +4893,21 @@ class EyesyMainWindow(QMainWindow):
             for scene in collection.scenes:
                 if not scene.mode:
                     continue
-                scenes_data.append({
+                scene_dict = {
                     'mode': scene.mode,
                     'knob1': scene.knob1,
                     'knob2': scene.knob2,
                     'knob3': scene.knob3,
                     'knob4': scene.knob4,
                     'knob5': scene.knob5,
-                    'persist': scene.persist
-                })
+                    'persist': scene.persist,
+                }
+                # v3 includes palette indices
+                if os_version == "v3":
+                    scene_dict['auto_clear'] = not scene.persist
+                    scene_dict['fg_palette'] = scene.fg_palette
+                    scene_dict['bg_palette'] = scene.bg_palette
+                scenes_data.append(scene_dict)
 
             self._status_bar.showMessage("Pushing scenes...", 0)
             QApplication.processEvents()
@@ -4481,13 +4943,6 @@ class EyesyMainWindow(QMainWindow):
             )
             return
 
-        if os_version != "v2":
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware push is not yet implemented."
-            )
-            return
-
         # Identify unique modes
         unique_modes = set()
         for scene in collection.scenes:
@@ -4502,6 +4957,7 @@ class EyesyMainWindow(QMainWindow):
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4515,7 +4971,10 @@ class EyesyMainWindow(QMainWindow):
         )
 
         try:
-            connection = V2HardwareConnection()
+            if os_version == "v2":
+                connection = V2HardwareConnection()
+            else:
+                connection = V3HardwareConnection()
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4574,15 +5033,21 @@ class EyesyMainWindow(QMainWindow):
             for scene in collection.scenes:
                 if not scene.mode:
                     continue
-                scenes_data.append({
+                scene_dict = {
                     'mode': scene.mode,
                     'knob1': scene.knob1,
                     'knob2': scene.knob2,
                     'knob3': scene.knob3,
                     'knob4': scene.knob4,
                     'knob5': scene.knob5,
-                    'persist': scene.persist
-                })
+                    'persist': scene.persist,
+                }
+                # v3 includes palette indices
+                if os_version == "v3":
+                    scene_dict['auto_clear'] = not scene.persist
+                    scene_dict['fg_palette'] = scene.fg_palette
+                    scene_dict['bg_palette'] = scene.bg_palette
+                scenes_data.append(scene_dict)
 
             self._status_bar.showMessage("Pushing scenes...", 0)
             QApplication.processEvents()
@@ -4600,17 +5065,11 @@ class EyesyMainWindow(QMainWindow):
             connection.disconnect()
 
     def _backup_scenes_from_hardware(self, os_version: str):
-        """Backup scenes from hardware to local file."""
-        if os_version != "v2":
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware backup is not yet implemented."
-            )
-            return
-
+        """Backup scenes from hardware to local file/folder."""
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4624,7 +5083,10 @@ class EyesyMainWindow(QMainWindow):
         )
 
         try:
-            connection = V2HardwareConnection()
+            if os_version == "v2":
+                connection = V2HardwareConnection()
+            else:
+                connection = V3HardwareConnection()
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4632,16 +5094,30 @@ class EyesyMainWindow(QMainWindow):
         # Choose save location
         from datetime import datetime
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        default_name = f"Scenes_backup_{timestamp}.csv"
 
-        file_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save Scenes Backup",
-            default_name,
-            "CSV Files (*.csv)"
-        )
-        if not file_path:
-            return
+        if os_version == "v2":
+            # v2 uses CSV file
+            default_name = f"Scenes_backup_{timestamp}.csv"
+            file_path, _ = QFileDialog.getSaveFileName(
+                self,
+                "Save Scenes Backup",
+                default_name,
+                "CSV Files (*.csv)"
+            )
+            if not file_path:
+                return
+            backup_path = Path(file_path)
+        else:
+            # v3 uses folder
+            folder_path = QFileDialog.getExistingDirectory(
+                self,
+                "Select Scenes Backup Folder",
+                "",
+                QFileDialog.Option.ShowDirsOnly
+            )
+            if not folder_path:
+                return
+            backup_path = Path(folder_path) / f"Scenes_backup_{timestamp}"
 
         self._status_bar.showMessage("Connecting...", 0)
         QApplication.processEvents()
@@ -4651,10 +5127,10 @@ class EyesyMainWindow(QMainWindow):
             return
 
         try:
-            if connection.backup_scenes(Path(file_path)):
+            if connection.backup_scenes(backup_path):
                 QMessageBox.information(
                     self, "Backup Complete",
-                    f"Scenes backed up to:\n{file_path}"
+                    f"Scenes backed up to:\n{backup_path}"
                 )
                 self._status_bar.showMessage("Backup complete", 2000)
             else:
@@ -4664,16 +5140,10 @@ class EyesyMainWindow(QMainWindow):
 
     def _backup_all_from_hardware(self, os_version: str):
         """Backup scenes and all modes from hardware."""
-        if os_version != "v2":
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware backup is not yet implemented."
-            )
-            return
-
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4687,7 +5157,10 @@ class EyesyMainWindow(QMainWindow):
         )
 
         try:
-            connection = V2HardwareConnection()
+            if os_version == "v2":
+                connection = V2HardwareConnection()
+            else:
+                connection = V3HardwareConnection()
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4695,7 +5168,7 @@ class EyesyMainWindow(QMainWindow):
         # Choose save directory
         from datetime import datetime
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        default_name = f"EYESY_backup_{timestamp}"
+        default_name = f"EYESY_{os_version}_backup_{timestamp}"
 
         backup_dir = QFileDialog.getExistingDirectory(
             self,
@@ -4718,11 +5191,14 @@ class EyesyMainWindow(QMainWindow):
             return
 
         try:
-            # Backup scenes first
-            scenes_file = backup_path / "Scenes.csv"
+            # Backup scenes first (v2 uses CSV, v3 uses folder)
+            if os_version == "v2":
+                scenes_path = backup_path / "Scenes.csv"
+            else:
+                scenes_path = backup_path / "Scenes"
             self._status_bar.showMessage("Backing up scenes...", 0)
             QApplication.processEvents()
-            scenes_ok = connection.backup_scenes(scenes_file)
+            scenes_ok = connection.backup_scenes(scenes_path)
 
             # Backup modes (downloads each file individually)
             modes_dir = backup_path / "Modes" / "Python"
@@ -4737,9 +5213,9 @@ class EyesyMainWindow(QMainWindow):
             if scenes_ok or modes_count > 0:
                 message = f"Backup complete!\n\nLocation: {backup_path}\n"
                 if scenes_ok:
-                    message += "\nScenes.csv: backed up"
+                    message += "\nScenes: backed up"
                 else:
-                    message += "\nScenes.csv: not found or failed"
+                    message += "\nScenes: not found or failed"
                 message += f"\nModes: {modes_count} backed up"
 
                 QMessageBox.information(self, "Backup Complete", message)
@@ -4751,17 +5227,11 @@ class EyesyMainWindow(QMainWindow):
 
     def _import_scenes_from_hardware(self, os_version: str):
         """Import scenes from hardware into a new collection."""
-        if os_version != "v2":
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware import is not yet implemented."
-            )
-            return
-
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
-            from core.scene_export import import_v2_csv
+            from hardware.v3_connection import V3HardwareConnection
+            from core.scene_export import import_v2_csv, import_v3_folder
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4775,7 +5245,10 @@ class EyesyMainWindow(QMainWindow):
         )
 
         try:
-            connection = V2HardwareConnection()
+            if os_version == "v2":
+                connection = V2HardwareConnection()
+            else:
+                connection = V3HardwareConnection()
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4789,28 +5262,49 @@ class EyesyMainWindow(QMainWindow):
             return
 
         try:
-            # Download Scenes.csv to temp file
+            # Download scenes to temp location
             import tempfile
             self._status_bar.showMessage("Downloading scenes...", 0)
             QApplication.processEvents()
 
-            with tempfile.NamedTemporaryFile(suffix='.csv', delete=False) as tmp:
-                tmp_path = Path(tmp.name)
+            if os_version == "v2":
+                # v2 uses CSV file
+                with tempfile.NamedTemporaryFile(suffix='.csv', delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
 
-            if not connection.backup_scenes(tmp_path):
-                QMessageBox.warning(self, "Download Failed", "Failed to download Scenes.csv from hardware.")
-                self._status_bar.clearMessage()
-                return
+                if not connection.backup_scenes(tmp_path):
+                    QMessageBox.warning(self, "Download Failed", "Failed to download Scenes.csv from hardware.")
+                    self._status_bar.clearMessage()
+                    return
 
-            # Parse CSV
-            default_name = settings.import_default_collection_name
-            collection = import_v2_csv(tmp_path, default_name)
+                # Parse CSV
+                default_name = settings.import_default_collection_name
+                collection = import_v2_csv(tmp_path, default_name)
 
-            # Clean up temp file
-            tmp_path.unlink(missing_ok=True)
+                # Clean up temp file
+                tmp_path.unlink(missing_ok=True)
+            else:
+                # v3 uses folder structure
+                tmp_dir = Path(tempfile.mkdtemp())
+                tmp_path = tmp_dir / "Scenes"
+
+                if not connection.backup_scenes(tmp_path):
+                    QMessageBox.warning(self, "Download Failed", "Failed to download Scenes from hardware.")
+                    self._status_bar.clearMessage()
+                    import shutil
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+                    return
+
+                # Parse folder structure
+                default_name = settings.import_default_collection_name
+                collection = import_v3_folder(tmp_path, default_name)
+
+                # Clean up temp folder
+                import shutil
+                shutil.rmtree(tmp_dir, ignore_errors=True)
 
             if not collection or not collection.scenes:
-                QMessageBox.warning(self, "No Scenes", "No scenes found in Scenes.csv on hardware.")
+                QMessageBox.warning(self, "No Scenes", "No scenes found on hardware.")
                 self._status_bar.clearMessage()
                 return
 
@@ -4821,8 +5315,9 @@ class EyesyMainWindow(QMainWindow):
             # Check which modes exist locally
             available_modes = set()
 
-            # Scan V2 and Custom/V2 for available modes
-            for search_path in [modes_path / 'V2', modes_path / 'Custom' / 'V2']:
+            # Scan OS version folder and Custom folder for available modes
+            os_folder = os_version.upper()  # "V2" or "V3"
+            for search_path in [modes_path / os_folder, modes_path / 'Custom' / os_folder]:
                 if search_path.exists():
                     for item in search_path.iterdir():
                         if item.is_dir() and (item / 'main.py').exists():
@@ -4886,16 +5381,10 @@ class EyesyMainWindow(QMainWindow):
 
     def _import_all_from_hardware(self, os_version: str):
         """Import scenes and modes from hardware with reconciliation."""
-        if os_version != "v2":
-            QMessageBox.information(
-                self, "Not Implemented",
-                "v3 hardware import is not yet implemented."
-            )
-            return
-
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4909,7 +5398,10 @@ class EyesyMainWindow(QMainWindow):
         )
 
         try:
-            connection = V2HardwareConnection()
+            if os_version == "v2":
+                connection = V2HardwareConnection()
+            else:
+                connection = V3HardwareConnection()
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
