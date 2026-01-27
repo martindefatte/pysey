@@ -46,6 +46,140 @@ def convert_python2_to_3(source: str) -> str:
     return '\n'.join(converted_lines)
 
 
+class GfxdrawWrapper:
+    """Wrapper for pygame.gfxdraw that auto-converts float coordinates to int.
+
+    Python 2 modes use division that returns integers (5/2 = 2), but Python 3
+    division returns floats (5/2 = 2.5). pygame.gfxdraw functions require
+    integer coordinates, so this wrapper converts them automatically.
+    """
+
+    def __init__(self, real_gfxdraw):
+        self._real_gfxdraw = real_gfxdraw
+
+    def __getattr__(self, name):
+        """Wrap any gfxdraw function to convert float args to int."""
+        func = getattr(self._real_gfxdraw, name)
+        if not callable(func):
+            return func
+
+        def wrapper(*args, **kwargs):
+            # Convert float arguments to int (except for color tuples and surfaces)
+            converted_args = []
+            for i, arg in enumerate(args):
+                if isinstance(arg, float):
+                    converted_args.append(int(arg))
+                elif isinstance(arg, (list, tuple)) and i > 0:
+                    # Could be coordinates or color - convert floats in sequences
+                    # but preserve the sequence type
+                    converted = []
+                    for item in arg:
+                        if isinstance(item, float):
+                            converted.append(int(item))
+                        else:
+                            converted.append(item)
+                    converted_args.append(type(arg)(converted))
+                else:
+                    converted_args.append(arg)
+            return func(*converted_args, **kwargs)
+
+        return wrapper
+
+
+class PygameWrapper:
+    """Wrapper for pygame module that provides Python 2 compatible gfxdraw.
+
+    Injects a wrapped gfxdraw that auto-converts float coordinates to int.
+    All other pygame attributes pass through unchanged.
+    """
+
+    def __init__(self, real_pygame):
+        self._real_pygame = real_pygame
+        self._gfxdraw_wrapper = None
+
+    @property
+    def gfxdraw(self):
+        """Return wrapped gfxdraw module."""
+        if self._gfxdraw_wrapper is None:
+            import pygame.gfxdraw as real_gfxdraw
+            self._gfxdraw_wrapper = GfxdrawWrapper(real_gfxdraw)
+        return self._gfxdraw_wrapper
+
+    def __getattr__(self, name):
+        """Pass through all other pygame attributes."""
+        return getattr(self._real_pygame, name)
+
+
+# Global wrapped pygame instance (created once, shared by all modes)
+_wrapped_pygame = None
+_gfxdraw_patched = False
+
+
+def get_wrapped_pygame():
+    """Get or create the wrapped pygame module."""
+    global _wrapped_pygame
+    if _wrapped_pygame is None:
+        import pygame
+        _wrapped_pygame = PygameWrapper(pygame)
+    return _wrapped_pygame
+
+
+def patch_pygame_gfxdraw():
+    """Patch pygame.gfxdraw functions to auto-convert float coordinates to int.
+
+    This patches the real pygame.gfxdraw module in sys.modules so that all code
+    using 'import pygame' gets the patched version. This is necessary because
+    Python's import system bypasses our namespace injection.
+
+    Call this once at startup before loading any modes.
+    """
+    global _gfxdraw_patched
+    if _gfxdraw_patched:
+        return
+
+    import pygame.gfxdraw as gfxdraw
+
+    # List of gfxdraw functions that take coordinate arguments
+    funcs_to_patch = [
+        'pixel', 'hline', 'vline', 'line', 'rectangle', 'box',
+        'circle', 'aacircle', 'filled_circle',
+        'ellipse', 'aaellipse', 'filled_ellipse',
+        'arc', 'pie', 'trigon', 'aatrigon', 'filled_trigon',
+        'polygon', 'aapolygon', 'filled_polygon',
+        'textured_polygon', 'bezier'
+    ]
+
+    def make_wrapper(original_func):
+        """Create a wrapper that converts float args to int."""
+        def wrapper(*args, **kwargs):
+            converted_args = []
+            for i, arg in enumerate(args):
+                if isinstance(arg, float):
+                    converted_args.append(int(arg))
+                elif isinstance(arg, (list, tuple)) and i > 0:
+                    # Convert floats in sequences (coordinates)
+                    converted = []
+                    for item in arg:
+                        if isinstance(item, float):
+                            converted.append(int(item))
+                        else:
+                            converted.append(item)
+                    converted_args.append(type(arg)(converted))
+                else:
+                    converted_args.append(arg)
+            return original_func(*converted_args, **kwargs)
+        return wrapper
+
+    # Patch each function
+    for func_name in funcs_to_patch:
+        if hasattr(gfxdraw, func_name):
+            original = getattr(gfxdraw, func_name)
+            setattr(gfxdraw, func_name, make_wrapper(original))
+
+    _gfxdraw_patched = True
+    print("Patched pygame.gfxdraw for Python 2 float compatibility")
+
+
 @dataclass
 class Mode:
     """Represents a loaded EYESY mode."""
@@ -216,6 +350,17 @@ class ModeLoader:
             module.__file__ = str(mode.path)
             module.__loader__ = None
             sys.modules[module_name] = module
+
+            # Inject Python 2 compatibility builtins
+            # These are common Python 2 functions that don't exist in Python 3
+            module.__dict__['unichr'] = chr        # Python 2's unichr is Python 3's chr
+            module.__dict__['xrange'] = range      # Python 2's xrange is Python 3's range
+            module.__dict__['long'] = int          # Python 2's long is Python 3's int
+            module.__dict__['raw_input'] = input   # Python 2's raw_input is Python 3's input
+
+            # Inject wrapped pygame with Python 2 compatible gfxdraw
+            # This auto-converts float coordinates to int (Python 2 division returned int)
+            module.__dict__['pygame'] = get_wrapped_pygame()
 
             # Execute the compiled code in the module's namespace
             exec(code, module.__dict__)

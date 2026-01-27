@@ -157,6 +157,10 @@ class QtEmulator:
             self._os.set_knob(i, value)
             self.controller_manager.set_knob_value(i, value)
 
+        # Patch pygame.gfxdraw for Python 2 compatibility (float to int conversion)
+        from core.mode_loader import patch_pygame_gfxdraw
+        patch_pygame_gfxdraw()
+
         # Scan for modes
         self.mode_loader.scan_modes()
 

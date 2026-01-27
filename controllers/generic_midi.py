@@ -118,9 +118,15 @@ class GenericMIDIController(ControllerInput):
 
         # Non-blocking read of all pending messages
         for msg in self._port.iter_pending():
+            # Debug: log all incoming messages
+            if msg.type == 'program_change':
+                print(f"MIDI raw: {msg.type} program={msg.program} channel={msg.channel}, filter_channel={self._channel}")
+
             # Filter by channel if specified (-1 = omni, accept all)
             if hasattr(msg, 'channel'):
                 if self._channel >= 0 and msg.channel != self._channel:
+                    if msg.type == 'program_change':
+                        print(f"MIDI: PC filtered out (msg ch={msg.channel}, filter ch={self._channel})")
                     continue
 
             if msg.type == 'control_change':
@@ -153,7 +159,8 @@ class GenericMIDIController(ControllerInput):
                 ))
 
             elif msg.type == 'program_change':
-                # Program Change - for scene recall (v3)
+                # Program Change - for scene recall
+                print(f"MIDI: Received PC {msg.program} (channel {msg.channel})")
                 events.append(ControllerEvent(
                     type=EventType.PROGRAM_CHANGE,
                     program_number=msg.program  # 0-127

@@ -177,33 +177,52 @@ Your controller's CC numbers don't match. Either:
 
 ---
 
-## MIDI Program Change (v3 only)
+## MIDI Program Change (Scene Recall)
+
+MIDI Program Change (PC) messages recall scenes from the active collection. Both v2 and v3 are supported, with different behavior matching their respective hardware.
+
+### v2 vs v3 Behavior
+
+| Aspect | v2 | v3 |
+|--------|----|----|
+| **Mapping type** | Implicit only | Implicit + explicit |
+| **Configuration** | Automatic | Scenes > MIDI PC Mapping... |
+| **PC 0** | Always Scene 1 | Scene 1 (or custom if mapped) |
+| **PC 5** | Always Scene 6 | Scene 6 (or custom if mapped) |
+| **Hardware sync** | Scenes.csv (no PC map) | scene.json (includes pc_map) |
+
+### Implicit Mapping (v2 and v3)
+
+By default, PC messages map directly to scene positions:
+
+| PC Number | Recalled Scene |
+|-----------|----------------|
+| PC 0 | Scene 1 |
+| PC 1 | Scene 2 |
+| PC 2 | Scene 3 |
+| ... | ... |
+| PC 127 | Scene 128 |
+
+**Note:** MIDI PC uses 0-127 internally, but most DAWs (including Ableton Live) display 1-128. If Ableton shows "PC 1", it sends PC 0, which recalls Scene 1.
+
+### Explicit Mapping (v3 only)
 
 **Menu:** Scenes > MIDI PC Mapping... (Cmd+Shift+M)
 
-MIDI Program Change (PC) messages recall scenes from the active collection, matching EYESY v3 hardware behavior.
+For v3, you can override implicit mappings with custom assignments:
 
-### How Scene Recall Works
-
-| Mapping Type | Behavior |
-|--------------|----------|
-| **Implicit** | PC 0 → Scene 1, PC 1 → Scene 2, etc. (first 128 scenes) |
-| **Explicit** | Custom mapping: PC 42 → "My Favorite Scene" |
-
-Explicit mappings take priority. If you assign PC 5 to Scene #20, receiving PC 5 will always load Scene #20, not Scene #6 (which is what implicit mapping would select).
-
-### Configuring PC Mappings
-
-1. Open **Scenes > MIDI PC Mapping...** (Cmd+Shift+M)
+1. Open **Scenes > MIDI PC Mapping...**
 2. Select the scene collection to configure
 3. Assign PC numbers (1-128) to scenes in the dropdown
 4. Click "Save" to confirm
+
+Explicit mappings take priority. If you assign PC 5 to Scene #20, receiving PC 5 will always load Scene #20, not Scene #6 (which is what implicit mapping would select).
 
 **Clearing mappings:**
 - Set a scene's PC dropdown to "—" to remove its explicit mapping
 - Click "Clear All" to remove all explicit mappings from the collection
 
-### Scene Manager Integration
+### Scene Manager Integration (v3)
 
 Scenes with explicit PC mappings show an orange `[PC N]` badge in the Scene Manager:
 
@@ -217,17 +236,42 @@ Scenes with explicit PC mappings show an orange `[PC N]` badge in the Scene Mana
 
 ### Hardware Sync
 
-When pushing scenes to v3 hardware:
-- PC mappings are included in the scene data
-- Hardware receives the same PC-to-scene associations
-- Scenes without explicit mappings use implicit (PC = scene number - 1)
+**v3:** When pushing scenes to hardware, PC mappings are included in the scene data. Hardware receives the same PC-to-scene associations.
+
+**v2:** Scenes.csv format doesn't support PC mapping storage. v2 hardware uses implicit mapping only.
 
 ### Limitations
 
 - PC messages use numbers 0-127 (displayed as 1-128 in UI)
 - Only the first 128 scenes can be recalled implicitly
-- Collections with more than 128 scenes require explicit mappings for scenes 129+
-- v2 hardware does not support MIDI PC scene recall
+- Collections with more than 128 scenes require explicit mappings (v3) for scenes 129+
+
+---
+
+## Using IAC Driver (Ableton Live, Logic, etc.)
+
+On macOS, you can route MIDI from any DAW to the emulator using the **IAC Driver** (Inter-Application Communication).
+
+### Quick Setup
+
+1. **Enable IAC Driver:**
+   - Open Audio MIDI Setup (Applications > Utilities)
+   - Window > Show MIDI Studio (Cmd+2)
+   - Double-click "IAC Driver"
+   - Check "Device is online"
+   - Ensure "Bus 1" exists
+
+2. **Configure your DAW:**
+   - Set MIDI output to "IAC Driver (Bus 1)"
+   - Enable Track output for notes/CC
+
+3. **Configure EYESY Emulator:**
+   - Controllers > MIDI Device > "IAC Driver Bus 1"
+   - Controllers > MIDI Channel > "Omni" (or match your DAW's channel)
+
+4. **Test:** Play notes in your DAW - the OSD's MIDI grid should light up
+
+See [README.md](../README.md#using-midi-from-ableton-live-macos) for detailed Ableton Live setup instructions.
 
 ---
 

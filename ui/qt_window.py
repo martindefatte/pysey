@@ -4716,27 +4716,40 @@ class EyesyMainWindow(QMainWindow):
                     self._handle_program_change(event.program_number)
 
     def _handle_program_change(self, program_number: int) -> None:
-        """Handle MIDI Program Change for scene recall (v3 only).
+        """Handle MIDI Program Change for scene recall.
+
+        v2 behavior: Implicit mapping - PC N recalls Scene N+1 (PC 0 = Scene 1)
+        v3 behavior: Explicit mapping via pc_map, falls back to implicit if not mapped
 
         Args:
-            program_number: PC number (0-127)
+            program_number: PC number (0-127, where Ableton shows 1-128)
         """
-        # Only supported for v3 collections
-        if self.emulator._os_version != "v3":
-            return
+        print(f"PC Handler: Received PC {program_number}, OS version: {self.emulator._os_version}")
 
         collection = self._scene_manager.active_collection
         if not collection:
             # No active collection - ignore PC
+            print("PC Handler: No active collection")
             return
 
-        scene_index = collection.get_scene_index_for_pc(program_number)
-        if scene_index < 0:
-            # PC not mapped to any scene
-            self._status_bar.showMessage(
-                f"PC {program_number}: not mapped", 1500
-            )
-            return
+        if self.emulator._os_version == "v3":
+            # v3: Use explicit PC mapping (configured via Scenes > MIDI PC Mapping)
+            scene_index = collection.get_scene_index_for_pc(program_number)
+            if scene_index < 0:
+                # PC not mapped to any scene
+                self._status_bar.showMessage(
+                    f"PC {program_number + 1}: not mapped", 1500
+                )
+                return
+        else:
+            # v2: Implicit mapping - PC N = Scene index N (PC 0 = Scene 1)
+            scene_index = program_number
+            if scene_index >= len(collection.scenes):
+                # PC beyond scene count - ignore
+                self._status_bar.showMessage(
+                    f"PC {program_number + 1}: no scene at index {scene_index + 1}", 1500
+                )
+                return
 
         # Load the scene
         scene = collection.scenes[scene_index]
@@ -4747,7 +4760,7 @@ class EyesyMainWindow(QMainWindow):
             self.emulator.settings.save()
 
             self._status_bar.showMessage(
-                f"PC {program_number} → Scene {scene_index + 1}: {scene.mode}", 2000
+                f"PC {program_number + 1} → Scene {scene_index + 1}: {scene.mode}", 2000
             )
 
     def _toggle_link(self):

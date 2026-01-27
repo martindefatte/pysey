@@ -27,9 +27,13 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 - **Color Palettes** - 12 built-in cosine wave palettes + custom palette editor
 - **Stereo Audio** - Separate left/right audio channels (`eyesy.audio_in`, `eyesy.audio_in_r`)
 - **Stereo Input Meters** - OSD shows separate L/R input level bars
-- **MIDI Program Change** - Recall scenes via MIDI PC messages (Scenes > MIDI PC Mapping)
 - **Palette Editor** - Visual tool for creating custom color palettes (Cmd+Shift+P)
 - **Configurable MIDI CC** - Customize which CC numbers control each knob
+- **MIDI PC Mapping** - Custom Program Change to scene assignments (Scenes > MIDI PC Mapping)
+
+### Both OS Versions
+
+- **MIDI Program Change** - Recall scenes via PC messages (v2: implicit mapping, v3: implicit + explicit)
 
 ---
 
@@ -418,6 +422,49 @@ python main_qt.py --test-signal sine   # Continuous sine wave
 python main_qt.py --test-signal pulse  # Rhythmic pulse
 python main_qt.py --test-signal noise  # White noise
 ```
+
+### Using MIDI from Ableton Live (macOS)
+
+Route MIDI from Ableton Live to the emulator using the macOS IAC Driver (Inter-Application Communication).
+
+**Step 1: Enable IAC Driver**
+
+1. Open **Audio MIDI Setup** (Applications > Utilities > Audio MIDI Setup)
+2. From the menu: **Window > Show MIDI Studio** (or press Cmd+2)
+3. Double-click **IAC Driver** in the MIDI Studio window
+4. Check **Device is online**
+5. Ensure at least one bus exists (e.g., "Bus 1") - click **+** to add if needed
+6. Close the window
+
+**Step 2: Configure Ableton Live**
+
+1. Open Ableton Live **Preferences** (Cmd+,)
+2. Go to **Link, Tempo & MIDI** tab
+3. Under **MIDI Ports**, find **IAC Driver (Bus 1)**
+4. Enable **Track** for Output (sends note/CC data)
+5. Optionally enable **Sync** for Output (sends tempo/transport)
+6. Create a MIDI track and set its **MIDI To** dropdown to **IAC Driver (Bus 1)**
+
+**Step 3: Configure EYESY Emulator**
+
+1. Launch the emulator: `python main_qt.py`
+2. Go to **Controllers > MIDI Device** and select **IAC Driver Bus 1**
+3. Go to **Controllers > MIDI Channel** and select **Omni** (or match your Ableton track's channel)
+4. Press **Tab** to show the OSD - it should display your MIDI device name
+
+**Step 4: Test the Connection**
+
+1. In Ableton, play notes on your MIDI track (or use a clip)
+2. The OSD's MIDI notes grid should light up when notes are received
+3. To control knobs, map Ableton's MIDI CC to:
+   - **CC 21-25** for OS v2 (Knobs 1-5)
+   - **CC 20-24** for OS v3 (Knobs 1-5)
+
+**Troubleshooting:**
+
+- If IAC Driver doesn't appear in the emulator, restart the app after enabling IAC in Audio MIDI Setup
+- Ensure Ableton's track output is set to IAC, not your audio interface
+- Check that the MIDI channel matches (or use Omni in the emulator)
 
 ---
 

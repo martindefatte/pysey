@@ -44,9 +44,68 @@
       "bg_palette": 13,
       "fg_palette": 12,
       "notes": ""
+    },
+    {
+      "id": "scene_004",
+      "mode": "AudioSpiralScope",
+      "mode_path": "V3/AudioSpiralScope",
+      "knob1": 0.12598425196850394,
+      "knob2": 0.984251968503937,
+      "knob3": 0.30708661417322836,
+      "knob4": 0.25984251968503935,
+      "knob5": 0.8031496062992126,
+      "persist": true,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_005",
+      "mode": "C4MOUFL4G3",
+      "mode_path": "V3/C4MOUFL4G3",
+      "knob1": 0.12598425196850394,
+      "knob2": 0.28346456692913385,
+      "knob3": 0.8818897637795275,
+      "knob4": 0.10236220472440945,
+      "knob5": 0.36220472440944884,
+      "persist": true,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_006",
+      "mode": "ColorThing",
+      "mode_path": "V3/ColorThing",
+      "knob1": 0.12598425196850394,
+      "knob2": 0.2755905511811024,
+      "knob3": 0.10236220472440945,
+      "knob4": 0.18110236220472442,
+      "knob5": 0.36220472440944884,
+      "persist": true,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
+    },
+    {
+      "id": "scene_007",
+      "mode": "OscilloFlow",
+      "mode_path": "V3/OscilloFlow",
+      "knob1": 0.12598425196850394,
+      "knob2": 0.9212598425196851,
+      "knob3": 0.952755905511811,
+      "knob4": 0.0,
+      "knob5": 0.7559055118110236,
+      "persist": true,
+      "bg_palette": 0,
+      "fg_palette": 0,
+      "notes": ""
     }
   ],
   "pc_map": {
-    "pgm_128": "scene_002"
+    "pgm_2": "scene_004",
+    "pgm_5": "scene_005",
+    "pgm_8": "scene_006",
+    "pgm_13": "scene_007"
   }
 }

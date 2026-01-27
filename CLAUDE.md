@@ -116,7 +116,7 @@ The following "think-like" skills are **strict constraints** for all work on thi
 - **MIDI controller support** - tested with Akai LPK25 and LPD8
   - OS-specific CC mappings (v2: CC 21-25, v3: CC 20-24)
   - Configurable CC assignments via Controllers > MIDI CC Settings
-  - **MIDI Program Change (v3)** - Scene recall via PC messages (Scenes > MIDI PC Mapping)
+  - **MIDI Program Change** - Scene recall via PC messages (v2: implicit only, v3: implicit + explicit mapping)
 - Native macOS menu bar (Qt-based)
 - **Install Stock Modes** - One-click install of official C&G firmware modes (File > Install Stock Modes)
   - Uses `git clone` for bulk downloads (no GitHub API rate limiting)
@@ -616,6 +616,77 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-28) - Python 2 Compatibility & Program Change for v2
+
+### Python 2 to Python 3 Compatibility for Stock Modes
+
+Many official EYESY v2 modes were written for Python 2 and use deprecated syntax/builtins. Added automatic compatibility layer so stock modes run unmodified.
+
+**Problem 1: `unichr is not defined`**
+- Python 2's `unichr()` function doesn't exist in Python 3 (use `chr()` instead)
+- Fix: Inject Python 2 builtins into mode namespace during loading
+
+**Problem 2: `integer argument expected, got float`**
+- Python 3's `/` operator returns float (e.g., `720/2` → `360.0`)
+- pygame.gfxdraw functions require integer coordinates
+- Fix: Patch pygame.gfxdraw globally to auto-convert floats to ints
+
+**Files modified:**
+
+| File | Changes |
+|------|---------|
+| `core/mode_loader.py` | Inject Python 2 builtins (`unichr`, `xrange`, `long`, `raw_input`) into mode namespace; Added `patch_pygame_gfxdraw()` function |
+| `main_qt.py` | Call `patch_pygame_gfxdraw()` before mode loading |
+
+**Injected builtins:**
+```python
+module.__dict__['unichr'] = chr
+module.__dict__['xrange'] = range
+module.__dict__['long'] = int
+module.__dict__['raw_input'] = input
+```
+
+**gfxdraw patch approach:**
+- First attempt: PygameWrapper class injected into module namespace - FAILED (Python's `import pygame` uses sys.modules, not mode namespace)
+- Final solution: Patch `pygame.gfxdraw` directly in `sys.modules` with wrapper functions that convert float args to int
+
+### Program Change Scene Recall for v2
+
+Extended MIDI Program Change scene recall to work with OS v2, matching the v3 feature but with hardware-authentic behavior differences.
+
+**v2 vs v3 Behavior:**
+
+| Aspect | v2 | v3 |
+|--------|----|----|
+| PC Support | Implicit mapping only | Implicit + explicit mapping |
+| PC 0 | Recalls Scene 1 | Recalls Scene 1 (or custom if mapped) |
+| PC 5 | Recalls Scene 6 | Recalls Scene 6 (or custom if mapped) |
+| Configuration | None - automatic | Scenes > MIDI PC Mapping... |
+| Hardware match | Yes (implicit only) | Yes (pc_map stored in scene.json) |
+
+**Files modified:**
+
+| File | Changes |
+|------|---------|
+| `ui/qt_window.py` | `_handle_program_change()` now handles v2 implicit mapping |
+| `controllers/generic_midi.py` | Added debug logging for PC messages |
+
+**Implementation note:** v2 handler checks if scene index exists before loading; shows status message if PC number exceeds scene count.
+
+### IAC Driver Documentation
+
+Added comprehensive guide to README.md for routing MIDI from Ableton Live to the emulator via macOS IAC Driver. This is a documentation-only change - mido/rtmidi already supports IAC Driver through CoreMIDI.
+
+**Location:** README.md → "Using MIDI from Ableton Live (macOS)" section under Audio Setup
+
+**Steps documented:**
+1. Enable IAC Driver in Audio MIDI Setup
+2. Configure Ableton Live to output to IAC
+3. Select IAC device in emulator
+4. Test with MIDI notes and CC
 
 ---
 
