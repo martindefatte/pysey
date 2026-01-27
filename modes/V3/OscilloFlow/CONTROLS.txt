@@ -1,0 +1,11 @@
+Here’s the short and skinny on the hardware interface for OscilloFlow.
+
+    Knob 1: Point Density—from sparse geometry to a smooth, solid ring.
+
+    Knob 2: Chaos Level—introduces instability, tearing, and high-frequency ripples.
+
+    Knob 3: Rotation & Spiral—sets the spin speed and the feedback's vortex intensity.
+
+    Knob 4: Color Picker—cycles the palette for the primary oscillating lines.
+
+    Knob 5: Feedback Zoom—left to zoom out, right to fall into the tunnel.

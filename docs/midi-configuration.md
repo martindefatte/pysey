@@ -177,6 +177,60 @@ Your controller's CC numbers don't match. Either:
 
 ---
 
+## MIDI Program Change (v3 only)
+
+**Menu:** Scenes > MIDI PC Mapping... (Cmd+Shift+M)
+
+MIDI Program Change (PC) messages recall scenes from the active collection, matching EYESY v3 hardware behavior.
+
+### How Scene Recall Works
+
+| Mapping Type | Behavior |
+|--------------|----------|
+| **Implicit** | PC 0 → Scene 1, PC 1 → Scene 2, etc. (first 128 scenes) |
+| **Explicit** | Custom mapping: PC 42 → "My Favorite Scene" |
+
+Explicit mappings take priority. If you assign PC 5 to Scene #20, receiving PC 5 will always load Scene #20, not Scene #6 (which is what implicit mapping would select).
+
+### Configuring PC Mappings
+
+1. Open **Scenes > MIDI PC Mapping...** (Cmd+Shift+M)
+2. Select the scene collection to configure
+3. Assign PC numbers (1-128) to scenes in the dropdown
+4. Click "Save" to confirm
+
+**Clearing mappings:**
+- Set a scene's PC dropdown to "—" to remove its explicit mapping
+- Click "Clear All" to remove all explicit mappings from the collection
+
+### Scene Manager Integration
+
+Scenes with explicit PC mappings show an orange `[PC N]` badge in the Scene Manager:
+
+```
+♦ S - Circle Grid [v3] [PC 1]
+♦ S - Audio Waveform [v3] [PC 42]
+♦ T - Ball of Mirrors [v3]        ← no explicit mapping
+```
+
+**Context menu:** Right-click a scene to quickly assign, change, or remove its PC mapping.
+
+### Hardware Sync
+
+When pushing scenes to v3 hardware:
+- PC mappings are included in the scene data
+- Hardware receives the same PC-to-scene associations
+- Scenes without explicit mappings use implicit (PC = scene number - 1)
+
+### Limitations
+
+- PC messages use numbers 0-127 (displayed as 1-128 in UI)
+- Only the first 128 scenes can be recalled implicitly
+- Collections with more than 128 scenes require explicit mappings for scenes 129+
+- v2 hardware does not support MIDI PC scene recall
+
+---
+
 ## Example: Akai LPD8 Setup
 
 The LPD8 has 8 pads and 8 knobs. Default Program 1 sends:

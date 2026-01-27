@@ -1,4 +1,5 @@
 """PyQt6 main window with native macOS menus and embedded pygame."""
+import html
 import os
 import shutil
 import sys
@@ -17,11 +18,11 @@ from PyQt6.QtWidgets import (
     QLabel, QSlider, QComboBox, QPushButton, QFrame, QSplitter,
     QListWidget, QListWidgetItem, QStatusBar, QMenuBar, QMenu,
     QDialog, QDialogButtonBox, QFormLayout, QDoubleSpinBox,
-    QGroupBox, QCheckBox, QMessageBox, QScrollArea, QGridLayout,
+    QGroupBox, QCheckBox, QMessageBox, QScrollArea, QGridLayout, QProgressBar,
     QInputDialog, QLineEdit, QFileDialog, QStyledItemDelegate,
-    QStyleOptionViewItem, QStyle, QSizePolicy
+    QStyleOptionViewItem, QStyle, QSizePolicy, QButtonGroup, QRadioButton
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSize
+from PyQt6.QtCore import Qt, QTimer, QThread, pyqtSignal, QSize
 from PyQt6.QtGui import (
     QImage, QPixmap, QAction, QKeySequence, QSurfaceFormat, QColor,
     QTextDocument, QAbstractTextDocumentLayout, QPalette
@@ -29,7 +30,7 @@ from PyQt6.QtGui import (
 
 import pygame
 
-from ui.github_browser import GitHubBrowserDialog
+from ui.github_browser import GitHubBrowserDialog, GitHubFetcher, ModeDownloader, GITHUB_REPOS
 from ui.patchstorage_browser import PatchstorageBrowserDialog, RichTextDelegate
 from ui.scene_manager import SceneManager, Scene, SceneCollection
 from ui.hardware_import_dialog import HardwareImportDialog
@@ -399,6 +400,224 @@ class HardwareSettingsDialog(QDialog):
         }
 
 
+class V3ScenePushDialog(QDialog):
+    """Dialog for selecting v3 scene push mode.
+
+    Shows device scene count, local scene count, and options for:
+    - Append: Add scenes after existing ones
+    - Merge: Skip duplicates, add new only
+    - Replace: Delete all existing, upload fresh
+    """
+
+    def __init__(
+        self,
+        connection,  # V3HardwareConnection
+        scenes_data: List[dict],
+        host: str,
+        parent=None
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("Push Scenes to v3 Hardware")
+        self.setModal(True)
+        self.setMinimumWidth(400)
+
+        self._connection = connection
+        self._scenes_data = scenes_data
+        self._host = host
+        self._device_scenes = []
+        self._device_count = 0
+        self._max_scene_number = 0
+        self._duplicate_count = 0
+        self._selected_mode = None
+
+        self._setup_ui()
+        self._fetch_device_state()
+
+    def _setup_ui(self):
+        """Build the dialog UI."""
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+
+        # Header info
+        info_layout = QFormLayout()
+        info_layout.setSpacing(6)
+
+        self._device_label = QLabel(self._host)
+        info_layout.addRow("Device:", self._device_label)
+
+        self._device_count_label = QLabel("Loading...")
+        info_layout.addRow("Scenes on device:", self._device_count_label)
+
+        self._local_count_label = QLabel(str(len(self._scenes_data)))
+        info_layout.addRow("Scenes to push:", self._local_count_label)
+
+        layout.addLayout(info_layout)
+
+        # Separator
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setFrameShadow(QFrame.Shadow.Sunken)
+        layout.addWidget(line)
+
+        # Push mode selection
+        mode_label = QLabel("Push Mode:")
+        mode_label.setStyleSheet("font-weight: bold;")
+        layout.addWidget(mode_label)
+
+        self._mode_group = QButtonGroup(self)
+
+        # Append option (default)
+        self._append_radio = QRadioButton("Append")
+        self._append_radio.setChecked(True)
+        self._mode_group.addButton(self._append_radio)
+        layout.addWidget(self._append_radio)
+
+        # Merge option
+        self._merge_radio = QRadioButton("Merge")
+        self._mode_group.addButton(self._merge_radio)
+        layout.addWidget(self._merge_radio)
+
+        # Replace option (with warning styling)
+        self._replace_radio = QRadioButton("Replace All")
+        self._replace_radio.setStyleSheet("color: #e74c3c;")  # Red warning color
+        self._mode_group.addButton(self._replace_radio)
+        layout.addWidget(self._replace_radio)
+
+        # Help text (updates based on selection)
+        self._help_label = QLabel()
+        self._help_label.setWordWrap(True)
+        self._help_label.setStyleSheet("color: #888; font-size: 11px; padding-left: 20px;")
+        layout.addWidget(self._help_label)
+
+        # Connect radio button changes
+        self._mode_group.buttonClicked.connect(self._update_help_text)
+
+        # Spacer
+        layout.addStretch()
+
+        # Buttons
+        button_layout = QHBoxLayout()
+        button_layout.addStretch()
+
+        self._cancel_btn = QPushButton("Cancel")
+        self._cancel_btn.clicked.connect(self.reject)
+        button_layout.addWidget(self._cancel_btn)
+
+        self._push_btn = QPushButton("Push")
+        self._push_btn.setDefault(True)
+        self._push_btn.setEnabled(False)  # Disabled until device state loaded
+        self._push_btn.clicked.connect(self.accept)
+        button_layout.addWidget(self._push_btn)
+
+        layout.addLayout(button_layout)
+
+    def _fetch_device_state(self):
+        """Fetch scene count and fingerprints from device."""
+        try:
+            # Get device scenes
+            self._device_scenes = self._connection.get_device_scenes()
+            self._device_count = len(self._device_scenes)
+            self._max_scene_number = self._connection.get_max_scene_number()
+
+            # Compute duplicate count for merge preview
+            device_fingerprints = {s['fingerprint'] for s in self._device_scenes}
+            self._duplicate_count = 0
+            for scene in self._scenes_data:
+                # Normalize for fingerprinting
+                normalized = {
+                    'mode': scene.get('mode', ''),
+                    'knob1': scene.get('knob1', 0.5),
+                    'knob2': scene.get('knob2', 0.5),
+                    'knob3': scene.get('knob3', 0.5),
+                    'knob4': scene.get('knob4', 0.5),
+                    'knob5': scene.get('knob5', 0.5),
+                    'auto_clear': scene.get('auto_clear', not scene.get('persist', False)),
+                    'fg_palette': scene.get('fg_palette', 0),
+                    'bg_palette': scene.get('bg_palette', 0),
+                }
+                fp = self._connection.compute_scene_fingerprint(normalized)
+                if fp in device_fingerprints:
+                    self._duplicate_count += 1
+
+            self._update_labels()
+            self._push_btn.setEnabled(True)
+
+        except Exception as e:
+            self._device_count_label.setText(f"Error: {e}")
+            self._device_count_label.setStyleSheet("color: #e74c3c;")
+
+    def _update_labels(self):
+        """Update labels with device state info."""
+        self._device_count_label.setText(str(self._device_count))
+
+        local_count = len(self._scenes_data)
+        new_count = local_count - self._duplicate_count
+
+        # Update radio button labels with specific numbers
+        if self._device_count == 0:
+            self._append_radio.setText(f"Append (create scenes 1-{local_count})")
+        else:
+            start = self._max_scene_number + 1
+            end = start + local_count - 1
+            self._append_radio.setText(f"Append (add as scenes {start}-{end})")
+
+        if self._duplicate_count == 0:
+            self._merge_radio.setText(f"Merge (no duplicates found, add {new_count} new)")
+        elif self._duplicate_count == local_count:
+            self._merge_radio.setText(f"Merge (all {local_count} already exist, skip all)")
+        else:
+            self._merge_radio.setText(
+                f"Merge (skip {self._duplicate_count} duplicates, add {new_count} new)"
+            )
+
+        if self._device_count == 0:
+            self._replace_radio.setText(f"Replace All (upload {local_count} scenes)")
+        else:
+            self._replace_radio.setText(
+                f"Replace All (delete {self._device_count}, upload {local_count})"
+            )
+
+        self._update_help_text()
+
+    def _update_help_text(self):
+        """Update help text based on selected mode."""
+        if self._append_radio.isChecked():
+            self._help_label.setText(
+                "Preserves all existing scenes on device. "
+                "Your scenes will be added after the last existing scene."
+            )
+        elif self._merge_radio.isChecked():
+            self._help_label.setText(
+                "Compares scene content (mode + knobs + palettes). "
+                "Scenes that already exist on device are skipped."
+            )
+        elif self._replace_radio.isChecked():
+            self._help_label.setText(
+                "WARNING: Deletes ALL existing scenes on device before uploading. "
+                "This cannot be undone."
+            )
+            self._help_label.setStyleSheet(
+                "color: #e74c3c; font-size: 11px; padding-left: 20px;"
+            )
+            return
+
+        self._help_label.setStyleSheet(
+            "color: #888; font-size: 11px; padding-left: 20px;"
+        )
+
+    def selected_mode(self):
+        """Return the selected PushMode."""
+        from hardware.v3_connection import PushMode
+
+        if self._append_radio.isChecked():
+            return PushMode.APPEND
+        elif self._merge_radio.isChecked():
+            return PushMode.MERGE
+        elif self._replace_radio.isChecked():
+            return PushMode.REPLACE
+        return PushMode.APPEND  # Default
+
+
 class MIDICCSettingsDialog(QDialog):
     """Dialog for configuring MIDI CC mappings.
 
@@ -519,6 +738,269 @@ class MIDICCSettingsDialog(QDialog):
         return {key: spinbox.value() for key, spinbox in self._cc_spinboxes.items()}
 
 
+class GitCloneWorker(QThread):
+    """Background thread for cloning a GitHub repo and copying modes."""
+
+    progress = pyqtSignal(str)  # status message
+    finished = pyqtSignal(int, int)  # success_count, skipped_count
+    error = pyqtSignal(str)
+
+    def __init__(self, os_version: str, modes_base_path: Path,
+                 registry: 'ModeRegistry' = None):
+        super().__init__()
+        self._os_version = os_version
+        self._modes_base_path = modes_base_path
+        self._registry = registry
+
+    def run(self):
+        import subprocess
+        import tempfile
+        import shutil
+
+        repo_config = GITHUB_REPOS.get(self._os_version)
+        if not repo_config:
+            self.error.emit(f"Unknown OS version: {self._os_version}")
+            return
+
+        repo_url = f"https://github.com/{repo_config['owner']}/{repo_config['repo']}.git"
+        target_dir = self._modes_base_path / ('V2' if self._os_version == 'v2' else 'V3')
+
+        try:
+            # Create temp directory for clone
+            with tempfile.TemporaryDirectory() as temp_dir:
+                temp_path = Path(temp_dir)
+                clone_path = temp_path / "repo"
+
+                # Clone with shallow depth (faster, less data)
+                self.progress.emit("Cloning repository...")
+                result = subprocess.run(
+                    ["git", "clone", "--depth", "1", repo_url, str(clone_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=300  # 5 minute timeout
+                )
+
+                if result.returncode != 0:
+                    self.error.emit(f"Git clone failed: {result.stderr}")
+                    return
+
+                # Find and copy mode folders
+                self.progress.emit("Copying modes...")
+                target_dir.mkdir(parents=True, exist_ok=True)
+
+                success_count = 0
+                skipped_count = 0
+
+                for item in clone_path.iterdir():
+                    # Filter for mode directories (S/T/U prefix)
+                    if item.is_dir() and item.name.startswith(('S -', 'T -', 'U -', 'S- ', 'T- ', 'U- ')):
+                        dest = target_dir / item.name
+
+                        if dest.exists():
+                            skipped_count += 1
+                            continue
+
+                        # Copy the mode folder
+                        shutil.copytree(item, dest)
+                        success_count += 1
+
+                        # Register in registry
+                        if self._registry is not None:
+                            main_py = dest / 'main.py'
+                            if main_py.exists():
+                                os_folder = 'V2' if self._os_version == 'v2' else 'V3'
+                                self._registry.register_mode(
+                                    name=item.name,
+                                    source="cg-github",
+                                    source_id=item.name,
+                                    os_version=self._os_version,
+                                    local_path=f"{os_folder}/{item.name}",
+                                    main_py_path=main_py
+                                )
+
+                self.finished.emit(success_count, skipped_count)
+
+        except subprocess.TimeoutExpired:
+            self.error.emit("Clone timed out. Check your internet connection.")
+        except FileNotFoundError:
+            self.error.emit("Git is not installed. Please install Git and try again.")
+        except Exception as e:
+            self.error.emit(f"Error: {str(e)}")
+
+
+class StockModesInstallerDialog(QDialog):
+    """Dialog for installing stock modes that ship with EYESY firmware."""
+
+    modes_installed = pyqtSignal()  # Emitted when modes are installed
+
+    def __init__(self, os_version: str, modes_base_path: Path,
+                 registry: 'ModeRegistry' = None, parent=None):
+        super().__init__(parent)
+        self._os_version = os_version
+        self._modes_base_path = modes_base_path
+        self._registry = registry
+        self._worker = None
+
+        self.setWindowTitle("Install Stock Modes")
+        self.setMinimumSize(450, 280)
+        self.resize(500, 320)
+
+        self._setup_ui()
+        self._check_existing()
+
+    def _setup_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setSpacing(16)
+        layout.setContentsMargins(20, 20, 20, 20)
+
+        # Header
+        os_name = "EYESY OS v2.3" if self._os_version == "v2" else "EYESY OS v3.1"
+        repo_config = GITHUB_REPOS.get(self._os_version, {})
+        repo_name = repo_config.get('repo', 'EYESY_Modes_OSv3')
+        header = QLabel(
+            f"<b>Install official Critter & Guitari stock modes for {os_name}</b><br><br>"
+            f"Source: <a href='https://github.com/critterandguitari/{repo_name}'>"
+            f"github.com/critterandguitari/{repo_name}</a>"
+        )
+        header.setWordWrap(True)
+        header.setOpenExternalLinks(True)
+        layout.addWidget(header)
+
+        # Status area
+        self._status_frame = QFrame()
+        self._status_frame.setFrameStyle(QFrame.Shape.StyledPanel)
+        status_layout = QVBoxLayout(self._status_frame)
+
+        self._status_label = QLabel("Checking available modes...")
+        self._status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status_layout.addWidget(self._status_label)
+
+        self._detail_label = QLabel("")
+        self._detail_label.setStyleSheet("color: #888;")
+        self._detail_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status_layout.addWidget(self._detail_label)
+
+        layout.addWidget(self._status_frame)
+
+        # Progress bar (hidden initially)
+        self._progress_bar = QProgressBar()
+        self._progress_bar.setVisible(False)
+        layout.addWidget(self._progress_bar)
+
+        layout.addStretch()
+
+        # Buttons
+        button_layout = QHBoxLayout()
+        button_layout.addStretch()
+
+        self._cancel_btn = QPushButton("Cancel")
+        self._cancel_btn.clicked.connect(self.reject)
+        button_layout.addWidget(self._cancel_btn)
+
+        self._install_btn = QPushButton("Install All")
+        self._install_btn.setEnabled(False)
+        self._install_btn.clicked.connect(self._install_modes)
+        self._install_btn.setStyleSheet(
+            "QPushButton:enabled { background-color: #2e7d32; color: white; "
+            "border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold; }"
+            "QPushButton:enabled:hover { background-color: #388e3c; }"
+            "QPushButton:disabled { background-color: #555; color: #888; "
+            "border: none; padding: 8px 20px; border-radius: 4px; }"
+        )
+        button_layout.addWidget(self._install_btn)
+
+        layout.addLayout(button_layout)
+
+    def _check_existing(self):
+        """Check how many modes are already installed."""
+        target_dir = self._modes_base_path / ('V2' if self._os_version == 'v2' else 'V3')
+
+        existing_count = 0
+        if target_dir.exists():
+            for item in target_dir.iterdir():
+                if item.is_dir() and item.name.startswith(('S -', 'T -', 'U -', 'S- ', 'T- ', 'U- ')):
+                    if (item / 'main.py').exists():
+                        existing_count += 1
+
+        # Show status based on existing modes
+        # v2 has ~65 modes, v3 has ~108 modes
+        expected = 65 if self._os_version == 'v2' else 108
+
+        if existing_count >= expected:
+            self._status_label.setText(f"All stock modes appear to be installed.")
+            self._detail_label.setText(f"({existing_count} modes found)")
+            self._install_btn.setEnabled(True)
+            self._install_btn.setText("Reinstall All")
+        elif existing_count > 0:
+            self._status_label.setText(f"<b>{existing_count}</b> modes already installed")
+            self._detail_label.setText(f"Click Install to download any missing modes")
+            self._install_btn.setEnabled(True)
+            self._install_btn.setText("Install Missing")
+        else:
+            self._status_label.setText(f"<b>~{expected} modes</b> available to install")
+            self._detail_label.setText("Downloads all official C&G modes via git clone")
+            self._install_btn.setEnabled(True)
+            self._install_btn.setText(f"Install All")
+
+    def _install_modes(self):
+        """Install modes using git clone."""
+        # Disable UI
+        self._install_btn.setEnabled(False)
+        self._cancel_btn.setEnabled(False)
+
+        # Show progress (indeterminate)
+        self._progress_bar.setVisible(True)
+        self._progress_bar.setMaximum(0)  # Indeterminate mode
+
+        # Start git clone worker
+        self._worker = GitCloneWorker(
+            self._os_version, self._modes_base_path, self._registry
+        )
+        self._worker.progress.connect(self._on_progress)
+        self._worker.finished.connect(self._on_finished)
+        self._worker.error.connect(self._on_error)
+        self._worker.start()
+
+    def _on_progress(self, message: str):
+        """Handle progress updates."""
+        self._status_label.setText(message)
+
+    def _on_finished(self, success_count: int, skipped_count: int):
+        """Handle completion."""
+        self._progress_bar.setVisible(False)
+        self._cancel_btn.setEnabled(True)
+        self._cancel_btn.setText("Close")
+
+        # Save registry if modes were registered
+        if self._registry is not None and success_count > 0:
+            self._registry.save()
+
+        if success_count > 0:
+            self._status_label.setText(f"Successfully installed {success_count} modes!")
+            self._status_label.setStyleSheet("color: #2e7d32; font-weight: bold;")
+            if skipped_count > 0:
+                self._detail_label.setText(f"({skipped_count} already installed, skipped)")
+            else:
+                self._detail_label.setText("Close this dialog to start using them.")
+            self._detail_label.setStyleSheet("color: #666;")
+        else:
+            self._status_label.setText(f"All {skipped_count} modes already installed.")
+            self._detail_label.setText("No new modes were added.")
+            self._detail_label.setStyleSheet("color: #666;")
+
+        # Emit signal to refresh modes
+        self.modes_installed.emit()
+
+    def _on_error(self, error: str):
+        """Handle error."""
+        self._progress_bar.setVisible(False)
+        self._cancel_btn.setEnabled(True)
+        self._install_btn.setEnabled(True)
+        self._status_label.setText("Installation error")
+        self._detail_label.setText(error)
+        self._detail_label.setStyleSheet("color: #e74c3c;")
+
+
 class ModeManagerDialog(QDialog):
     """Dialog for browsing, selecting, and managing modes."""
 
@@ -566,8 +1048,13 @@ class ModeManagerDialog(QDialog):
 
         # OS Version indicator (not tabs - emulator loads one OS at a time)
         os_layout = QHBoxLayout()
-        os_label = QLabel(f"<b>OS Version:</b> {self._os_version.upper()}")
-        os_label.setStyleSheet(f"color: {OS_COLOR_V2 if self._os_version == 'v2' else OS_COLOR_V3};")
+        os_color = OS_COLOR_V2 if self._os_version == 'v2' else OS_COLOR_V3
+        os_label = QLabel()
+        os_label.setTextFormat(Qt.TextFormat.RichText)
+        os_label.setText(
+            f'<span style="color: white; font-weight: bold;">OS Version:</span> '
+            f'<span style="color: {os_color};">[{self._os_version}]</span>'
+        )
         os_layout.addWidget(os_label)
 
         os_hint = QLabel("(switch via Mode > OS Version menu)")
@@ -600,9 +1087,36 @@ class ModeManagerDialog(QDialog):
         filter_layout.addStretch()
         layout.addLayout(filter_layout)
 
+        # Color key
+        key_layout = QHBoxLayout()
+        key_layout.setSpacing(16)
+        key_label = QLabel("Key:")
+        key_label.setStyleSheet("color: #666; font-size: 11px;")
+        key_layout.addWidget(key_label)
+
+        github_key = QLabel("● GitHub")
+        github_key.setStyleSheet("color: #aaaaaa; font-size: 11px;")
+        key_layout.addWidget(github_key)
+
+        patchstorage_key = QLabel("● Patchstorage")
+        patchstorage_key.setStyleSheet("color: #8888ff; font-size: 11px;")
+        key_layout.addWidget(patchstorage_key)
+
+        custom_key = QLabel("● Custom")
+        custom_key.setStyleSheet("color: #d4a017; font-size: 11px;")
+        key_layout.addWidget(custom_key)
+
+        error_key = QLabel("● Error")
+        error_key.setStyleSheet("color: red; font-size: 11px;")
+        key_layout.addWidget(error_key)
+
+        key_layout.addStretch()
+        layout.addLayout(key_layout)
+
         # Mode list (multi-selection like download browsers)
         self._mode_list = QListWidget()
         self._mode_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self._mode_list.setItemDelegate(RichTextDelegate())  # Enable HTML formatting
         self._mode_list.itemDoubleClicked.connect(self._on_double_click)
         self._mode_list.itemSelectionChanged.connect(self._on_selection_changed)
         layout.addWidget(self._mode_list, 1)
@@ -711,21 +1225,29 @@ class ModeManagerDialog(QDialog):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, i)  # Store original index
 
-            # Build display text
-            display_text = f"{mode.name}"
-            if mode.error:
-                display_text += "  ⚠ Error"
-            display_text += f"  [{source}]"
+            # Build HTML with white mode name and colored source badge
+            mode_name = html.unescape(mode.name)
 
-            item.setText(display_text)
-
-            # Color based on state
+            # Determine badge color based on source/state
             if mode.error:
-                item.setForeground(Qt.GlobalColor.red)
+                badge_color = "red"
+                badge_text = "Error"
             elif source == "Custom":
-                item.setForeground(QColor("#d4a017"))
+                badge_color = "#d4a017"
+                badge_text = source
             elif source == "Patchstorage":
-                item.setForeground(QColor("#8888ff"))
+                badge_color = "#8888ff"
+                badge_text = source
+            else:  # GitHub
+                badge_color = "#aaaaaa"
+                badge_text = source
+
+            html_parts = [f'<span style="color: white;">{mode_name}</span>']
+            if mode.error:
+                html_parts.append(f'<span style="color: red;">⚠</span>')
+            html_parts.append(f'<span style="color: {badge_color};">[{badge_text}]</span>')
+
+            item.setText("  ".join(html_parts))
 
             # Store source for later use
             item.setData(Qt.ItemDataRole.UserRole + 1, source)
@@ -1073,6 +1595,44 @@ class EditSceneDialog(QDialog):
         self._persist_checkbox.setToolTip("When enabled, visuals accumulate instead of clearing each frame")
         layout.addWidget(self._persist_checkbox)
 
+        # Palette selection (v3 only)
+        self._fg_palette_combo = None
+        self._bg_palette_combo = None
+
+        if os_version == "v3":
+            layout.addSpacing(8)
+
+            # Load palette names from provided list or fall back to defaults
+            try:
+                from core.palette_loader import load_palettes, get_default_palettes
+                from pathlib import Path
+                # Try to load from System folder (includes imported custom palettes)
+                modes_base = Path(QApplication.instance().settings.modes_path)
+                palettes = load_palettes(modes_base / "System")
+                palette_names = [f"{i}: {p.name}" for i, p in enumerate(palettes)]
+            except Exception:
+                palette_names = [f"{i}: Palette {i}" for i in range(12)]
+
+            # Extend for custom palettes if scene uses higher indices
+            max_idx = max(scene.fg_palette, scene.bg_palette, len(palette_names) - 1)
+            while len(palette_names) <= max_idx:
+                palette_names.append(f"{len(palette_names)}: Custom")
+
+            palettes_group = QGroupBox("Color Palettes")
+            palettes_layout = QFormLayout(palettes_group)
+
+            self._fg_palette_combo = QComboBox()
+            self._fg_palette_combo.addItems(palette_names)
+            self._fg_palette_combo.setCurrentIndex(scene.fg_palette)
+            palettes_layout.addRow("Foreground:", self._fg_palette_combo)
+
+            self._bg_palette_combo = QComboBox()
+            self._bg_palette_combo.addItems(palette_names)
+            self._bg_palette_combo.setCurrentIndex(scene.bg_palette)
+            palettes_layout.addRow("Background:", self._bg_palette_combo)
+
+            layout.addWidget(palettes_group)
+
         layout.addSpacing(12)
 
         # Buttons
@@ -1085,6 +1645,10 @@ class EditSceneDialog(QDialog):
 
     def get_updated_scene(self) -> Scene:
         """Return a new Scene object with the edited values."""
+        # Get palette values (use combo selection if available, otherwise preserve original)
+        fg_palette = self._fg_palette_combo.currentIndex() if self._fg_palette_combo else self._scene.fg_palette
+        bg_palette = self._bg_palette_combo.currentIndex() if self._bg_palette_combo else self._scene.bg_palette
+
         return Scene(
             id=self._scene.id,
             mode=self._scene.mode,
@@ -1095,10 +1659,242 @@ class EditSceneDialog(QDialog):
             knob4=self._knob_sliders[3].value() / 100.0,
             knob5=self._knob_sliders[4].value() / 100.0,
             persist=self._persist_checkbox.isChecked(),
-            bg_palette=self._scene.bg_palette,  # Preserve palette (v3 edit deferred)
-            fg_palette=self._scene.fg_palette,
+            bg_palette=bg_palette,
+            fg_palette=fg_palette,
             notes=self._scene.notes,  # Preserve original notes
         )
+
+
+class PCMappingDialog(QDialog):
+    """Dialog for configuring MIDI Program Change to scene mappings (v3 only)."""
+
+    def __init__(self, collection, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"MIDI PC Mapping - {collection.name}")
+        self.setMinimumSize(500, 400)
+        self.resize(550, 450)
+
+        self._collection = collection
+        self._modified = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+
+        # Header with explanation
+        header = QLabel(
+            "Map MIDI Program Change numbers (0-127) to scenes.\n"
+            "Unmapped PCs use default: PC 0 → Scene 1, PC 1 → Scene 2, etc."
+        )
+        header.setStyleSheet("color: #888; font-size: 12px;")
+        header.setWordWrap(True)
+        layout.addWidget(header)
+
+        # Mapping list
+        self._mapping_list = QListWidget()
+        self._mapping_list.setStyleSheet("""
+            QListWidget {
+                background: #1e1e1e;
+                border: 1px solid #333;
+                border-radius: 4px;
+            }
+            QListWidget::item {
+                padding: 8px;
+                border-bottom: 1px solid #2a2a2a;
+            }
+            QListWidget::item:selected {
+                background: #2d4a3a;
+            }
+        """)
+        layout.addWidget(self._mapping_list, 1)
+
+        # Buttons row
+        btn_layout = QHBoxLayout()
+
+        add_btn = QPushButton("Add Mapping")
+        add_btn.clicked.connect(self._add_mapping)
+        btn_layout.addWidget(add_btn)
+
+        edit_btn = QPushButton("Edit")
+        edit_btn.clicked.connect(self._edit_mapping)
+        self._edit_btn = edit_btn
+        btn_layout.addWidget(edit_btn)
+
+        remove_btn = QPushButton("Remove")
+        remove_btn.clicked.connect(self._remove_mapping)
+        self._remove_btn = remove_btn
+        btn_layout.addWidget(remove_btn)
+
+        clear_btn = QPushButton("Clear All")
+        clear_btn.clicked.connect(self._clear_all)
+        btn_layout.addWidget(clear_btn)
+
+        btn_layout.addStretch()
+        layout.addLayout(btn_layout)
+
+        # Dialog buttons
+        button_box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+        button_box.accepted.connect(self._save_and_close)
+        button_box.rejected.connect(self.reject)
+        layout.addWidget(button_box)
+
+        # Populate and connect
+        self._refresh_list()
+        self._mapping_list.currentRowChanged.connect(self._update_buttons)
+        self._update_buttons()
+
+    def _refresh_list(self):
+        """Populate the mapping list."""
+        self._mapping_list.clear()
+
+        # Sort by PC number
+        sorted_items = sorted(
+            self._collection.pc_map.items(),
+            key=lambda x: int(x[0].replace("pgm_", ""))
+        )
+
+        for pgm_key, scene_id in sorted_items:
+            pc_num = int(pgm_key.replace("pgm_", "")) - 1  # Convert to 0-indexed
+
+            # Find scene name and index
+            scene_name = "???"
+            scene_index = -1
+            for i, scene in enumerate(self._collection.scenes):
+                if scene.id == scene_id:
+                    scene_name = scene.mode
+                    scene_index = i
+                    break
+
+            if scene_index >= 0:
+                item_text = f"PC {pc_num} → Scene {scene_index + 1}: {scene_name}"
+                item = QListWidgetItem(item_text)
+            else:
+                # Scene not found - highlight as warning
+                item_text = f"PC {pc_num} → [Missing] {scene_id}"
+                item = QListWidgetItem(item_text)
+                item.setForeground(QColor("#ff6b6b"))
+
+            item.setData(Qt.ItemDataRole.UserRole, (pc_num, scene_id))
+            self._mapping_list.addItem(item)
+
+    def _update_buttons(self):
+        """Enable/disable buttons based on selection."""
+        has_selection = self._mapping_list.currentRow() >= 0
+        self._edit_btn.setEnabled(has_selection)
+        self._remove_btn.setEnabled(has_selection)
+
+    def _add_mapping(self):
+        """Add a new PC mapping."""
+        # Get PC number
+        pc_num, ok = QInputDialog.getInt(
+            self, "Add PC Mapping",
+            "MIDI Program Change number (0-127):",
+            0, 0, 127
+        )
+        if not ok:
+            return
+
+        # Build scene list for selection
+        scene_items = []
+        for i, scene in enumerate(self._collection.scenes):
+            scene_items.append(f"{i + 1}. {scene.mode}")
+
+        if not scene_items:
+            QMessageBox.warning(self, "No Scenes", "This collection has no scenes.")
+            return
+
+        scene_choice, ok = QInputDialog.getItem(
+            self, "Select Scene",
+            f"Map PC {pc_num} to scene:",
+            scene_items, 0, False
+        )
+        if not ok:
+            return
+
+        # Parse selection to get scene index
+        scene_index = scene_items.index(scene_choice)
+        scene_id = self._collection.scenes[scene_index].id
+
+        self._collection.set_pc_mapping(pc_num, scene_id)
+        self._modified = True
+        self._refresh_list()
+
+    def _edit_mapping(self):
+        """Edit selected mapping."""
+        row = self._mapping_list.currentRow()
+        if row < 0:
+            return
+
+        item = self._mapping_list.item(row)
+        pc_num, old_scene_id = item.data(Qt.ItemDataRole.UserRole)
+
+        # Build scene list
+        scene_items = []
+        current_index = 0
+        for i, scene in enumerate(self._collection.scenes):
+            scene_items.append(f"{i + 1}. {scene.mode}")
+            if scene.id == old_scene_id:
+                current_index = i
+
+        if not scene_items:
+            return
+
+        scene_choice, ok = QInputDialog.getItem(
+            self, "Edit Mapping",
+            f"Map PC {pc_num} to scene:",
+            scene_items, current_index, False
+        )
+        if not ok:
+            return
+
+        scene_index = scene_items.index(scene_choice)
+        scene_id = self._collection.scenes[scene_index].id
+
+        self._collection.set_pc_mapping(pc_num, scene_id)
+        self._modified = True
+        self._refresh_list()
+
+    def _remove_mapping(self):
+        """Remove selected mapping."""
+        row = self._mapping_list.currentRow()
+        if row < 0:
+            return
+
+        item = self._mapping_list.item(row)
+        pc_num, _ = item.data(Qt.ItemDataRole.UserRole)
+
+        self._collection.set_pc_mapping(pc_num, None)
+        self._modified = True
+        self._refresh_list()
+
+    def _clear_all(self):
+        """Clear all mappings."""
+        if not self._collection.pc_map:
+            return
+
+        reply = QMessageBox.question(
+            self, "Clear All Mappings",
+            "Remove all PC-to-scene mappings?\n\n"
+            "Scenes will still be recallable via default mapping\n"
+            "(PC 0 → Scene 1, PC 1 → Scene 2, etc.)",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self._collection.clear_all_pc_mappings()
+            self._modified = True
+            self._refresh_list()
+
+    def _save_and_close(self):
+        """Save changes and close."""
+        self.accept()
+
+    @property
+    def modified(self) -> bool:
+        """Whether mappings were changed."""
+        return self._modified
 
 
 class SceneManagerDialog(QDialog):
@@ -1389,8 +2185,28 @@ class SceneManagerDialog(QDialog):
             return False  # Can't check without mode list
         return mode_name and mode_name not in self._mode_names
 
+    def _get_palette_name(self, index: int) -> str:
+        """Get palette name by index, with caching."""
+        # Lazy load palette names from System folder (includes imported custom palettes)
+        if not hasattr(self, '_palette_names') or self._palette_names is None:
+            try:
+                from core.palette_loader import load_palettes
+                from pathlib import Path
+                modes_base = Path(QApplication.instance().settings.modes_path)
+                palettes = load_palettes(modes_base / "System")
+                self._palette_names = [p.name for p in palettes]
+            except Exception:
+                self._palette_names = []
+
+        if 0 <= index < len(self._palette_names):
+            return self._palette_names[index]
+        return f"Custom {index}"
+
     def refresh(self):
         """Refresh the dialog to reflect external changes (e.g., scene saved via shortcut)."""
+        # Invalidate palette name cache (in case new palettes were imported)
+        self._palette_names = None
+
         # Remember current selection
         current_row = self._collection_list.currentRow()
         current_coll_name = None
@@ -1461,18 +2277,25 @@ class SceneManagerDialog(QDialog):
             return
 
         for i, scene in enumerate(collection.scenes):
-            scene_widget = self._create_scene_widget(i, scene, collection.name)
+            scene_widget = self._create_scene_widget(i, scene, collection)
             self._scene_grid.addWidget(scene_widget)
 
         self._scene_grid.addStretch()
 
-    def _create_scene_widget(self, index: int, scene: Scene, coll_name: str) -> QWidget:
+    def _create_scene_widget(self, index: int, scene: Scene, collection: SceneCollection) -> QWidget:
         """Create a widget for a scene entry."""
+        coll_name = collection.name
         widget = QFrame()
         widget.setFrameShape(QFrame.Shape.NoFrame)
         widget.setObjectName("sceneItem")
         widget.setProperty("scene_index", index)
+        widget.setProperty("scene_id", scene.id)
         widget.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Enable context menu
+        widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        widget.customContextMenuRequested.connect(
+            lambda pos, idx=index, sid=scene.id: self._show_scene_context_menu(pos, idx, sid, widget)
+        )
         # Only style the outer frame - use object name to prevent cascade
         widget.setStyleSheet("""
             QFrame#sceneItem { background: #2a2a2a; border-radius: 4px; border: 1px solid transparent; }
@@ -1518,6 +2341,13 @@ class SceneManagerDialog(QDialog):
         path_lower = scene.mode_path.lower()
         scene_os = "v2" if path_lower.startswith("v2/") or path_lower.startswith("v2\\") or "/v2/" in path_lower or "\\v2\\" in path_lower else "v3"
         os_color = OS_COLOR_V2 if scene_os == "v2" else OS_COLOR_V3
+
+        # Check for explicit PC mapping
+        pc_number = collection.get_pc_for_scene(scene.id)
+        pc_badge = ""
+        if pc_number is not None:
+            pc_badge = f' <span style="color: #f0a020; font-size: 10px;">[PC {pc_number}]</span>'
+
         mode_label = QLabel()
         mode_label.setTextFormat(Qt.TextFormat.RichText)
 
@@ -1527,11 +2357,13 @@ class SceneManagerDialog(QDialog):
                 f'<span style="font-weight: bold; font-size: 12px; color: #ff6b6b;">{mode_name}</span> '
                 f'<span style="color: {os_color};">[{scene_os}]</span> '
                 f'<span style="color: #ff6b6b; font-size: 10px;">⚠ Missing</span>'
+                f'{pc_badge}'
             )
         else:
             mode_label.setText(
                 f'<span style="font-weight: bold; font-size: 12px; color: #fff;">{mode_name}</span> '
                 f'<span style="color: {os_color};">[{scene_os}]</span>'
+                f'{pc_badge}'
             )
         info_layout.addWidget(mode_label)
 
@@ -1549,6 +2381,22 @@ class SceneManagerDialog(QDialog):
         persist_label.setText(f'<span style="font-size: 10px; color: #888;">Persist: </span>'
                              f'<span style="font-size: 10px; color: {persist_color};">{persist_value}</span>')
         info_layout.addWidget(persist_label)
+
+        # Palette info for v3 scenes
+        if scene_os == "v3" and (hasattr(scene, 'fg_palette') or hasattr(scene, 'bg_palette')):
+            fg_pal = getattr(scene, 'fg_palette', 0)
+            bg_pal = getattr(scene, 'bg_palette', 0)
+            fg_name = self._get_palette_name(fg_pal)
+            bg_name = self._get_palette_name(bg_pal)
+            palette_label = QLabel()
+            palette_label.setTextFormat(Qt.TextFormat.RichText)
+            palette_label.setText(
+                f'<span style="font-size: 10px; color: #888;">FG: </span>'
+                f'<span style="font-size: 10px; color: #aaa;">{fg_pal} ({fg_name})</span>'
+                f'<span style="font-size: 10px; color: #888;">  BG: </span>'
+                f'<span style="font-size: 10px; color: #aaa;">{bg_pal} ({bg_name})</span>'
+            )
+            info_layout.addWidget(palette_label)
 
         layout.addLayout(info_layout)
         layout.addStretch()
@@ -1588,6 +2436,95 @@ class SceneManagerDialog(QDialog):
         """Handle scene item double-click - load the scene."""
         self._selected_scene_index = index
         self._load_selected_scene()
+
+    def _show_scene_context_menu(self, pos, index: int, scene_id: str, widget: QWidget):
+        """Show context menu for scene item."""
+        from PyQt6.QtWidgets import QMenu
+
+        # Get current collection
+        coll_item = self._collection_list.currentItem()
+        if not coll_item:
+            return
+        coll_name = coll_item.data(Qt.ItemDataRole.UserRole)
+        collection = self._scene_manager.get(coll_name)
+        if not collection:
+            return
+
+        menu = QMenu(self)
+
+        # Check current PC mapping
+        current_pc = collection.get_pc_for_scene(scene_id)
+
+        if current_pc is not None:
+            # Scene has PC mapping - show current and offer to change/remove
+            assign_action = menu.addAction(f"Change MIDI PC (currently {current_pc})...")
+            remove_pc_action = menu.addAction("Remove MIDI PC Mapping")
+        else:
+            # No PC mapping
+            assign_action = menu.addAction("Assign MIDI PC...")
+            remove_pc_action = None
+
+        menu.addSeparator()
+        load_action = menu.addAction("Load Scene")
+        edit_action = menu.addAction("Edit Scene...")
+
+        # Execute menu
+        action = menu.exec(widget.mapToGlobal(pos))
+
+        if action == assign_action:
+            self._assign_pc_to_scene(collection, scene_id, current_pc)
+        elif action == remove_pc_action and remove_pc_action:
+            collection.set_pc_mapping(current_pc, None)
+            self._scene_manager.save(collection)
+            self._load_scenes(collection)  # Refresh display
+        elif action == load_action:
+            self._selected_scene_index = index
+            self._load_selected_scene()
+        elif action == edit_action:
+            self._selected_scene_index = index
+            self._edit_selected_scene()
+
+    def _assign_pc_to_scene(self, collection: SceneCollection, scene_id: str, current_pc: Optional[int]):
+        """Show dialog to assign PC number to scene."""
+        from PyQt6.QtWidgets import QInputDialog
+
+        # Get PC number from user
+        default_value = current_pc if current_pc is not None else 0
+        pc_number, ok = QInputDialog.getInt(
+            self,
+            "Assign MIDI PC",
+            "Enter MIDI Program Change number (0-127):",
+            default_value,
+            0,  # min
+            127,  # max
+            1  # step
+        )
+
+        if ok:
+            # Check if this PC is already mapped to another scene
+            existing_scene = collection.get_scene_for_pc(pc_number)
+            if existing_scene and existing_scene.id != scene_id:
+                # Warn user about overwriting
+                from PyQt6.QtWidgets import QMessageBox
+                reply = QMessageBox.question(
+                    self,
+                    "PC Already Mapped",
+                    f"PC {pc_number} is currently mapped to '{existing_scene.mode}'.\n\n"
+                    f"Reassign to this scene?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No
+                )
+                if reply != QMessageBox.StandardButton.Yes:
+                    return
+
+            # Remove old PC mapping for this scene (if any)
+            if current_pc is not None and current_pc != pc_number:
+                collection.set_pc_mapping(current_pc, None)
+
+            # Set new mapping
+            collection.set_pc_mapping(pc_number, scene_id)
+            self._scene_manager.save(collection)
+            self._load_scenes(collection)  # Refresh display
 
     def _update_scene_buttons(self):
         """Update enabled state of scene buttons."""
@@ -1719,6 +2656,7 @@ class SceneManagerDialog(QDialog):
         if reply == QMessageBox.StandardButton.Yes:
             self._scene_manager.delete(name)
             self._refresh_collections()
+            self._check_missing_modes()  # Refresh warning banner
 
     def _get_current_mode_os(self) -> str:
         """Determine if current mode is v2 or v3 based on its path."""
@@ -1879,6 +2817,7 @@ class SceneManagerDialog(QDialog):
             self._selected_scene_index = -1
             self._refresh_collections()
             self._load_scenes(self._scene_manager.get(coll_name))
+            self._check_missing_modes()  # Refresh warning banner
 
     def _remove_missing_scenes(self):
         """Remove all scenes that reference missing modes from the current collection."""
@@ -2357,6 +3296,12 @@ class EyesyMainWindow(QMainWindow):
 
         file_menu.addSeparator()
 
+        install_stock_action = QAction("Install Stock Modes...", self)
+        install_stock_action.triggered.connect(self._show_stock_modes_installer)
+        file_menu.addAction(install_stock_action)
+
+        file_menu.addSeparator()
+
         reload_action = QAction("Reload Current Mode", self)
         reload_action.setShortcut(QKeySequence("Ctrl+R"))
         reload_action.triggered.connect(self._reload_mode)
@@ -2452,6 +3397,12 @@ class EyesyMainWindow(QMainWindow):
         self._palette_editor_action.triggered.connect(self._show_palette_editor)
         view_menu.addAction(self._palette_editor_action)
 
+        # Palette Manager (v3 only)
+        self._palette_manager_action = QAction("Palette Manager...", self)
+        self._palette_manager_action.setShortcut(QKeySequence("Ctrl+Shift+M"))
+        self._palette_manager_action.triggered.connect(self._show_palette_manager)
+        view_menu.addAction(self._palette_manager_action)
+
         # Initialize palette menus (must be after _palette_editor_action is created)
         self._update_palette_menus()
 
@@ -2545,6 +3496,14 @@ class EyesyMainWindow(QMainWindow):
 
         scenes_menu.addSeparator()
 
+        # MIDI PC Mapping (v3 only)
+        self._pc_mapping_action = QAction("MIDI PC Mapping...", self)
+        self._pc_mapping_action.setShortcut(QKeySequence("Ctrl+Shift+M"))
+        self._pc_mapping_action.triggered.connect(self._show_pc_mapping_dialog)
+        scenes_menu.addAction(self._pc_mapping_action)
+
+        scenes_menu.addSeparator()
+
         # Version mismatch warning toggle
         self._warn_mismatch_action = QAction("Warn on Version Mismatch", self)
         self._warn_mismatch_action.setCheckable(True)
@@ -2556,86 +3515,103 @@ class EyesyMainWindow(QMainWindow):
         hardware_menu = menubar.addMenu("Hardware")
 
         # v2 Hardware submenu
-        v2_hw_menu = hardware_menu.addMenu("EYESY OS v2.3")
+        self._v2_hw_menu = hardware_menu.addMenu("EYESY OS v2.3")
 
         v2_settings_action = QAction("Connection Settings...", self)
         v2_settings_action.triggered.connect(lambda: self._show_hardware_settings("v2"))
-        v2_hw_menu.addAction(v2_settings_action)
+        self._v2_hw_menu.addAction(v2_settings_action)
 
         v2_test_action = QAction("Test Connection", self)
         v2_test_action.triggered.connect(lambda: self._test_hardware_connection("v2"))
-        v2_hw_menu.addAction(v2_test_action)
+        self._v2_hw_menu.addAction(v2_test_action)
 
-        v2_hw_menu.addSeparator()
+        self._v2_hw_menu.addSeparator()
 
         v2_push_scenes_action = QAction("Push Scenes to Hardware", self)
         v2_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware("v2"))
-        v2_hw_menu.addAction(v2_push_scenes_action)
+        self._v2_hw_menu.addAction(v2_push_scenes_action)
 
         v2_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
         v2_push_all_action.triggered.connect(lambda: self._push_all_to_hardware("v2"))
-        v2_hw_menu.addAction(v2_push_all_action)
+        self._v2_hw_menu.addAction(v2_push_all_action)
 
-        v2_hw_menu.addSeparator()
+        self._v2_hw_menu.addSeparator()
 
         v2_backup_action = QAction("Backup Scenes from Hardware", self)
         v2_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware("v2"))
-        v2_hw_menu.addAction(v2_backup_action)
+        self._v2_hw_menu.addAction(v2_backup_action)
 
         v2_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
         v2_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v2"))
-        v2_hw_menu.addAction(v2_backup_all_action)
+        self._v2_hw_menu.addAction(v2_backup_all_action)
 
-        v2_hw_menu.addSeparator()
+        self._v2_hw_menu.addSeparator()
 
         v2_import_scenes_action = QAction("Import Scenes from Hardware...", self)
         v2_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware("v2"))
-        v2_hw_menu.addAction(v2_import_scenes_action)
+        self._v2_hw_menu.addAction(v2_import_scenes_action)
 
         v2_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
         v2_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v2"))
-        v2_hw_menu.addAction(v2_import_all_action)
+        self._v2_hw_menu.addAction(v2_import_all_action)
+
+        self._v2_hw_menu.addSeparator()
+
+        v2_open_web_action = QAction("Open Web Interface", self)
+        v2_open_web_action.triggered.connect(lambda: self._open_hardware_web("v2"))
+        self._v2_hw_menu.addAction(v2_open_web_action)
 
         # v3 Hardware submenu
-        v3_hw_menu = hardware_menu.addMenu("EYESY OS v3.1")
+        self._v3_hw_menu = hardware_menu.addMenu("EYESY OS v3.1")
 
         v3_settings_action = QAction("Connection Settings...", self)
         v3_settings_action.triggered.connect(lambda: self._show_hardware_settings("v3"))
-        v3_hw_menu.addAction(v3_settings_action)
+        self._v3_hw_menu.addAction(v3_settings_action)
 
         v3_test_action = QAction("Test Connection", self)
         v3_test_action.triggered.connect(lambda: self._test_hardware_connection("v3"))
-        v3_hw_menu.addAction(v3_test_action)
+        self._v3_hw_menu.addAction(v3_test_action)
 
-        v3_hw_menu.addSeparator()
+        self._v3_hw_menu.addSeparator()
 
         v3_push_scenes_action = QAction("Push Scenes to Hardware", self)
         v3_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware("v3"))
-        v3_hw_menu.addAction(v3_push_scenes_action)
+        self._v3_hw_menu.addAction(v3_push_scenes_action)
 
         v3_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
         v3_push_all_action.triggered.connect(lambda: self._push_all_to_hardware("v3"))
-        v3_hw_menu.addAction(v3_push_all_action)
+        self._v3_hw_menu.addAction(v3_push_all_action)
 
-        v3_hw_menu.addSeparator()
+        self._v3_hw_menu.addSeparator()
 
         v3_backup_action = QAction("Backup Scenes from Hardware", self)
         v3_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware("v3"))
-        v3_hw_menu.addAction(v3_backup_action)
+        self._v3_hw_menu.addAction(v3_backup_action)
 
         v3_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
         v3_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v3"))
-        v3_hw_menu.addAction(v3_backup_all_action)
+        self._v3_hw_menu.addAction(v3_backup_all_action)
 
-        v3_hw_menu.addSeparator()
+        self._v3_hw_menu.addSeparator()
 
         v3_import_scenes_action = QAction("Import Scenes from Hardware...", self)
         v3_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware("v3"))
-        v3_hw_menu.addAction(v3_import_scenes_action)
+        self._v3_hw_menu.addAction(v3_import_scenes_action)
 
         v3_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
         v3_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v3"))
-        v3_hw_menu.addAction(v3_import_all_action)
+        self._v3_hw_menu.addAction(v3_import_all_action)
+
+        self._v3_hw_menu.addSeparator()
+
+        v3_open_web_action = QAction("Open Web Interface", self)
+        v3_open_web_action.triggered.connect(lambda: self._open_hardware_web("v3"))
+        self._v3_hw_menu.addAction(v3_open_web_action)
+
+        # Set initial hardware menu visibility based on current OS
+        is_v3 = self.emulator.settings.os_version == "v3"
+        self._v2_hw_menu.menuAction().setVisible(not is_v3)
+        self._v3_hw_menu.menuAction().setVisible(is_v3)
 
         # Help menu (macOS convention: last menu)
         help_menu = menubar.addMenu("Help")
@@ -2697,11 +3673,19 @@ class EyesyMainWindow(QMainWindow):
         """Update color palette menus (v3 only)."""
         os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
 
-        # Show/hide palette menu and editor based on OS version
+        # Show/hide palette menu, editor, and manager based on OS version
         is_v3 = os_version == "v3"
         # Use menuAction() to properly gray out the menu in the menu bar
         self._palette_menu.menuAction().setVisible(is_v3)
         self._palette_editor_action.setVisible(is_v3)
+        self._palette_manager_action.setVisible(is_v3)
+
+        # Show/hide hardware menus based on current OS version
+        # (only if they've been created - they're created later in _create_menus)
+        if hasattr(self, '_v2_hw_menu'):
+            self._v2_hw_menu.menuAction().setVisible(not is_v3)
+        if hasattr(self, '_v3_hw_menu'):
+            self._v3_hw_menu.menuAction().setVisible(is_v3)
 
         # Clear existing actions
         self._fg_palette_menu.clear()
@@ -3102,6 +4086,31 @@ class EyesyMainWindow(QMainWindow):
         dialog.modes_downloaded.connect(self._refresh_modes)
         dialog.exec()
 
+    def _show_stock_modes_installer(self):
+        """Show stock modes installer for official C&G firmware modes."""
+        try:
+            os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
+
+            # Validate os_version is supported
+            if os_version not in GITHUB_REPOS:
+                QMessageBox.warning(
+                    self, "Unsupported OS Version",
+                    f"OS version '{os_version}' is not supported for stock mode installation.\n\n"
+                    "Supported versions: v2, v3"
+                )
+                return
+
+            modes_path = Path(self.emulator.settings.modes_path)
+
+            dialog = StockModesInstallerDialog(os_version, modes_path, self._mode_registry, self)
+            dialog.modes_installed.connect(self._refresh_modes)
+            dialog.exec()
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Error",
+                f"Failed to open stock modes installer:\n\n{str(e)}"
+            )
+
     def _refresh_modes(self):
         """Refresh mode list after downloading new modes."""
         # Remember current mode name before refresh
@@ -3154,8 +4163,14 @@ class EyesyMainWindow(QMainWindow):
         self._update_status()
         self._status_bar.showMessage("Modes refreshed", 2000)
 
-    def _show_palette_editor(self):
-        """Show palette editor dialog (v3 only)."""
+    def _show_palette_editor(self, initial_palette=None, on_save_callback=None):
+        """Show palette editor dialog (v3 only).
+
+        Args:
+            initial_palette: Optional palette to edit. If None, uses current foreground palette.
+            on_save_callback: Optional callback(palette) called when user saves.
+                             If None, adds palette to OS and updates menus (standalone mode).
+        """
         # Check if running v3
         if self.emulator._os_version != "v3":
             QMessageBox.information(
@@ -3169,24 +4184,51 @@ class EyesyMainWindow(QMainWindow):
         from ui.palette_editor import PaletteEditorDialog
         from core.palette_loader import CosineWavePalette
 
-        # Get current foreground palette as starting point
-        os_obj = self.emulator._os
-        if hasattr(os_obj, 'palettes') and hasattr(os_obj, 'fg_palette'):
-            current_palette = os_obj.palettes[os_obj.fg_palette]
-        else:
-            current_palette = None
+        # Use provided palette, or get current foreground palette as starting point
+        if initial_palette is None:
+            os_obj = self.emulator._os
+            if hasattr(os_obj, 'palettes') and hasattr(os_obj, 'fg_palette'):
+                initial_palette = os_obj.palettes[os_obj.fg_palette]
 
-        dialog = PaletteEditorDialog(self, current_palette)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        # Pass manager_mode=True if we have a save callback (opened from Manager)
+        dialog = PaletteEditorDialog(self, initial_palette, manager_mode=bool(on_save_callback))
+        if dialog.exec() == QDialog.DialogCode.Accepted and on_save_callback:
             palette = dialog.get_palette()
-            if palette and hasattr(os_obj, '_palettes'):
-                # Add custom palette to the list
-                os_obj._palettes.append(palette)
-                # Select the new palette as foreground
-                os_obj._fg_palette_index = len(os_obj._palettes) - 1
-                # Update menus
-                self._update_palette_menus()
-                self._status_bar.showMessage(f"Added palette: {palette.name}", 2000)
+            if palette:
+                on_save_callback(palette)
+
+    def _show_palette_manager(self):
+        """Show palette manager dialog (v3 only)."""
+        # Check if running v3
+        if self.emulator._os_version != "v3":
+            QMessageBox.information(
+                self,
+                "Palette Manager",
+                "The Palette Manager is only available in OS v3.1 mode.\n\n"
+                "Switch to v3 mode using the OS menu."
+            )
+            return
+
+        from ui.palette_manager import PaletteManagerDialog
+        from pathlib import Path
+
+        modes_path = Path(self.emulator.settings.modes_path)
+        dialog = PaletteManagerDialog(modes_path, self)
+
+        # Set up callback for editing palettes
+        def editor_callback(palette, on_save):
+            self._show_palette_editor(palette, on_save)
+
+        dialog.set_editor_callback(editor_callback)
+
+        # When palettes change, reload them in the OS layer and update menus
+        def on_palettes_changed():
+            self.emulator._load_custom_palettes()
+            self._update_palette_menus()
+
+        dialog.palettes_changed.connect(on_palettes_changed)
+
+        dialog.exec()
 
     def _show_midi_cc_settings(self):
         """Show MIDI CC settings dialog."""
@@ -3283,6 +4325,40 @@ class EyesyMainWindow(QMainWindow):
         """Handle scene manager dialog closing."""
         self._scene_manager_dialog = None
         self._update_scenes_menu()
+
+    def _show_pc_mapping_dialog(self):
+        """Show the MIDI PC mapping configuration dialog (v3 only)."""
+        # Check OS version
+        if self.emulator._os_version != "v3":
+            QMessageBox.information(
+                self, "v3 Only",
+                "MIDI Program Change scene mapping is only available for OS v3 collections.\n\n"
+                "Switch to OS v3 via Mode > OS Version menu."
+            )
+            return
+
+        collection = self._scene_manager.active_collection
+        if not collection:
+            QMessageBox.information(
+                self, "No Collection",
+                "Please select an active scene collection first.\n\n"
+                "Use Scenes > Active Collection to select one."
+            )
+            return
+
+        if collection.os_version != "v3":
+            QMessageBox.information(
+                self, "v3 Collection Required",
+                f"The active collection '{collection.name}' is v2.\n\n"
+                "MIDI PC mapping is only available for v3 collections."
+            )
+            return
+
+        dialog = PCMappingDialog(collection, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.modified:
+            # Save the collection with updated pc_map
+            self._scene_manager.save(collection)
+            self._status_bar.showMessage("PC mappings saved", 2000)
 
     def _on_active_collection_changed(self, name: str):
         """Handle active scene collection change."""
@@ -3634,6 +4710,46 @@ class EyesyMainWindow(QMainWindow):
                     self.emulator._os.set_knob(event.knob_index, event.knob_value)
                     self.emulator.settings.set_knob(event.knob_index, event.knob_value)
 
+            elif event.type == EventType.PROGRAM_CHANGE:
+                # Program Change - scene recall (v3 only)
+                if event.program_number is not None:
+                    self._handle_program_change(event.program_number)
+
+    def _handle_program_change(self, program_number: int) -> None:
+        """Handle MIDI Program Change for scene recall (v3 only).
+
+        Args:
+            program_number: PC number (0-127)
+        """
+        # Only supported for v3 collections
+        if self.emulator._os_version != "v3":
+            return
+
+        collection = self._scene_manager.active_collection
+        if not collection:
+            # No active collection - ignore PC
+            return
+
+        scene_index = collection.get_scene_index_for_pc(program_number)
+        if scene_index < 0:
+            # PC not mapped to any scene
+            self._status_bar.showMessage(
+                f"PC {program_number}: not mapped", 1500
+            )
+            return
+
+        # Load the scene
+        scene = collection.scenes[scene_index]
+        if self._load_scene_state(scene):
+            # Update active scene index
+            self._scene_manager.set_active_scene_index(scene_index)
+            self.emulator.settings.active_scene_index = scene_index
+            self.emulator.settings.save()
+
+            self._status_bar.showMessage(
+                f"PC {program_number} → Scene {scene_index + 1}: {scene.mode}", 2000
+            )
+
     def _toggle_link(self):
         """Toggle Ableton Link."""
         if self._link_manager is None:
@@ -3768,6 +4884,56 @@ class EyesyMainWindow(QMainWindow):
         remaining = w - super_black_x
         pygame.draw.rect(surface, (29, 29, 29), (super_black_x, bot_y, remaining, bot_height))
 
+    def _draw_empty_state_prompt(self, surface):
+        """Draw a prompt overlay when no modes are loaded."""
+        w, h = surface.get_size()
+
+        # Initialize font if needed
+        if self._osd_font is None:
+            font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
+            if font_path.exists():
+                self._osd_font = pygame.font.Font(str(font_path), 16)
+                self._osd_font_small = pygame.font.Font(str(font_path), 12)
+            else:
+                self._osd_font = pygame.font.SysFont("monospace", 16)
+                self._osd_font_small = pygame.font.SysFont("monospace", 12)
+
+        # Create semi-transparent overlay box
+        box_width = 480
+        box_height = 160
+        box_x = (w - box_width) // 2
+        box_y = (h - box_height) // 2
+
+        # Draw box background
+        overlay = pygame.Surface((box_width, box_height), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 220))
+        surface.blit(overlay, (box_x, box_y))
+
+        # Draw border
+        pygame.draw.rect(surface, (100, 100, 100), (box_x, box_y, box_width, box_height), 1)
+
+        # Draw text
+        os_version = getattr(self.emulator, '_os_version', 'v3')
+        os_name = "v2.3" if os_version == "v2" else "v3.1"
+
+        lines = [
+            ("No modes installed", (255, 255, 255), self._osd_font),
+            ("", None, None),
+            (f"To get started with EYESY OS {os_name} modes:", (180, 180, 180), self._osd_font_small),
+            ("", None, None),
+            ("File > Install Stock Modes...", (100, 200, 255), self._osd_font),
+            ("", None, None),
+            ("(or Cmd+D to download individual modes)", (120, 120, 120), self._osd_font_small),
+        ]
+
+        y = box_y + 20
+        for text, color, font in lines:
+            if font and color:
+                rendered = font.render(text, True, color)
+                text_x = box_x + (box_width - rendered.get_width()) // 2
+                surface.blit(rendered, (text_x, y))
+            y += 20
+
     def _render_frame(self):
         """Render one frame."""
         try:
@@ -3882,6 +5048,10 @@ class EyesyMainWindow(QMainWindow):
                 # Still show trigger state even without a mode
                 self._trigger_state_for_osd = time.time() < getattr(self, '_trigger_on_until', 0)
 
+                # Show empty state prompt if no modes are available
+                if self.emulator.mode_loader.mode_count == 0:
+                    self._draw_empty_state_prompt(self._pygame_widget.surface)
+
             # Reset audio manager trigger state
             self.emulator.audio_manager.reset_trigger()
 
@@ -3925,7 +5095,10 @@ class EyesyMainWindow(QMainWindow):
                 self._osd_font_small = pygame.font.SysFont("monospace", 12)
 
         # Semi-transparent background (wider to prevent text cutoff)
-        overlay = pygame.Surface((400, 520), pygame.SRCALPHA)
+        # v3 needs more height for stereo input bars + palette info
+        is_v3 = self.emulator._os_version == "v3"
+        osd_height = 580 if is_v3 else 520
+        overlay = pygame.Surface((400, osd_height), pygame.SRCALPHA)
 
         y = 10
         line_height = 22
@@ -4027,17 +5200,44 @@ class EyesyMainWindow(QMainWindow):
 
         y = knob_y + bar_height + small_line + 5  # Account for visual offset
 
-        # Input Level
-        level = self.emulator.audio_manager.peak_level
-        text = self._osd_font.render("Input Level:", True, (255, 255, 255))
-        overlay.blit(text, (10, y))
-        y += line_height + 3  # Add spacing before bar
-        # Level bar (288px wide to match MIDI notes grid below)
-        pygame.draw.rect(overlay, (60, 60, 60), (10, y, 288, 12))
-        level_width = int(level * 288)
-        level_color = (0, 255, 0) if level < 0.7 else ((255, 255, 0) if level < 0.9 else (255, 0, 0))
-        pygame.draw.rect(overlay, level_color, (10, y, level_width, 12))
-        y += small_line + 5
+        # Input Level (v3 shows stereo L/R, v2 shows mono)
+        is_v3 = self.emulator._os_version == "v3"
+
+        if is_v3:
+            # Stereo: Input L and Input R
+            level_l = self.emulator.audio_manager.peak_level_l
+            level_r = self.emulator.audio_manager.peak_level_r
+
+            # Input L
+            text = self._osd_font.render("Input L:", True, (255, 255, 255))
+            overlay.blit(text, (10, y))
+            y += line_height + 3
+            pygame.draw.rect(overlay, (60, 60, 60), (10, y, 288, 12))
+            level_width = int(level_l * 288)
+            level_color = (0, 255, 0) if level_l < 0.7 else ((255, 255, 0) if level_l < 0.9 else (255, 0, 0))
+            pygame.draw.rect(overlay, level_color, (10, y, level_width, 12))
+            y += small_line + 3
+
+            # Input R
+            text = self._osd_font.render("Input R:", True, (255, 255, 255))
+            overlay.blit(text, (10, y))
+            y += line_height + 3
+            pygame.draw.rect(overlay, (60, 60, 60), (10, y, 288, 12))
+            level_width = int(level_r * 288)
+            level_color = (0, 255, 0) if level_r < 0.7 else ((255, 255, 0) if level_r < 0.9 else (255, 0, 0))
+            pygame.draw.rect(overlay, level_color, (10, y, level_width, 12))
+            y += small_line + 5
+        else:
+            # Mono: Input Level
+            level = self.emulator.audio_manager.peak_level
+            text = self._osd_font.render("Input Level:", True, (255, 255, 255))
+            overlay.blit(text, (10, y))
+            y += line_height + 3
+            pygame.draw.rect(overlay, (60, 60, 60), (10, y, 288, 12))
+            level_width = int(level * 288)
+            level_color = (0, 255, 0) if level < 0.7 else ((255, 255, 0) if level < 0.9 else (255, 0, 0))
+            pygame.draw.rect(overlay, level_color, (10, y, level_width, 12))
+            y += small_line + 5
 
         # Trigger indicator (uses saved state from before reset)
         trig_active = getattr(self, '_trigger_state_for_osd', False)
@@ -4720,6 +5920,21 @@ class EyesyMainWindow(QMainWindow):
 
     # ==================== Hardware Connection Methods ====================
 
+    def _open_hardware_web(self, os_version: str):
+        """Open the hardware's web interface in the default browser."""
+        import webbrowser
+        host = getattr(self.emulator.settings, f"hardware_{os_version}_host", "")
+        if not host:
+            QMessageBox.warning(
+                self, "No Host Configured",
+                f"No host is configured for {os_version} hardware.\n\n"
+                f"Use Hardware > EYESY OS {os_version} > Connection Settings to set it."
+            )
+            return
+        url = f"http://{host}"
+        webbrowser.open(url)
+        self._status_bar.showMessage(f"Opening {url}...", 2000)
+
     def _show_hardware_settings(self, os_version: str):
         """Show hardware connection settings dialog."""
         dialog = HardwareSettingsDialog(os_version, self.emulator.settings, self)
@@ -4838,27 +6053,11 @@ class EyesyMainWindow(QMainWindow):
             )
             return
 
-        # Confirm
-        if os_version == "v2":
-            overwrite_msg = "This will overwrite Scenes.csv on the device."
-        else:
-            overwrite_msg = "This will replace all scene folders on the device."
-
-        reply = QMessageBox.question(
-            self, "Push Scenes",
-            f"Push {len(collection.scenes)} scenes to {os_version} hardware?\n\n"
-            f"{overwrite_msg}",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
-        )
-        if reply != QMessageBox.StandardButton.Yes:
-            return
-
         # Connect and push
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
-            from hardware.v3_connection import V3HardwareConnection
+            from hardware.v3_connection import V3HardwareConnection, PushMode
         except ImportError as e:
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
@@ -4880,6 +6079,46 @@ class EyesyMainWindow(QMainWindow):
             QMessageBox.warning(self, "Missing Dependency", str(e))
             return
 
+        # Convert scenes to dict format for push
+        # Track scene IDs for PC map push (v3 only)
+        scenes_data = []
+        scene_ids = []  # Parallel list of scene IDs for building pc_map mapping
+        for scene in collection.scenes:
+            if not scene.mode:
+                continue
+            scene_dict = {
+                'mode': scene.mode,
+                'knob1': scene.knob1,
+                'knob2': scene.knob2,
+                'knob3': scene.knob3,
+                'knob4': scene.knob4,
+                'knob5': scene.knob5,
+                'persist': scene.persist,
+            }
+            # v3 includes palette indices
+            if os_version == "v3":
+                scene_dict['auto_clear'] = not scene.persist
+                scene_dict['fg_palette'] = scene.fg_palette
+                scene_dict['bg_palette'] = scene.bg_palette
+            scenes_data.append(scene_dict)
+            scene_ids.append(scene.id)
+
+        if not scenes_data:
+            QMessageBox.warning(self, "No Scenes", "Collection has no valid scenes to push.")
+            return
+
+        # For v2, use simple confirmation dialog
+        if os_version == "v2":
+            reply = QMessageBox.question(
+                self, "Push Scenes",
+                f"Push {len(scenes_data)} scenes to v2 hardware?\n\n"
+                f"This will overwrite Scenes.csv on the device.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+
         self._status_bar.showMessage("Connecting...", 0)
         QApplication.processEvents()
 
@@ -4888,38 +6127,152 @@ class EyesyMainWindow(QMainWindow):
             return
 
         try:
-            # Convert scenes to dict format for push
-            scenes_data = []
-            for scene in collection.scenes:
-                if not scene.mode:
-                    continue
-                scene_dict = {
-                    'mode': scene.mode,
-                    'knob1': scene.knob1,
-                    'knob2': scene.knob2,
-                    'knob3': scene.knob3,
-                    'knob4': scene.knob4,
-                    'knob5': scene.knob5,
-                    'persist': scene.persist,
-                }
-                # v3 includes palette indices
-                if os_version == "v3":
-                    scene_dict['auto_clear'] = not scene.persist
-                    scene_dict['fg_palette'] = scene.fg_palette
-                    scene_dict['bg_palette'] = scene.bg_palette
-                scenes_data.append(scene_dict)
+            # For v3, handle palette reconciliation if custom palettes are used
+            palette_push_result = None
+            if os_version == "v3":
+                # Check if any scenes use custom palettes (index >= BUILTIN count)
+                from core.palette_loader import BUILTIN_PALETTE_COUNT
+                custom_palette_indices = set()
+                for scene in scenes_data:
+                    fg = scene.get('fg_palette', 0)
+                    bg = scene.get('bg_palette', 0)
+                    if fg >= BUILTIN_PALETTE_COUNT:
+                        custom_palette_indices.add(fg)
+                    if bg >= BUILTIN_PALETTE_COUNT:
+                        custom_palette_indices.add(bg)
+
+                if custom_palette_indices:
+                    self._status_bar.showMessage("Reconciling palettes...", 0)
+                    QApplication.processEvents()
+
+                    # Load local palettes
+                    from pathlib import Path
+                    from core.palette_loader import (
+                        load_palettes, reconcile_palettes_for_push
+                    )
+                    system_path = Path(settings.modes_path) / "System"
+                    local_palettes = load_palettes(system_path)
+
+                    # Download hardware palettes
+                    hardware_palettes = connection.get_palettes()
+
+                    # Reconcile palettes for push
+                    all_palette_indices = set()
+                    for scene in scenes_data:
+                        all_palette_indices.add(scene.get('fg_palette', 0))
+                        all_palette_indices.add(scene.get('bg_palette', 0))
+
+                    palette_push_result = reconcile_palettes_for_push(
+                        local_palettes=local_palettes,
+                        hardware_palettes=hardware_palettes,
+                        scene_palette_indices=all_palette_indices
+                    )
+
+                    # Push merged palettes if we added any
+                    if palette_push_result.added_count > 0:
+                        self._status_bar.showMessage(
+                            f"Pushing {palette_push_result.added_count} new palettes...", 0
+                        )
+                        QApplication.processEvents()
+                        if not connection.push_palettes(palette_push_result.merged_palettes):
+                            QMessageBox.warning(
+                                self, "Palette Push Failed",
+                                "Failed to push palettes to hardware.\n\n"
+                                "Scene push cancelled."
+                            )
+                            return
+
+                    # Remap scene palette indices
+                    for scene in scenes_data:
+                        old_fg = scene.get('fg_palette', 0)
+                        old_bg = scene.get('bg_palette', 0)
+                        if old_fg in palette_push_result.index_remap:
+                            scene['fg_palette'] = palette_push_result.index_remap[old_fg]
+                        if old_bg in palette_push_result.index_remap:
+                            scene['bg_palette'] = palette_push_result.index_remap[old_bg]
+
+            # For v3, show push mode selection dialog
+            push_mode = None
+            if os_version == "v3":
+                dialog = V3ScenePushDialog(
+                    connection=connection,
+                    scenes_data=scenes_data,
+                    host=config.host,
+                    parent=self
+                )
+                if dialog.exec() != QDialog.DialogCode.Accepted:
+                    return
+                push_mode = dialog.selected_mode()
 
             self._status_bar.showMessage("Pushing scenes...", 0)
             QApplication.processEvents()
 
-            if connection.push_scenes(scenes_data):
-                QMessageBox.information(
-                    self, "Success",
-                    f"Pushed {len(scenes_data)} scenes to hardware."
-                )
-                self._status_bar.showMessage("Scenes pushed successfully", 2000)
+            if os_version == "v2":
+                # v2 returns bool
+                if connection.push_scenes(scenes_data):
+                    QMessageBox.information(
+                        self, "Success",
+                        f"Pushed {len(scenes_data)} scenes to hardware."
+                    )
+                    self._status_bar.showMessage("Scenes pushed successfully", 2000)
+                else:
+                    QMessageBox.warning(self, "Push Failed", "Failed to push scenes to hardware.")
             else:
-                QMessageBox.warning(self, "Push Failed", "Failed to push scenes to hardware.")
+                # v3 returns result dict - pass scene_ids for PC map support
+                result = connection.push_scenes(scenes_data, mode=push_mode, scene_ids=scene_ids)
+
+                if result['success']:
+                    # Push MIDI PC mapping if collection has any
+                    pc_map_pushed = 0
+                    if collection.pc_map and result.get('scene_id_to_number'):
+                        self._status_bar.showMessage("Pushing MIDI PC mappings...", 0)
+                        QApplication.processEvents()
+                        if connection.push_pc_map(
+                            collection.pc_map,
+                            result['scene_id_to_number'],
+                            mode=push_mode
+                        ):
+                            pc_map_pushed = len(collection.pc_map)
+
+                    # Build detailed success message
+                    msg_parts = []
+
+                    # Palette info (if palettes were reconciled)
+                    if palette_push_result:
+                        if palette_push_result.added_count > 0:
+                            msg_parts.append(f"Added {palette_push_result.added_count} custom palettes")
+                        if palette_push_result.remapped_count > 0:
+                            msg_parts.append(f"Remapped {palette_push_result.remapped_count} palette indices")
+
+                    # Scene info
+                    if result['added'] > 0:
+                        msg_parts.append(f"Added {result['added']} scenes")
+                    if result['skipped'] > 0:
+                        msg_parts.append(f"Skipped {result['skipped']} duplicate scenes")
+                    if result['deleted'] > 0:
+                        msg_parts.append(f"Deleted {result['deleted']} existing scenes")
+
+                    # PC map info
+                    if pc_map_pushed > 0:
+                        msg_parts.append(f"Pushed {pc_map_pushed} MIDI PC mappings")
+
+                    msg = ".\n".join(msg_parts) + "."
+                    msg += f"\n\nDevice now has {result['total_on_device']} scenes."
+
+                    QMessageBox.information(self, "Success", msg)
+                    self._status_bar.showMessage("Scenes pushed successfully", 2000)
+                else:
+                    # Show errors
+                    error_msg = "Failed to push scenes:\n\n"
+                    for err in result['errors'][:5]:  # Show first 5 errors
+                        error_msg += f"• {err}\n"
+                    if len(result['errors']) > 5:
+                        error_msg += f"... and {len(result['errors']) - 5} more errors"
+
+                    if result['added'] > 0:
+                        error_msg += f"\n\n{result['added']} scenes were uploaded before the error."
+
+                    QMessageBox.warning(self, "Push Failed", error_msg)
         finally:
             connection.disconnect()
 
@@ -5001,19 +6354,26 @@ class EyesyMainWindow(QMainWindow):
                     msg += f"  ... and {len(new_modes) - 10} more\n"
             else:
                 msg += "All required modes already exist on device."
-            msg += "\nThis will overwrite Scenes.csv."
+            if os_version == "v2":
+                msg += "\n\nThis will overwrite Scenes.csv."
+            else:
+                msg += "\n\nScenes will be appended to device (non-destructive)."
 
+            # Default button: Yes for non-destructive v3, No for v2 overwrite
+            default_btn = (QMessageBox.StandardButton.Yes if os_version == "v3"
+                           else QMessageBox.StandardButton.No)
             reply = QMessageBox.question(
                 self, "Push Scenes + Modes",
                 msg,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No
+                default_btn
             )
             if reply != QMessageBox.StandardButton.Yes:
                 return
 
             # Push new modes
-            modes_path = Path(self.emulator.settings.modes_path) / "V2"
+            os_folder = "V2" if os_version == "v2" else "V3"
+            modes_path = Path(self.emulator.settings.modes_path) / os_folder
             for mode_name in new_modes:
                 mode_path = modes_path / mode_name
                 if mode_path.exists():
@@ -5029,7 +6389,9 @@ class EyesyMainWindow(QMainWindow):
                     print(f"Warning: Mode folder not found: {mode_path}")
 
             # Push scenes
+            # Track scene IDs for PC map push (v3 only)
             scenes_data = []
+            scene_ids = []  # Parallel list of scene IDs for building pc_map mapping
             for scene in collection.scenes:
                 if not scene.mode:
                     continue
@@ -5048,18 +6410,130 @@ class EyesyMainWindow(QMainWindow):
                     scene_dict['fg_palette'] = scene.fg_palette
                     scene_dict['bg_palette'] = scene.bg_palette
                 scenes_data.append(scene_dict)
+                scene_ids.append(scene.id)
+
+            # For v3, handle palette reconciliation if custom palettes are used
+            palette_push_result = None
+            if os_version == "v3":
+                # Check if any scenes use custom palettes (index >= BUILTIN count)
+                from core.palette_loader import BUILTIN_PALETTE_COUNT
+                custom_palette_indices = set()
+                for scene in scenes_data:
+                    fg = scene.get('fg_palette', 0)
+                    bg = scene.get('bg_palette', 0)
+                    if fg >= BUILTIN_PALETTE_COUNT:
+                        custom_palette_indices.add(fg)
+                    if bg >= BUILTIN_PALETTE_COUNT:
+                        custom_palette_indices.add(bg)
+
+                if custom_palette_indices:
+                    self._status_bar.showMessage("Reconciling palettes...", 0)
+                    QApplication.processEvents()
+
+                    # Load local palettes
+                    from core.palette_loader import (
+                        load_palettes, reconcile_palettes_for_push
+                    )
+                    system_path = Path(self.emulator.settings.modes_path) / "System"
+                    local_palettes = load_palettes(system_path)
+
+                    # Download hardware palettes
+                    hardware_palettes = connection.get_palettes()
+
+                    # Reconcile palettes for push
+                    all_palette_indices = set()
+                    for scene in scenes_data:
+                        all_palette_indices.add(scene.get('fg_palette', 0))
+                        all_palette_indices.add(scene.get('bg_palette', 0))
+
+                    palette_push_result = reconcile_palettes_for_push(
+                        local_palettes=local_palettes,
+                        hardware_palettes=hardware_palettes,
+                        scene_palette_indices=all_palette_indices
+                    )
+
+                    # Push merged palettes if we added any
+                    if palette_push_result.added_count > 0:
+                        self._status_bar.showMessage(
+                            f"Pushing {palette_push_result.added_count} new palettes...", 0
+                        )
+                        QApplication.processEvents()
+                        if not connection.push_palettes(palette_push_result.merged_palettes):
+                            QMessageBox.warning(
+                                self, "Palette Push Failed",
+                                "Failed to push palettes to hardware.\n\n"
+                                "Scene push cancelled."
+                            )
+                            return
+
+                    # Remap scene palette indices
+                    for scene in scenes_data:
+                        old_fg = scene.get('fg_palette', 0)
+                        old_bg = scene.get('bg_palette', 0)
+                        if old_fg in palette_push_result.index_remap:
+                            scene['fg_palette'] = palette_push_result.index_remap[old_fg]
+                        if old_bg in palette_push_result.index_remap:
+                            scene['bg_palette'] = palette_push_result.index_remap[old_bg]
 
             self._status_bar.showMessage("Pushing scenes...", 0)
             QApplication.processEvents()
 
-            if connection.push_scenes(scenes_data):
-                QMessageBox.information(
-                    self, "Success",
-                    f"Pushed {len(scenes_data)} scenes and {len(new_modes)} modes to hardware."
-                )
-                self._status_bar.showMessage("Push complete", 2000)
+            if os_version == "v2":
+                # v2 returns bool
+                if connection.push_scenes(scenes_data):
+                    QMessageBox.information(
+                        self, "Success",
+                        f"Pushed {len(scenes_data)} scenes and {len(new_modes)} modes to hardware."
+                    )
+                    self._status_bar.showMessage("Push complete", 2000)
+                else:
+                    QMessageBox.warning(self, "Push Failed", "Failed to push scenes.")
             else:
-                QMessageBox.warning(self, "Push Failed", "Failed to push scenes.")
+                # v3 returns dict, use APPEND mode by default for push+modes
+                from hardware.v3_connection import PushMode
+                result = connection.push_scenes(
+                    scenes_data, mode=PushMode.APPEND, scene_ids=scene_ids
+                )
+
+                if result['success']:
+                    # Push MIDI PC mapping if collection has any
+                    pc_map_pushed = 0
+                    if collection.pc_map and result.get('scene_id_to_number'):
+                        self._status_bar.showMessage("Pushing MIDI PC mappings...", 0)
+                        QApplication.processEvents()
+                        if connection.push_pc_map(
+                            collection.pc_map,
+                            result['scene_id_to_number'],
+                            mode=PushMode.APPEND
+                        ):
+                            pc_map_pushed = len(collection.pc_map)
+
+                    # Build detailed success message
+                    msg_parts = []
+
+                    # Palette info (if palettes were reconciled)
+                    if palette_push_result and palette_push_result.added_count > 0:
+                        msg_parts.append(f"Added {palette_push_result.added_count} custom palettes")
+
+                    # Mode info
+                    msg_parts.append(f"Pushed {len(new_modes)} modes")
+
+                    # Scene info
+                    msg_parts.append(f"Added {result['added']} scenes")
+
+                    # PC map info
+                    if pc_map_pushed > 0:
+                        msg_parts.append(f"Pushed {pc_map_pushed} MIDI PC mappings")
+
+                    msg = ".\n".join(msg_parts) + "."
+                    msg += f"\n\nDevice now has {result['total_on_device']} scenes."
+                    QMessageBox.information(self, "Success", msg)
+                    self._status_bar.showMessage("Push complete", 2000)
+                else:
+                    error_msg = "Failed to push scenes:\n\n"
+                    for err in result['errors'][:5]:
+                        error_msg += f"• {err}\n"
+                    QMessageBox.warning(self, "Push Failed", error_msg)
 
         finally:
             connection.disconnect()
@@ -5422,7 +6896,7 @@ class EyesyMainWindow(QMainWindow):
             # Show import dialog
             dialog = HardwareImportDialog(
                 connection, self._mode_registry, modes_path,
-                self._scene_manager, settings, self
+                self._scene_manager, settings, os_version=os_version, parent=self
             )
             dialog.import_complete.connect(self._on_import_complete)
             dialog.exec()
@@ -5432,12 +6906,26 @@ class EyesyMainWindow(QMainWindow):
 
     def _on_import_complete(self):
         """Handle import completion - refresh modes and scenes."""
-        self._refresh_modes()
-        self._update_scenes_menu()
+        try:
+            self._refresh_modes()
+            self._update_scenes_menu()
 
-        # Refresh Scene Manager dialog if open
-        if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
-            self._scene_manager_dialog.refresh()
+            # Reload palettes in case new ones were imported (v3 only)
+            if self.settings.os_version == "v3":
+                try:
+                    self.emulator._load_custom_palettes()
+                    # Refresh palette menus to show new custom palettes
+                    self._update_palette_menus()
+                except Exception as e:
+                    print(f"Warning: Failed to reload palettes after import: {e}")
+
+            # Refresh Scene Manager dialog if open
+            if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
+                self._scene_manager_dialog.refresh()
+        except Exception as e:
+            print(f"Error in _on_import_complete: {e}")
+            import traceback
+            traceback.print_exc()
 
     def _show_sync_official_db_dialog(self):
         """Show dialog to sync mode database (non-modal)."""
@@ -5466,6 +6954,9 @@ def run_qt_app(emulator) -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("EYESY Emulator")
     app.setOrganizationName("EYESY")
+
+    # Attach settings to app instance for global access
+    app.settings = emulator.settings
 
     window = EyesyMainWindow(emulator)
     window.show()

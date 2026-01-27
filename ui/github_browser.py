@@ -145,6 +145,8 @@ class ModeDownloader(QThread):
         self._registry = registry
 
     def run(self):
+        import time
+
         success_count = 0
         fail_count = 0
         total = len(self._modes)
@@ -200,6 +202,10 @@ class ModeDownloader(QThread):
                 print(f"Failed to download {mode.name}: {e}")
                 fail_count += 1
 
+            # Small delay between downloads to be nice to GitHub servers
+            if i < total - 1:
+                time.sleep(0.1)
+
         self.finished.emit(success_count, fail_count)
 
     def _download_extra_files(self, mode: GitHubMode, repo: Dict, mode_dir: Path):
@@ -247,6 +253,9 @@ class ModeDownloader(QThread):
                     subdir_api_url = item.get('url')  # GitHub API URL for subdirectory
                     if subdir_api_url:
                         self._download_directory_contents(repo, subdir_api_url, subdir)
+
+        except Exception:
+            pass  # Ignore errors for this directory
 
         except Exception:
             pass  # Ignore errors for this directory

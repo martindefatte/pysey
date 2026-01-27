@@ -1,6 +1,8 @@
 """EYESY OS v3 hardware connection via SSH/SFTP."""
+import hashlib
 import json
 import tempfile
+from enum import Enum
 from pathlib import Path
 from typing import List, Optional, Any, Callable
 
@@ -10,6 +12,13 @@ except ImportError:
     paramiko = None
 
 from .base import ConnectionConfig, HardwareConnection
+
+
+class PushMode(Enum):
+    """Mode for pushing scenes to hardware."""
+    REPLACE = "replace"  # Delete all existing, push all (destructive)
+    APPEND = "append"    # Find max scene number, add after (preserves existing)
+    MERGE = "merge"      # Skip duplicates, append new only
 
 
 class V3HardwareConnection(HardwareConnection):
@@ -135,21 +144,49 @@ class V3HardwareConnection(HardwareConnection):
             print(f"Test connection failed: {e}")
             return False
 
-    def push_scenes(self, scenes_data: List[dict]) -> bool:
-        """Push scenes as v3 folder structure.
+    def push_scenes(
+        self,
+        scenes_data: List[dict],
+        mode: PushMode = PushMode.APPEND,
+        scene_ids: Optional[List[str]] = None
+    ) -> dict:
+        """Push scenes to v3 hardware with configurable mode.
 
         Creates scene-NNNN/ folders with scene.json inside.
 
         Args:
             scenes_data: List of scene dicts with keys:
                 mode, knob1-5, auto_clear (or persist), fg_palette, bg_palette
+            mode: How to handle existing scenes on device:
+                - REPLACE: Delete all existing, push all (destructive)
+                - APPEND: Find max scene number, add after (preserves existing)
+                - MERGE: Skip duplicates, append only new scenes
+            scene_ids: Optional list of scene IDs (same length as scenes_data)
+                for building PC map. If provided, result includes scene_id_to_number.
 
         Returns:
-            True if successful.
+            Result dict with:
+            - success: bool
+            - added: int (scenes uploaded)
+            - skipped: int (duplicates skipped, for MERGE)
+            - deleted: int (scenes removed, for REPLACE)
+            - total_on_device: int (final scene count)
+            - errors: List[str]
+            - scene_id_to_number: dict (if scene_ids provided) mapping scene ID to hardware number
         """
+        result = {
+            'success': False,
+            'added': 0,
+            'skipped': 0,
+            'deleted': 0,
+            'total_on_device': 0,
+            'errors': [],
+            'scene_id_to_number': {},
+        }
+
         if not self.is_connected():
-            print("Not connected to hardware")
-            return False
+            result['errors'].append("Not connected to hardware")
+            return result
 
         try:
             # Ensure Scenes directory exists
@@ -158,50 +195,143 @@ class V3HardwareConnection(HardwareConnection):
             except IOError:
                 pass  # Already exists
 
-            # Clear existing scene folders
-            existing = self._list_scene_folders()
-            for folder_name in existing:
-                remote_folder = f"{self.SCENES_PATH}{folder_name}"
-                self._remove_directory(remote_folder)
+            if mode == PushMode.REPLACE:
+                # Delete all existing scenes
+                existing = self._list_scene_folders()
+                for folder_name in existing:
+                    remote_folder = f"{self.SCENES_PATH}{folder_name}"
+                    self._remove_directory(remote_folder)
+                result['deleted'] = len(existing)
 
-            # Create new scene folders
-            for i, scene in enumerate(scenes_data, 1):
-                folder_name = f"scene-{i:04d}"
-                remote_folder = f"{self.SCENES_PATH}{folder_name}"
+                # Upload all scenes starting at 1
+                for i, scene in enumerate(scenes_data, 1):
+                    if self._upload_scene(scene, i):
+                        result['added'] += 1
+                        # Track scene ID to number mapping
+                        if scene_ids and i - 1 < len(scene_ids):
+                            result['scene_id_to_number'][scene_ids[i - 1]] = i
+                    else:
+                        result['errors'].append(f"Failed to upload scene {i}")
 
-                # Create folder
-                self._sftp.mkdir(remote_folder)
+                result['total_on_device'] = result['added']
 
-                # Build scene.json
-                scene_json = {
-                    "mode": scene['mode'],
-                    "knob1": scene.get('knob1', 0.5),
-                    "knob2": scene.get('knob2', 0.5),
-                    "knob3": scene.get('knob3', 0.5),
-                    "knob4": scene.get('knob4', 0.5),
-                    "knob5": scene.get('knob5', 0.5),
-                    "auto_clear": scene.get('auto_clear', not scene.get('persist', False)),
-                    "fg_palette": scene.get('fg_palette', 0),
-                    "bg_palette": scene.get('bg_palette', 0),
-                }
+            elif mode == PushMode.APPEND:
+                # Find highest scene number and append after it
+                start_number = self.get_max_scene_number() + 1
 
-                # Write to temp file and upload
-                with tempfile.NamedTemporaryFile(
-                    mode='w', suffix='.json', delete=False
-                ) as f:
-                    json.dump(scene_json, f, indent=4)
-                    temp_path = f.name
+                for i, scene in enumerate(scenes_data):
+                    scene_number = start_number + i
+                    if self._upload_scene(scene, scene_number):
+                        result['added'] += 1
+                        # Track scene ID to number mapping
+                        if scene_ids and i < len(scene_ids):
+                            result['scene_id_to_number'][scene_ids[i]] = scene_number
+                    else:
+                        result['errors'].append(f"Failed to upload scene {scene_number}")
 
-                self._sftp.put(temp_path, f"{remote_folder}/scene.json")
-                Path(temp_path).unlink()
+                # Count total scenes on device
+                result['total_on_device'] = len(self._list_scene_folders())
 
-            print(f"Pushed {len(scenes_data)} scenes to {self.SCENES_PATH}")
-            return True
+            elif mode == PushMode.MERGE:
+                # Get existing scene fingerprints
+                device_scenes = self.get_device_scenes()
+                device_fingerprints = {s['fingerprint'] for s in device_scenes}
+
+                # Compute fingerprints for local scenes and filter duplicates
+                # Track original indices for scene_id mapping
+                scenes_to_upload = []  # (original_index, scene)
+                for idx, scene in enumerate(scenes_data):
+                    # Normalize scene data for fingerprinting
+                    normalized = {
+                        'mode': scene.get('mode', ''),
+                        'knob1': scene.get('knob1', 0.5),
+                        'knob2': scene.get('knob2', 0.5),
+                        'knob3': scene.get('knob3', 0.5),
+                        'knob4': scene.get('knob4', 0.5),
+                        'knob5': scene.get('knob5', 0.5),
+                        'auto_clear': scene.get('auto_clear', not scene.get('persist', False)),
+                        'fg_palette': scene.get('fg_palette', 0),
+                        'bg_palette': scene.get('bg_palette', 0),
+                    }
+                    fingerprint = self.compute_scene_fingerprint(normalized)
+
+                    if fingerprint in device_fingerprints:
+                        result['skipped'] += 1
+                    else:
+                        scenes_to_upload.append((idx, scene))
+
+                # Append non-duplicate scenes
+                start_number = self.get_max_scene_number() + 1
+                for i, (orig_idx, scene) in enumerate(scenes_to_upload):
+                    scene_number = start_number + i
+                    if self._upload_scene(scene, scene_number):
+                        result['added'] += 1
+                        # Track scene ID to number mapping using original index
+                        if scene_ids and orig_idx < len(scene_ids):
+                            result['scene_id_to_number'][scene_ids[orig_idx]] = scene_number
+                    else:
+                        result['errors'].append(f"Failed to upload scene {scene_number}")
+
+                result['total_on_device'] = len(self._list_scene_folders())
+
+            result['success'] = len(result['errors']) == 0
+            print(f"Push complete: {result['added']} added, {result['skipped']} skipped, "
+                  f"{result['deleted']} deleted, {result['total_on_device']} total on device")
+            return result
 
         except Exception as e:
+            result['errors'].append(str(e))
             print(f"Failed to push scenes: {e}")
             import traceback
             traceback.print_exc()
+            return result
+
+    def _upload_scene(self, scene: dict, scene_number: int) -> bool:
+        """Upload a single scene to device.
+
+        Args:
+            scene: Scene data dict.
+            scene_number: Number for folder name (1 -> scene-0001).
+
+        Returns:
+            True if successful.
+        """
+        try:
+            folder_name = f"scene-{scene_number:04d}"
+            remote_folder = f"{self.SCENES_PATH}{folder_name}"
+
+            # Create folder
+            try:
+                self._sftp.mkdir(remote_folder)
+            except IOError:
+                pass  # Already exists (shouldn't happen but be safe)
+
+            # Build scene.json
+            scene_json = {
+                "mode": scene.get('mode', ''),
+                "knob1": scene.get('knob1', 0.5),
+                "knob2": scene.get('knob2', 0.5),
+                "knob3": scene.get('knob3', 0.5),
+                "knob4": scene.get('knob4', 0.5),
+                "knob5": scene.get('knob5', 0.5),
+                "auto_clear": scene.get('auto_clear', not scene.get('persist', False)),
+                "fg_palette": scene.get('fg_palette', 0),
+                "bg_palette": scene.get('bg_palette', 0),
+            }
+
+            # Write to temp file and upload
+            with tempfile.NamedTemporaryFile(
+                mode='w', suffix='.json', delete=False
+            ) as f:
+                json.dump(scene_json, f, indent=4)
+                temp_path = f.name
+
+            self._sftp.put(temp_path, f"{remote_folder}/scene.json")
+            Path(temp_path).unlink()
+            return True
+
+        except Exception as e:
+            print(f"Failed to upload scene {scene_number}: {e}")
             return False
 
     def _list_scene_folders(self) -> List[str]:
@@ -633,3 +763,205 @@ class V3HardwareConnection(HardwareConnection):
         except Exception as e:
             print(f"Failed to push config: {e}")
             return False
+
+    # MIDI Program Change mapping
+
+    def get_pc_map(self) -> dict:
+        """Get MIDI Program Change mapping from hardware config.
+
+        Returns:
+            pc_map dict {"pgm_1": "scene-0001", ...}, or empty dict on error.
+        """
+        config = self.get_config()
+        if config:
+            return config.get('pc_map', {})
+        return {}
+
+    def push_pc_map(
+        self,
+        local_pc_map: dict,
+        scene_id_to_number: dict,
+        mode: PushMode = PushMode.APPEND
+    ) -> bool:
+        """Push MIDI PC mapping to hardware config.json.
+
+        Transforms local scene IDs to hardware folder names.
+
+        Args:
+            local_pc_map: Local mapping {"pgm_1": "scene_001", ...}
+            scene_id_to_number: Map of local IDs to hardware numbers
+                {"scene_001": 5, "scene_002": 6, ...}
+            mode: Push mode - affects how existing mappings are handled:
+                - REPLACE: Replace all existing pc_map
+                - APPEND/MERGE: Merge with existing pc_map
+
+        Returns:
+            True if successful.
+        """
+        if not self.is_connected():
+            return False
+
+        try:
+            # Get existing config (or create new)
+            config = self.get_config() or {}
+
+            # Transform local scene IDs to hardware folder names
+            hardware_pc_map = {}
+            for pgm_key, local_scene_id in local_pc_map.items():
+                if local_scene_id in scene_id_to_number:
+                    hw_scene_num = scene_id_to_number[local_scene_id]
+                    hardware_pc_map[pgm_key] = f"scene-{hw_scene_num:04d}"
+                # Skip mappings to scenes that weren't pushed
+
+            # Handle existing mappings based on mode
+            if mode == PushMode.REPLACE:
+                config['pc_map'] = hardware_pc_map
+            else:
+                # APPEND or MERGE: merge with existing mappings
+                existing_pc_map = config.get('pc_map', {})
+                existing_pc_map.update(hardware_pc_map)
+                config['pc_map'] = existing_pc_map
+
+            # Push updated config
+            return self.push_config(config)
+
+        except Exception as e:
+            print(f"Failed to push PC map: {e}")
+            return False
+
+    def import_pc_map(self, hardware_scene_to_local_id: dict) -> dict:
+        """Import MIDI PC mapping from hardware, converting to local IDs.
+
+        Args:
+            hardware_scene_to_local_id: Map of hardware folder names to local IDs
+                {"scene-0001": "scene_001", "scene-0002": "scene_002", ...}
+
+        Returns:
+            Local pc_map dict {"pgm_1": "scene_001", ...}
+        """
+        hardware_pc_map = self.get_pc_map()
+        local_pc_map = {}
+
+        for pgm_key, hw_scene_name in hardware_pc_map.items():
+            if hw_scene_name in hardware_scene_to_local_id:
+                local_pc_map[pgm_key] = hardware_scene_to_local_id[hw_scene_name]
+            # Skip mappings to scenes that weren't imported
+
+        return local_pc_map
+
+    # Scene fingerprinting for merge mode
+
+    @staticmethod
+    def compute_scene_fingerprint(scene_data: dict) -> str:
+        """Compute a deterministic hash from scene parameters.
+
+        Uses: mode + knob1-5 + auto_clear + fg_palette + bg_palette
+        Does NOT include: thumbnail, folder name, timestamps
+
+        Two scenes with identical fingerprints will look exactly the same
+        when loaded on the device.
+
+        Args:
+            scene_data: Scene dict with mode, knobs, auto_clear, palettes.
+
+        Returns:
+            16-character hex string (first 16 chars of SHA256).
+        """
+        # Normalize to 4 decimal places to avoid float precision issues
+        normalized = {
+            'mode': scene_data.get('mode', ''),
+            'knob1': round(float(scene_data.get('knob1', 0.5)), 4),
+            'knob2': round(float(scene_data.get('knob2', 0.5)), 4),
+            'knob3': round(float(scene_data.get('knob3', 0.5)), 4),
+            'knob4': round(float(scene_data.get('knob4', 0.5)), 4),
+            'knob5': round(float(scene_data.get('knob5', 0.5)), 4),
+            'auto_clear': bool(scene_data.get('auto_clear', True)),
+            'fg_palette': int(scene_data.get('fg_palette', 0)),
+            'bg_palette': int(scene_data.get('bg_palette', 0)),
+        }
+        # Deterministic JSON serialization
+        json_str = json.dumps(normalized, sort_keys=True)
+        return hashlib.sha256(json_str.encode()).hexdigest()[:16]
+
+    def get_max_scene_number(self) -> int:
+        """Find the maximum scene number on device.
+
+        Parses scene folder names (scene-0001, scene-0042, etc.)
+        and returns the highest number. Handles gaps in numbering.
+
+        Returns:
+            Maximum scene number, or 0 if no scenes exist.
+        """
+        folders = self._list_scene_folders()
+        if not folders:
+            return 0
+
+        max_num = 0
+        for folder in folders:
+            # Parse scene-NNNN format
+            if folder.startswith("scene-"):
+                try:
+                    num = int(folder.replace("scene-", ""))
+                    max_num = max(max_num, num)
+                except ValueError:
+                    pass  # Skip malformed folder names
+        return max_num
+
+    def get_device_scenes(self) -> List[dict]:
+        """Download all scene.json files from device.
+
+        Fetches each scene's configuration and computes fingerprints
+        for duplicate detection during merge operations.
+
+        Returns:
+            List of dicts, each containing:
+            - folder_name: "scene-0001"
+            - scene_number: 1
+            - fingerprint: "abc123..."
+            - data: {mode, knob1-5, auto_clear, fg_palette, bg_palette}
+        """
+        if not self.is_connected():
+            return []
+
+        folders = self._list_scene_folders()
+        scenes = []
+
+        for folder_name in folders:
+            # Parse scene number
+            scene_number = 0
+            if folder_name.startswith("scene-"):
+                try:
+                    scene_number = int(folder_name.replace("scene-", ""))
+                except ValueError:
+                    pass
+
+            # Download scene.json
+            remote_json = f"{self.SCENES_PATH}{folder_name}/scene.json"
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode='w', suffix='.json', delete=False
+                ) as f:
+                    temp_path = f.name
+
+                self._sftp.get(remote_json, temp_path)
+
+                with open(temp_path, 'r') as f:
+                    data = json.load(f)
+
+                Path(temp_path).unlink()
+
+                # Compute fingerprint
+                fingerprint = self.compute_scene_fingerprint(data)
+
+                scenes.append({
+                    'folder_name': folder_name,
+                    'scene_number': scene_number,
+                    'fingerprint': fingerprint,
+                    'data': data,
+                })
+
+            except Exception as e:
+                print(f"Failed to read {remote_json}: {e}")
+                continue
+
+        return scenes

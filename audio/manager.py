@@ -51,6 +51,8 @@ class AudioManager:
 
         # Peak level for metering
         self._peak_level = 0.0
+        self._peak_level_l = 0.0  # Left channel peak (v3 stereo)
+        self._peak_level_r = 0.0  # Right channel peak (v3 stereo)
 
     def set_source(self, source: AudioSource) -> None:
         """Set the active audio source.
@@ -155,9 +157,22 @@ class AudioManager:
             # Underrun - keep previous buffer (gradual decay might be better)
             self._audio_buffer *= 0.9
 
-        # Update peak level
+        # Update peak level (mono - max across all channels)
         self._peak_level = max(0.0, self._peak_level * 0.9)
         self._peak_level = max(self._peak_level, np.abs(self._audio_buffer).max())
+
+        # Update stereo peak levels (L/R separate for v3 OSD)
+        self._peak_level_l = max(0.0, self._peak_level_l * 0.9)
+        self._peak_level_r = max(0.0, self._peak_level_r * 0.9)
+        if self._audio_buffer.ndim == 2 and self._audio_buffer.shape[1] >= 2:
+            # Stereo buffer
+            self._peak_level_l = max(self._peak_level_l, np.abs(self._audio_buffer[:, 0]).max())
+            self._peak_level_r = max(self._peak_level_r, np.abs(self._audio_buffer[:, 1]).max())
+        else:
+            # Mono buffer - both channels same
+            mono_peak = np.abs(self._audio_buffer).max()
+            self._peak_level_l = max(self._peak_level_l, mono_peak)
+            self._peak_level_r = max(self._peak_level_r, mono_peak)
 
         # Check trigger
         self._update_trigger()
@@ -196,6 +211,16 @@ class AudioManager:
     def peak_level(self) -> float:
         """Current peak level (0-1) for metering."""
         return min(1.0, self._peak_level)
+
+    @property
+    def peak_level_l(self) -> float:
+        """Current left channel peak level (0-1) for stereo metering."""
+        return min(1.0, self._peak_level_l)
+
+    @property
+    def peak_level_r(self) -> float:
+        """Current right channel peak level (0-1) for stereo metering."""
+        return min(1.0, self._peak_level_r)
 
     @property
     def running(self) -> bool:

@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
     QGroupBox, QFileDialog, QApplication, QMessageBox
 )
 
-from core.palette_loader import CosineWavePalette, cosine_color
+from core.palette_loader import CosineWavePalette, cosine_color, load_palettes, save_palettes
 
 
 class CosineWaveWidget(QWidget):
@@ -197,13 +197,23 @@ class ChannelSliders(QWidget):
 class PaletteEditorDialog(QDialog):
     """Dialog for creating and editing EYESY v3.1 color palettes."""
 
-    def __init__(self, parent=None, initial_palette: Optional[CosineWavePalette] = None):
+    def __init__(self, parent=None, initial_palette: Optional[CosineWavePalette] = None,
+                 manager_mode: bool = False):
+        """Initialize palette editor.
+
+        Args:
+            parent: Parent widget
+            initial_palette: Palette to edit, or None for default
+            manager_mode: If True, opened from Palette Manager (shows Save/Cancel).
+                         If False, standalone mode (shows Add to Collection/Close).
+        """
         super().__init__(parent)
         self.setWindowTitle("Palette Editor")
         self.setMinimumSize(500, 450)
 
         # Store the result palette
         self._result_palette = None
+        self._manager_mode = manager_mode
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
@@ -264,28 +274,39 @@ class PaletteEditorDialog(QDialog):
 
         buttons_layout.addStretch()
 
-        load_btn = QPushButton("Load...")
-        load_btn.clicked.connect(self._load_from_file)
-        buttons_layout.addWidget(load_btn)
+        import_btn = QPushButton("Import...")
+        import_btn.setToolTip("Load a palette from a JSON file")
+        import_btn.clicked.connect(self._load_from_file)
+        buttons_layout.addWidget(import_btn)
 
-        save_btn = QPushButton("Save...")
-        save_btn.clicked.connect(self._save_to_file)
-        buttons_layout.addWidget(save_btn)
+        # "Add to Collection" only shown in standalone mode
+        if not manager_mode:
+            add_to_collection_btn = QPushButton("Add to Collection")
+            add_to_collection_btn.setToolTip("Save this palette and add to the Color Palette menu")
+            add_to_collection_btn.clicked.connect(self._add_to_collection)
+            buttons_layout.addWidget(add_to_collection_btn)
 
         layout.addLayout(buttons_layout)
 
-        # Dialog buttons
+        # Dialog buttons - different based on mode
         dialog_buttons = QHBoxLayout()
         dialog_buttons.addStretch()
 
-        cancel_btn = QPushButton("Cancel")
-        cancel_btn.clicked.connect(self.reject)
-        dialog_buttons.addWidget(cancel_btn)
+        if manager_mode:
+            # Manager mode: Save and Cancel
+            cancel_btn = QPushButton("Cancel")
+            cancel_btn.clicked.connect(self.reject)
+            dialog_buttons.addWidget(cancel_btn)
 
-        ok_btn = QPushButton("Apply to Emulator")
-        ok_btn.clicked.connect(self._apply_palette)
-        ok_btn.setDefault(True)
-        dialog_buttons.addWidget(ok_btn)
+            save_btn = QPushButton("Save")
+            save_btn.clicked.connect(self._apply_palette)
+            save_btn.setDefault(True)
+            dialog_buttons.addWidget(save_btn)
+        else:
+            # Standalone mode: just Close
+            close_btn = QPushButton("Close")
+            close_btn.clicked.connect(self.reject)
+            dialog_buttons.addWidget(close_btn)
 
         layout.addLayout(dialog_buttons)
 
@@ -394,35 +415,57 @@ class PaletteEditorDialog(QDialog):
         except Exception as e:
             QMessageBox.warning(self, "Error", f"Failed to load palette: {e}")
 
-    def _save_to_file(self):
-        """Save palette to JSON file."""
-        file_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save Palette",
-            "palette.json",
-            "JSON Files (*.json);;All Files (*)"
-        )
-
-        if not file_path:
+    def _add_to_collection(self):
+        """Add palette to the palette collection (palettes.json)."""
+        # Get modes_path from app settings
+        app = QApplication.instance()
+        if not hasattr(app, 'settings'):
+            QMessageBox.warning(
+                self, "Error",
+                "Cannot access settings. Please use the Palette Manager instead."
+            )
             return
 
-        try:
-            palette = self._get_current_palette()
-            data = {
-                "name": palette.name,
-                "a": list(palette.a),
-                "b": list(palette.b),
-                "c": list(palette.c),
-                "d": list(palette.d)
-            }
+        modes_path = Path(app.settings.modes_path)
+        system_path = modes_path / "System"
 
-            with open(file_path, "w") as f:
-                json.dump(data, f, indent=2)
+        # Load existing palettes
+        palettes = load_palettes(system_path)
 
-            QMessageBox.information(self, "Saved", f"Palette saved to {file_path}")
+        # Add new palette
+        new_palette = self._get_current_palette()
+        palettes.append(new_palette)
 
-        except Exception as e:
-            QMessageBox.warning(self, "Error", f"Failed to save palette: {e}")
+        # Save
+        if save_palettes(palettes, system_path):
+            new_index = len(palettes) - 1
+
+            # Refresh the main window's palette menus
+            self._refresh_main_window_palettes()
+
+            QMessageBox.information(
+                self, "Added to Collection",
+                f"Palette '{new_palette.name}' added as palette #{new_index}.\n\n"
+                "Select it from View > Color Palette > Foreground Palette to use it."
+            )
+        else:
+            QMessageBox.warning(self, "Error", "Failed to save palette to collection.")
+
+    def _refresh_main_window_palettes(self):
+        """Find main window and refresh palette menus."""
+        # Find main window via QApplication
+        app = QApplication.instance()
+        if app is None:
+            return
+
+        for widget in app.topLevelWidgets():
+            if hasattr(widget, 'emulator') and hasattr(widget, '_update_palette_menus'):
+                # Found main window - reload palettes and refresh menus
+                if hasattr(widget.emulator, '_load_custom_palettes'):
+                    widget.emulator._load_custom_palettes()
+                widget._update_palette_menus()
+                print(f"Refreshed palette menus")
+                break
 
     def _apply_palette(self):
         """Apply the palette and close dialog."""

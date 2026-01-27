@@ -2,6 +2,60 @@
 
 > **Read this first when resuming work on this project.**
 
+---
+
+## Operating Skills & Constraints
+
+### Active Skills
+
+The following "think-like" skills are **strict constraints** for all work on this project:
+
+1. **think-like-an-eyesy-os-developer** - OS version fluency (v2/v3/v3.1 tradeoffs), hybrid OS design philosophy, hardware ecosystem integration
+2. **think-like-an-eyesy-synth-os-developer-and-mode-designer** - Mode architecture, audio/MIDI reactivity, performance stability, pygame fluency
+3. **think-like-an-eyesy-mode-reviewer** - PR review checklist, stability over novelty, documentation standards
+
+### Core Constraints (Non-Negotiable)
+
+- **Do not invent requirements** - Only implement what is explicitly requested
+- **Surgical changes only** - Change only the files, functions, or lines specified
+- **Preserve existing behavior** - No refactoring, renaming, or cleanup unless instructed
+- **Stop and ask** if any requirement, dependency, or constraint is unclear
+- **No speculative improvements** - Do not add features, optimize, or "help" beyond the request
+
+### Code Work Rules
+
+- Treat this as a continuous, stateful coding session
+- Prefer patches, diffs, or targeted edits over full rewrites
+- Explain *why* each change is made
+- Call out risks, assumptions, or edge cases
+- Ask before expanding scope or making consequential decisions
+
+### Project Values
+
+- Stability and clarity over speed
+- Incremental progress over broad rewrites
+- Long-term maintainability over short-term convenience
+- This work may be revisited months or years later
+
+### EYESY-Specific Guidance
+
+**OS Version Awareness:**
+- Always identify which OS version (v2.3 or v3.1) a task targets
+- Never assume v2 code runs unchanged on v3 or vice versa
+- Respect API differences: `etc` vs `eyesy`, `audio_trig` vs `trig`, mono vs stereo
+
+**Mode Design:**
+- Modes are instruments, not demos
+- Visuals must feel reactive and musical
+- Performance stability > visual complexity
+- Reference official modes before implementing patterns
+
+**Hardware Integration:**
+- v2: SSH enabled by default, `eyesy.local` works, `/sdcard/Modes/Python/`
+- v3: SSH disabled by default, IP address only, `/sdcard/Modes/`
+
+---
+
 ## Project Summary
 
 **EYESY Video Synthesizer Emulator** - A macOS desktop application that emulates the Critter & Guitari EYESY video synthesizer hardware. Runs official EYESY modes (pygame-based Python scripts) with audio-reactive visuals.
@@ -11,7 +65,7 @@
 
 ---
 
-## Current State (2026-01-26)
+## Current State (2026-01-27)
 
 ### What Works
 - Core emulator loop at 30 FPS
@@ -23,7 +77,12 @@
 - **MIDI controller support** - tested with Akai LPK25 and LPD8
   - OS-specific CC mappings (v2: CC 21-25, v3: CC 20-24)
   - Configurable CC assignments via Controllers > MIDI CC Settings
+  - **MIDI Program Change (v3)** - Scene recall via PC messages (Scenes > MIDI PC Mapping)
 - Native macOS menu bar (Qt-based)
+- **Install Stock Modes** - One-click install of official C&G firmware modes (File > Install Stock Modes)
+  - Uses `git clone` for bulk downloads (no GitHub API rate limiting)
+  - Gets all files including images, fonts, and subdirectories
+  - Empty state prompt guides first-time users when no modes are loaded
 - Mode browser and GitHub downloader for official C&G modes (including subdirectories)
 - Patchstorage browser for community-contributed modes (auto-detects OS version)
 - Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
@@ -34,13 +93,16 @@
 - Help overlay (? key) with keyboard shortcuts reference
 - Recent Grabs viewer with selection, deletion, and drag-to-Finder support
 - **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
+  - **Non-destructive v3 push** - Append, Merge, or Replace modes for scene pushing
+  - **Non-destructive palette push** - Custom palettes automatically synced when pushing scenes
 - **Hardware import** - Import scenes and modes from hardware with smart reconciliation
 - **Mode Registry** - Tracks mode sources and fingerprints for deduplication
 - **Scene editing** - Edit knob values and persist toggle for saved scenes
 - **User knob priority** - User adjustments override mode-set knob values (matches hardware)
 - **Color Palettes (v3)** - 12 built-in cosine wave palettes, fg/bg palette selection
 - **Palette Editor (v3)** - Visual tool for creating custom palettes (Cmd+Shift+P)
-- **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`)
+- **Palette Manager (v3)** - Manage palette collection: add, rename, delete, import/export (Cmd+Shift+M)
+- **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`), stereo input meters in OSD
 - **Video Resolution** - 5 configurable resolutions (both OS versions)
 
 ### What's Partially Working
@@ -56,6 +118,9 @@
 ### Known Issues
 - Compiled app (`dist/EYESY Emulator.app`) is outdated - use dev mode
 - User config may have stale `modes_path` pointing to old compiled app location
+
+### Future Considerations
+- **Hardware menu structure** - Currently shows "EYESY OS v2.3" or "EYESY OS v3.1" submenu (only one visible based on loaded OS). Could potentially flatten this since the OS version is already known - remove the submenu and show actions directly under Hardware menu. Current structure provides clarity about which hardware you're targeting, but adds an extra click. Revisit if UX feels cumbersome.
 
 ### Removed Features
 - **Custom OS** - Removed from menus (was stubbed only, not functional). Will revisit after v2/v3 are solid.
@@ -512,6 +577,247 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-27, Part 2) - MIDI PC Scene Recall & UI Polish
+
+### MIDI Program Change Scene Recall (v3 only)
+
+Implemented MIDI Program Change (PC) messages for scene recall, matching EYESY v3 hardware behavior.
+
+**Features:**
+- PC messages (0-127) recall scenes from active collection
+- Implicit mapping: PC 0 → Scene 1, PC 1 → Scene 2, etc.
+- Explicit mapping: Configure custom PC-to-scene assignments
+- Configuration dialog: Scenes > MIDI PC Mapping... (Cmd+Shift+M)
+- Hardware sync: PC mappings pushed to v3 hardware with scenes
+
+**Files modified:**
+| File | Changes |
+|------|---------|
+| `controllers/base.py` | Added `PROGRAM_CHANGE` event type, `program_number` field |
+| `controllers/generic_midi.py` | Handle `program_change` MIDI messages |
+| `ui/scene_manager.py` | Added `pc_map` to SceneCollection, helper methods |
+| `ui/qt_window.py` | PCMappingDialog, event handling, Scene Manager PC badges |
+| `hardware/v3_connection.py` | Push/import pc_map with scene sync |
+
+### Scene Manager PC Integration
+
+- **PC badges**: Scenes with explicit PC mappings show `[PC N]` badge (orange)
+- **Context menu**: Right-click scene to assign/change/remove PC mapping
+- **Conflict detection**: Warning when reassigning a PC already mapped to another scene
+
+### Mode Manager UI Improvements
+
+Updated Mode Manager to match the cleaner "Download Modes" dialog style:
+
+- **OS Version label**: Now shows "OS Version:" in white + `[v3]` badge in color
+- **Mode names**: White text (not colorized by source)
+- **Source badges**: Only badges are colorized:
+  - `[GitHub]` - light gray (#aaaaaa)
+  - `[Patchstorage]` - lavender (#8888ff)
+  - `[Custom]` - yellow (#d4a017)
+  - `[Error]` - red
+- **Color key**: Updated to match new badge colors
+
+### Stereo Input Levels (v3 OSD)
+
+- v3 OSD now shows separate "Input L:" and "Input R:" level bars
+- v2 OSD continues showing single "Input Level:" bar
+- Independent L/R peak tracking in AudioManager
+- OSD height increased for v3 to accommodate extra content
+
+### Bug Fixes
+
+- **HTML entity decoding**: Mode names with `&amp;` now display correctly as `&`
+- **Mode Manager color key**: Added key showing source color coding
+
+---
+
+## Recent Changes (Session 2026-01-27) - Stock Modes Installer Improvements
+
+Fixed crashes and improved the Install Stock Modes feature to prevent GitHub API rate limiting.
+
+### Problems Solved
+
+1. **App crash on "Install Stock Modes"** - Missing `QProgressBar` and `QThread` imports caused NameError
+2. **GitHub API rate limiting** - Downloading 100+ modes exhausted the 60 requests/hour limit, blocking users for an hour
+
+### Solution: Git Clone Approach
+
+Rewrote the stock modes installer to use `git clone` instead of individual API calls:
+
+| Aspect | Before (API) | After (Git Clone) |
+|--------|--------------|-------------------|
+| API calls | 1 per mode (~108 for v3) | 0 (git clone is not an API call) |
+| Rate limit risk | High (exceeds 60/hour) | None |
+| Files downloaded | main.py only (extra files used API) | All files (images, fonts, subdirectories) |
+| Speed | Slow (sequential API calls) | Fast (single clone operation) |
+
+### Implementation Details
+
+**New class: `GitCloneWorker`** (`ui/qt_window.py`)
+- QThread that clones the C&G GitHub repo to a temp directory
+- Copies only mode folders (S -, T -, U - prefixes) to the modes directory
+- Skips already-installed modes (non-destructive)
+- Registers modes in the mode registry
+
+**Flow:**
+1. User clicks "Install Stock Modes..."
+2. Dialog shows count of existing modes
+3. User clicks "Install All" or "Install Missing"
+4. `git clone --depth 1` downloads entire repo to temp directory
+5. Mode folders are copied to `modes/V2/` or `modes/V3/`
+6. Temp directory is cleaned up
+7. Modes are registered and app refreshes
+
+### Files Modified
+
+| File | Changes |
+|------|---------|
+| `ui/qt_window.py` | Added `GitCloneWorker` class, rewrote `StockModesInstallerDialog`, added `QThread` and `QProgressBar` imports |
+| `ui/github_browser.py` | No changes (kept original API approach for individual downloads) |
+
+### GitHub Browser vs Stock Modes Installer
+
+| Feature | GitHub Browser (Cmd+D) | Stock Modes Installer |
+|---------|------------------------|----------------------|
+| Purpose | Browse and select individual modes | Bulk install all official modes |
+| Method | GitHub API (directory listing per mode) | Git clone (single operation) |
+| Rate limit | Can hit limit if downloading 60+ modes | No limit |
+| Extra files | Yes (uses API to list directory contents) | Yes (git clone gets everything) |
+
+### Known Issues
+
+- **Patchstorage OS cache** - Some modes showing [?] instead of cached [v2]/[v3] badges. Investigation ongoing - cache is being saved correctly but may not be loading properly on dialog open.
+
+---
+
+## Recent Changes (Session 2026-01-26, Part 4) - Non-Destructive Palette Push
+
+Added non-destructive palette push to ensure custom palettes are properly synced when pushing scenes to v3 hardware.
+
+### Problem Solved
+
+When pushing scenes that use custom palettes (index 12+), the palette indices stored in scenes would not match the hardware's palette indices. This could cause scenes to use wrong colors or crash if the palette doesn't exist.
+
+### Solution: Automatic Palette Reconciliation
+
+When pushing scenes to v3 hardware:
+
+1. **Detect custom palette usage** - Check if any scene uses fg_palette or bg_palette >= 12
+2. **Download hardware palettes** - Get current palettes.json from device
+3. **Compare by fingerprint** - Use SHA256 of ABCD parameters (not name)
+4. **Preserve existing** - Hardware's custom palettes are never deleted
+5. **Append new** - Local palettes not on hardware are added at the end
+6. **Remap indices** - Scene palette indices are updated to match hardware positions
+7. **Push merged list** - Upload combined palettes.json to hardware
+8. **Push scenes** - Upload scenes with remapped indices
+
+### Behavior Examples
+
+| Local Palette | Hardware Has Same Fingerprint? | Action |
+|---------------|-------------------------------|--------|
+| Index 12 (custom) | Yes, at index 14 | Scene remapped to use 14 |
+| Index 13 (custom) | No | Palette appended, scene remapped |
+| Index 0-11 (built-in) | Assumed yes | No action (built-ins match) |
+
+### Files Modified
+
+| File | Changes |
+|------|---------|
+| `core/palette_loader.py` | Added `PalettePushReconciliationResult`, `reconcile_palettes_for_push()` |
+| `ui/qt_window.py` | Added palette reconciliation to `_push_scenes_to_hardware()` and `_push_all_to_hardware()` |
+
+### Success Message
+
+After pushing with custom palettes:
+```
+Added 2 custom palettes.
+Remapped 1 palette indices.
+Added 10 scenes.
+
+Device now has 50 scenes.
+```
+
+---
+
+## Recent Changes (Session 2026-01-26, Part 3) - Palette Manager
+
+Added Palette Manager for managing custom color palettes (v3 only).
+
+### Palette Manager Features
+
+| Feature | Description |
+|---------|-------------|
+| **View all palettes** | Lists built-in (0-11) and custom (12+) palettes with gradient swatches |
+| **Add** | Opens Palette Editor to create new custom palette |
+| **Edit** | Opens selected palette in Editor (built-in palettes create a copy) |
+| **Rename** | Rename custom palettes (12+) |
+| **Delete** | Delete custom palettes (12+) |
+| **Import** | Load palette from .json file into collection |
+| **Export** | Save selected palette to .json file |
+| **Duplicate** | Create a copy of any palette |
+
+**Menu:** View > Palette Manager... (Cmd+Shift+M) - v3 only
+
+### Palette Storage
+
+- **Location:** `modes/System/palettes.json`
+- **Built-in palettes (0-11):** Cannot be modified, always available
+- **Custom palettes (12+):** User-created or imported, stored in palettes.json
+
+### Palette Editor Integration
+
+- When opened from Palette Manager, "Save" updates palettes.json
+- Standalone Editor (Cmd+Shift+P) has new "Add to Collection" button
+- "Add to Collection" saves directly to palettes.json
+
+### Files Created/Modified
+
+| File | Changes |
+|------|---------|
+| `ui/palette_manager.py` | New file - PaletteManagerDialog with gradient swatches |
+| `ui/palette_editor.py` | Added "Add to Collection" button for standalone mode |
+| `ui/qt_window.py` | Added Palette Manager menu item, modified editor to accept callbacks |
+
+---
+
+## Recent Changes (Session 2026-01-26, Part 2) - Non-Destructive v3 Scene Push
+
+Implemented non-destructive scene pushing for v3 hardware with three push modes.
+
+### Problem Solved
+
+Previously, pushing scenes to v3 hardware would **delete ALL existing scenes** before uploading. This was destructive and unexpected - users lost their hardware-created scenes.
+
+### New Push Modes
+
+| Mode | Behavior |
+|------|----------|
+| **Append** (default) | Find max scene number on device, add new scenes after it. Preserves all existing scenes. |
+| **Merge** | Uses scene fingerprinting to detect duplicates. Skips scenes that already exist, appends only new ones. |
+| **Replace All** | Previous behavior - deletes all existing scenes, uploads fresh. For full sync. |
+
+### Scene Fingerprinting
+
+Scenes are identified by content hash (SHA256 of mode + knobs + palettes + auto_clear). Two scenes with identical parameters are considered duplicates, regardless of folder name.
+
+### New V3ScenePushDialog
+
+When pushing to v3 hardware, a dialog shows:
+- Device scene count
+- Local scene count
+- Push mode selection with previews (e.g., "Append: add as scenes 51-60")
+- Warning styling for Replace All option
+
+### Files Modified
+
+| File | Changes |
+|------|---------|
+| `hardware/v3_connection.py` | Added `PushMode` enum, `compute_scene_fingerprint()`, `get_device_scenes()`, `get_max_scene_number()`, `_upload_scene()`. Refactored `push_scenes()` to accept mode and return detailed result dict. |
+| `ui/qt_window.py` | Added `V3ScenePushDialog` class. Updated `_push_scenes_to_hardware()` to use dialog for v3 and show detailed results. |
 
 ---
 

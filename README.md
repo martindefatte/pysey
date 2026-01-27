@@ -26,6 +26,8 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 
 - **Color Palettes** - 12 built-in cosine wave palettes + custom palette editor
 - **Stereo Audio** - Separate left/right audio channels (`eyesy.audio_in`, `eyesy.audio_in_r`)
+- **Stereo Input Meters** - OSD shows separate L/R input level bars
+- **MIDI Program Change** - Recall scenes via MIDI PC messages (Scenes > MIDI PC Mapping)
 - **Palette Editor** - Visual tool for creating custom color palettes (Cmd+Shift+P)
 - **Configurable MIDI CC** - Customize which CC numbers control each knob
 
@@ -70,7 +72,24 @@ python main_qt.py --os v2
 python main_qt.py --list-devices
 ```
 
-### 3. All Command-Line Options
+### 3. Install Stock Modes (First Run)
+
+On first launch, the emulator shows SMPTE color bars with a prompt to install modes. This recreates the out-of-box hardware experience:
+
+1. **File > Install Stock Modes...** - Downloads all official Critter & Guitari modes for your current OS version
+   - v3.1: ~108 modes from [EYESY_Modes_OSv3](https://github.com/critterandguitari/EYESY_Modes_OSv3)
+   - v2.3: ~65 modes from [EYESY_Modes_Pygame](https://github.com/critterandguitari/EYESY_Modes_Pygame)
+   - Uses `git clone` internally - fast, no API rate limits, gets all files (images, fonts, etc.)
+
+2. Click **Install All** and wait for the clone to complete (~30 seconds)
+
+3. Press **Cmd+B** to open Mode Manager and browse your installed modes
+
+**Note:** Stock modes installer requires Git to be installed. On macOS, Git is included with Xcode Command Line Tools (`xcode-select --install`).
+
+Alternatively, download individual modes via **File > Download Official Modes...** (Cmd+D) or community modes via **File > Browse Patchstorage...** (Cmd+Shift+D).
+
+### 4. All Command-Line Options
 
 ```bash
 python main_qt.py [OPTIONS]

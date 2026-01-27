@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "name": "Vee Three test",
   "os_version": "v3",
   "scenes": [
@@ -41,9 +41,12 @@
       "knob4": 0.0,
       "knob5": 0.0,
       "persist": false,
-      "bg_palette": 0,
-      "fg_palette": 0,
+      "bg_palette": 13,
+      "fg_palette": 12,
       "notes": ""
     }
-  ]
+  ],
+  "pc_map": {
+    "pgm_128": "scene_002"
+  }
 }

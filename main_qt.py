@@ -129,6 +129,10 @@ class QtEmulator:
         self._os = create_os(settings.os_version)
         self._os_version = settings.os_version
 
+        # Load custom palettes for v3
+        if settings.os_version == "v3":
+            self._load_custom_palettes()
+
         # Current mode
         self._current_mode = None
         self._mode_initialized = False
@@ -223,6 +227,10 @@ class QtEmulator:
         # Restore resolution
         self._os.set_resolution(xres, yres)
 
+        # Load custom palettes for v3
+        if version == "v3":
+            self._load_custom_palettes()
+
         # Set up meta-mode support on new OS instance
         if hasattr(self._os, 'mode_names'):
             self._os.mode_names = self.mode_loader.get_mode_names()
@@ -233,6 +241,18 @@ class QtEmulator:
 
         # Reset mode initialization
         self._mode_initialized = False
+
+    def _load_custom_palettes(self) -> None:
+        """Load custom palettes from modes/System/palettes.json if available."""
+        if not hasattr(self._os, 'load_palettes_from_path'):
+            return
+
+        from pathlib import Path
+        # Use settings.modes_path (base folder), not mode_loader.get_modes_path() (OS subfolder)
+        system_path = Path(self.settings.modes_path) / "System"
+        # Always try to load - the loader will use defaults if file not found
+        self._os.load_palettes_from_path(system_path)
+        print(f"Palette count: {self._os.palette_count}")
 
     def update_fps(self) -> None:
         """Update FPS counter."""

@@ -152,6 +152,13 @@ class GenericMIDIController(ControllerInput):
                     note_number=msg.note
                 ))
 
+            elif msg.type == 'program_change':
+                # Program Change - for scene recall (v3)
+                events.append(ControllerEvent(
+                    type=EventType.PROGRAM_CHANGE,
+                    program_number=msg.program  # 0-127
+                ))
+
         return events
 
     def set_cc_mapping(self, cc_number: int, knob_index: int) -> None:

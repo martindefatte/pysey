@@ -97,19 +97,23 @@ class SceneCollection:
     name: str
     os_version: str                  # "v2" or "v3"
     scenes: List[Scene] = field(default_factory=list)
+    pc_map: Dict[str, str] = field(default_factory=dict)  # MIDI PC mapping {"pgm_1": "scene_001", ...}
 
     def to_dict(self) -> Dict:
         """Convert to dictionary for JSON serialization."""
-        return {
-            'version': 2,  # Format version for future compatibility
+        data = {
+            'version': 3,  # v3 format adds pc_map support
             'name': self.name,
             'os_version': self.os_version,
             'scenes': [scene.to_dict() for scene in self.scenes],
         }
+        if self.pc_map:  # Only include if non-empty
+            data['pc_map'] = self.pc_map
+        return data
 
     @classmethod
     def from_dict(cls, data: Dict) -> 'SceneCollection':
-        """Create from dictionary. Handles both v1 (old setlist) and v2 (scene) formats."""
+        """Create from dictionary. Handles v1 (old setlist), v2, and v3 formats."""
         version = data.get('version', 1)
 
         if version == 1:
@@ -130,12 +134,14 @@ class SceneCollection:
                 scenes=scenes,
             )
         else:
-            # v2 format: full scene data
+            # v2/v3 format: full scene data (v3 adds pc_map)
             scenes = [Scene.from_dict(s) for s in data.get('scenes', [])]
+            pc_map = data.get('pc_map', {})
             return cls(
                 name=data.get('name', 'Unnamed'),
                 os_version=data.get('os_version', 'v3'),
                 scenes=scenes,
+                pc_map=pc_map,
             )
 
     def generate_scene_id(self) -> str:
@@ -147,6 +153,87 @@ class SceneCollection:
             if new_id not in existing_ids:
                 return new_id
             counter += 1
+
+    # MIDI Program Change mapping methods
+
+    def get_scene_for_pc(self, program_number: int) -> Optional[Scene]:
+        """Get scene for a MIDI Program Change number.
+
+        Args:
+            program_number: MIDI PC number (0-127, 0-indexed from MIDI)
+
+        Returns:
+            Scene if mapped (explicit or implicit), None if out of range
+        """
+        # Convert 0-indexed PC to 1-indexed pgm_N key
+        pgm_key = f"pgm_{program_number + 1}"
+
+        # Check explicit mapping first
+        if pgm_key in self.pc_map:
+            scene_id = self.pc_map[pgm_key]
+            for scene in self.scenes:
+                if scene.id == scene_id:
+                    return scene
+            return None  # Mapped but scene not found
+
+        # Fall back to implicit mapping (PC N -> Scene N+1)
+        if 0 <= program_number < len(self.scenes):
+            return self.scenes[program_number]
+
+        return None
+
+    def get_scene_index_for_pc(self, program_number: int) -> int:
+        """Get scene index for a MIDI PC number.
+
+        Returns:
+            Scene index (0-based), or -1 if not mapped
+        """
+        pgm_key = f"pgm_{program_number + 1}"
+
+        # Check explicit mapping
+        if pgm_key in self.pc_map:
+            scene_id = self.pc_map[pgm_key]
+            for i, scene in enumerate(self.scenes):
+                if scene.id == scene_id:
+                    return i
+            return -1
+
+        # Implicit mapping
+        if 0 <= program_number < len(self.scenes):
+            return program_number
+
+        return -1
+
+    def set_pc_mapping(self, program_number: int, scene_id: Optional[str]) -> None:
+        """Set or clear PC-to-scene mapping.
+
+        Args:
+            program_number: MIDI PC number (0-127)
+            scene_id: Scene ID to map to, or None to remove mapping
+        """
+        pgm_key = f"pgm_{program_number + 1}"
+        if scene_id is None:
+            self.pc_map.pop(pgm_key, None)
+        else:
+            self.pc_map[pgm_key] = scene_id
+
+    def get_pc_for_scene(self, scene_id: str) -> Optional[int]:
+        """Get explicit PC number mapped to a scene.
+
+        Returns:
+            PC number (0-127) if explicitly mapped, None otherwise
+        """
+        for pgm_key, mapped_id in self.pc_map.items():
+            if mapped_id == scene_id:
+                try:
+                    return int(pgm_key.replace("pgm_", "")) - 1
+                except ValueError:
+                    pass
+        return None
+
+    def clear_all_pc_mappings(self) -> None:
+        """Remove all PC mappings."""
+        self.pc_map.clear()
 
 
 class SceneManager:

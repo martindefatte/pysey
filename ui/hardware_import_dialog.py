@@ -15,7 +15,11 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QColor
 
 from core.mode_registry import ModeRegistry
-from core.scene_export import import_v2_csv
+from core.scene_export import import_v2_csv, import_v3_folder
+from core.palette_loader import (
+    load_palettes, save_palettes, get_default_palettes,
+    reconcile_palettes, CosineWavePalette
+)
 from ui.scene_manager import SceneManager, SceneCollection
 
 
@@ -43,32 +47,55 @@ class HardwareScanner(QThread):
     """Background thread for scanning hardware modes and computing hashes."""
 
     progress = pyqtSignal(int, int, str)  # current, total, mode_name
-    finished = pyqtSignal(list, object)  # List[HardwareMode], SceneCollection
+    finished = pyqtSignal(list, object, list)  # List[HardwareMode], SceneCollection, hardware_palettes
     error = pyqtSignal(str)
 
-    def __init__(self, connection, registry: ModeRegistry, modes_base_path: Path):
+    def __init__(self, connection, registry: ModeRegistry, modes_base_path: Path,
+                 os_version: str = "v2"):
         super().__init__()
         self._connection = connection
         self._registry = registry
         self._modes_base_path = modes_base_path
+        self._os_version = os_version
+        self._os_folder = "V2" if os_version == "v2" else "V3"
 
     def run(self):
         try:
-            # Download Scenes.csv
-            with tempfile.NamedTemporaryFile(suffix='.csv', delete=False) as tmp:
-                tmp_path = Path(tmp.name)
+            # Download scenes (format depends on OS version)
+            if self._os_version == "v2":
+                # v2 uses Scenes.csv
+                with tempfile.NamedTemporaryFile(suffix='.csv', delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
 
-            if not self._connection.backup_scenes(tmp_path):
-                self.error.emit("Failed to download Scenes.csv from hardware.")
-                return
+                if not self._connection.backup_scenes(tmp_path):
+                    self.error.emit("Failed to download Scenes.csv from hardware.")
+                    return
 
-            # Parse scenes
-            collection = import_v2_csv(tmp_path, "Imported from Hardware")
-            tmp_path.unlink(missing_ok=True)
+                # Parse CSV
+                collection = import_v2_csv(tmp_path, "Imported from Hardware")
+                tmp_path.unlink(missing_ok=True)
 
-            if not collection:
-                self.error.emit("No scenes found in Scenes.csv.")
-                return
+                if not collection:
+                    self.error.emit("No scenes found in Scenes.csv.")
+                    return
+            else:
+                # v3 uses Scenes folder structure
+                import shutil
+                tmp_dir = Path(tempfile.mkdtemp())
+                tmp_path = tmp_dir / "Scenes"
+
+                if not self._connection.backup_scenes(tmp_path):
+                    self.error.emit("Failed to download Scenes folder from hardware.")
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+                    return
+
+                # Parse folder structure
+                collection = import_v3_folder(tmp_path, "Imported from Hardware")
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+
+                if not collection:
+                    self.error.emit("No scenes found in Scenes folder.")
+                    return
 
             # List all modes on hardware
             hardware_modes = self._connection.list_modes()
@@ -76,9 +103,9 @@ class HardwareScanner(QThread):
                 self.error.emit("No modes found on hardware.")
                 return
 
-            # Get existing local modes
-            local_v2_modes = self._get_local_modes(self._modes_base_path / 'V2')
-            local_custom_modes = self._get_local_modes(self._modes_base_path / 'Custom' / 'V2')
+            # Get existing local modes (using correct folder for OS version)
+            local_os_modes = self._get_local_modes(self._modes_base_path / self._os_folder)
+            local_custom_modes = self._get_local_modes(self._modes_base_path / 'Custom' / self._os_folder)
 
             # Analyze each hardware mode
             results: List[HardwareMode] = []
@@ -96,7 +123,7 @@ class HardwareScanner(QThread):
 
                 # Determine status
                 status, detail, local_path = self._determine_status(
-                    mode_name, content_hash, local_v2_modes, local_custom_modes
+                    mode_name, content_hash, local_os_modes, local_custom_modes
                 )
 
                 # Don't select identical or conflict modes by default
@@ -111,7 +138,15 @@ class HardwareScanner(QThread):
                     local_path=local_path
                 ))
 
-            self.finished.emit(results, collection)
+            # Fetch hardware palettes (v3 only)
+            hardware_palettes = []
+            if self._os_version == "v3":
+                try:
+                    hardware_palettes = self._connection.get_palettes() or []
+                except Exception as e:
+                    print(f"Could not fetch hardware palettes: {e}")
+
+            self.finished.emit(results, collection, hardware_palettes)
 
         except Exception as e:
             self.error.emit(f"Error scanning hardware: {e}")
@@ -129,40 +164,42 @@ class HardwareScanner(QThread):
 
     def _determine_status(
         self, name: str, hw_hash: str,
-        local_v2: Dict[str, str], local_custom: Dict[str, str]
+        local_os_modes: Dict[str, str], local_custom: Dict[str, str]
     ) -> tuple:
         """Determine the status of a hardware mode.
 
         Returns:
             Tuple of (status, detail, local_path)
         """
-        # Check if identical to local V2 mode
-        if name in local_v2:
-            if local_v2[name] == hw_hash:
-                return (ModeStatus.IDENTICAL, "Identical to local V2 version", f"V2/{name}")
+        os_label = self._os_folder  # "V2" or "V3"
+
+        # Check if identical to local OS mode
+        if name in local_os_modes:
+            if local_os_modes[name] == hw_hash:
+                return (ModeStatus.IDENTICAL, f"Identical to local {os_label} version", f"{os_label}/{name}")
             # Different hash - check if hardware version is a known variant
-            known_entry = self._registry.is_known_hash(name, "v2", hw_hash)
+            known_entry = self._registry.is_known_hash(name, self._os_version, hw_hash)
             if known_entry:
                 source_name = "C&G GitHub" if known_entry.source == "cg-github" else "Patchstorage"
-                return (ModeStatus.CONFLICT, f"Local V2 differs from hardware ({source_name} version)", None)
+                return (ModeStatus.CONFLICT, f"Local {os_label} differs from hardware ({source_name} version)", None)
             else:
-                return (ModeStatus.CONFLICT, "Local V2 version differs from hardware", None)
+                return (ModeStatus.CONFLICT, f"Local {os_label} version differs from hardware", None)
 
         # Check if identical to local Custom mode
         if name in local_custom:
             if local_custom[name] == hw_hash:
-                return (ModeStatus.IDENTICAL, "Identical to local Custom version", f"Custom/V2/{name}")
+                return (ModeStatus.IDENTICAL, "Identical to local Custom version", f"Custom/{os_label}/{name}")
             # Conflict - local custom exists with different content
             return (ModeStatus.CONFLICT, "Local Custom version differs from hardware", None)
 
         # No local copy exists - check if hash matches ANY known version
-        known_entry = self._registry.is_known_hash(name, "v2", hw_hash)
+        known_entry = self._registry.is_known_hash(name, self._os_version, hw_hash)
         if known_entry:
             source_name = "C&G GitHub" if known_entry.source == "cg-github" else "Patchstorage"
             return (ModeStatus.OFFICIAL, f"Matches {source_name} version", None)
 
         # Check if mode name exists in registry (but hash doesn't match any version)
-        all_entries = self._registry.get_all_entries_for_mode(name, "v2")
+        all_entries = self._registry.get_all_entries_for_mode(name, self._os_version)
         if all_entries:
             # Name is known but this is a different version
             sources = set(e.source for e in all_entries)
@@ -174,7 +211,7 @@ class HardwareScanner(QThread):
                 return (ModeStatus.MODIFIED, "Modified version of known mode", None)
 
         # Check registry for any mode with matching hash (different name, same content)
-        hash_match = self._registry.find_by_hash(hw_hash, "v2")
+        hash_match = self._registry.find_by_hash(hw_hash, self._os_version)
         if hash_match:
             return (ModeStatus.IDENTICAL, f"Identical to {hash_match.name}", hash_match.local_path)
 
@@ -190,20 +227,24 @@ class ModeImporter(QThread):
     error = pyqtSignal(str)
 
     def __init__(self, connection, modes: List[HardwareMode],
-                 modes_base_path: Path, registry: ModeRegistry):
+                 modes_base_path: Path, registry: ModeRegistry,
+                 os_version: str = "v2"):
         super().__init__()
         self._connection = connection
         self._modes = modes
         self._modes_base_path = modes_base_path
         self._registry = registry
+        self._os_version = os_version
+        self._os_folder = "V2" if os_version == "v2" else "V3"
 
     def run(self):
         results = {
             'imported_custom': 0,
-            'imported_v2': 0,
+            'imported_official': 0,
             'skipped': 0,
             'failed': 0,
-            'imported_modes': []
+            'imported_modes': [],
+            'os_folder': self._os_folder  # For summary display
         }
 
         selected = [m for m in self._modes if m.selected and m.status != ModeStatus.IDENTICAL]
@@ -213,13 +254,13 @@ class ModeImporter(QThread):
             self.progress.emit(i + 1, total, mode.name)
 
             try:
-                # Determine target path
+                # Determine target path (using correct folder for OS version)
                 if mode.status in (ModeStatus.MODIFIED, ModeStatus.CUSTOM, ModeStatus.CONFLICT):
-                    target_base = self._modes_base_path / 'Custom' / 'V2'
-                    target_path = f"Custom/V2/{mode.name}"
+                    target_base = self._modes_base_path / 'Custom' / self._os_folder
+                    target_path = f"Custom/{self._os_folder}/{mode.name}"
                 else:
-                    target_base = self._modes_base_path / 'V2'
-                    target_path = f"V2/{mode.name}"
+                    target_base = self._modes_base_path / self._os_folder
+                    target_path = f"{self._os_folder}/{mode.name}"
 
                 target_dir = target_base / mode.name
 
@@ -236,7 +277,7 @@ class ModeImporter(QThread):
                         name=mode.name,
                         source="hardware",
                         source_id=None,
-                        os_version="v2",
+                        os_version=self._os_version,
                         local_path=target_path,
                         content_hash=mode.content_hash
                     )
@@ -244,7 +285,7 @@ class ModeImporter(QThread):
                     if mode.status in (ModeStatus.MODIFIED, ModeStatus.CUSTOM, ModeStatus.CONFLICT):
                         results['imported_custom'] += 1
                     else:
-                        results['imported_v2'] += 1
+                        results['imported_official'] += 1
                     results['imported_modes'].append(mode.name)
                 else:
                     results['failed'] += 1
@@ -266,20 +307,25 @@ class HardwareImportDialog(QDialog):
 
     def __init__(self, connection, registry: ModeRegistry,
                  modes_base_path: Path, scene_manager: SceneManager,
-                 settings, parent=None):
+                 settings, os_version: str = "v2", parent=None):
         super().__init__(parent)
         self._connection = connection
         self._registry = registry
         self._modes_base_path = modes_base_path
         self._scene_manager = scene_manager
         self._settings = settings
+        self._os_version = os_version
+        self._os_folder = "V2" if os_version == "v2" else "V3"
 
         self._hardware_modes: List[HardwareMode] = []
         self._collection: Optional[SceneCollection] = None
         self._scanner: Optional[HardwareScanner] = None
         self._importer: Optional[ModeImporter] = None
+        self._hardware_palettes: List[dict] = []
+        self._scene_palette_indices: Set[int] = set()
 
-        self.setWindowTitle("Import from Hardware")
+        os_label = "v2.3" if os_version == "v2" else "v3.1"
+        self.setWindowTitle(f"Import from Hardware (OS {os_label})")
         self.setMinimumSize(600, 500)
         self.resize(700, 600)
 
@@ -545,7 +591,8 @@ class HardwareImportDialog(QDialog):
         self._scan_status.setText("Connecting...")
 
         self._scanner = HardwareScanner(
-            self._connection, self._registry, self._modes_base_path
+            self._connection, self._registry, self._modes_base_path,
+            os_version=self._os_version
         )
         self._scanner.progress.connect(self._on_scan_progress)
         self._scanner.finished.connect(self._on_scan_finished)
@@ -558,9 +605,20 @@ class HardwareImportDialog(QDialog):
         self._scan_progress.setValue(current)
         self._scan_status.setText(f"Scanning: {mode_name}")
 
-    def _on_scan_finished(self, modes: List[HardwareMode], collection: SceneCollection):
+    def _on_scan_finished(self, modes: List[HardwareMode], collection: SceneCollection,
+                          hardware_palettes: list):
         self._hardware_modes = modes
         self._collection = collection
+        self._hardware_palettes = hardware_palettes
+
+        # Determine which palette indices are used by scenes (v3 only)
+        self._scene_palette_indices = set()
+        if self._os_version == "v3":
+            for scene in collection.scenes:
+                if hasattr(scene, 'fg_palette'):
+                    self._scene_palette_indices.add(scene.fg_palette)
+                if hasattr(scene, 'bg_palette'):
+                    self._scene_palette_indices.add(scene.bg_palette)
 
         # Set default collection name
         self._name_input.setText(self._settings.import_default_collection_name)
@@ -573,10 +631,16 @@ class HardwareImportDialog(QDialog):
         identical = sum(1 for m in modes if m.status == ModeStatus.IDENTICAL)
         to_import = sum(1 for m in modes if m.selected)
 
-        self._selection_summary.setText(
-            f"Found {len(collection.scenes)} scenes using {total} modes. "
-            f"{identical} identical to local, {to_import} selected for import."
-        )
+        summary = f"Found {len(collection.scenes)} scenes using {total} modes. "
+        summary += f"{identical} identical to local, {to_import} selected for import."
+
+        # Add palette info for v3
+        if self._os_version == "v3" and self._scene_palette_indices:
+            custom_palettes = [i for i in self._scene_palette_indices if i >= 12]
+            if custom_palettes:
+                summary += f"\nScenes use {len(custom_palettes)} custom palette(s) (indices: {', '.join(map(str, sorted(custom_palettes)))})."
+
+        self._selection_summary.setText(summary)
 
         # Go to selection page
         self._stack.setCurrentIndex(1)
@@ -695,7 +759,8 @@ class HardwareImportDialog(QDialog):
         # Start import
         self._importer = ModeImporter(
             self._connection, self._hardware_modes,
-            self._modes_base_path, self._registry
+            self._modes_base_path, self._registry,
+            os_version=self._os_version
         )
         self._importer.progress.connect(self._on_import_progress)
         self._importer.finished.connect(self._on_import_finished)
@@ -709,6 +774,16 @@ class HardwareImportDialog(QDialog):
         self._import_status.setText(f"Importing: {mode_name}")
 
     def _on_import_finished(self, results: dict):
+        # Perform palette reconciliation for v3 imports
+        palette_result = None
+        if self._os_version == "v3" and self._hardware_palettes and self._scene_palette_indices:
+            try:
+                palette_result = self._reconcile_and_remap_palettes()
+            except Exception as e:
+                print(f"Warning: Palette reconciliation failed: {e}")
+                import traceback
+                traceback.print_exc()
+
         # Save scene collection (save() both adds to manager and persists to disk)
         self._scene_manager.save(self._collection)
 
@@ -720,10 +795,11 @@ class HardwareImportDialog(QDialog):
             f"<ul>",
         ]
 
+        os_folder = results.get('os_folder', self._os_folder)
         if results['imported_custom'] > 0:
-            summary_parts.append(f"<li>{results['imported_custom']} to Custom/V2 (modified/custom)</li>")
-        if results['imported_v2'] > 0:
-            summary_parts.append(f"<li>{results['imported_v2']} to V2 (official)</li>")
+            summary_parts.append(f"<li>{results['imported_custom']} to Custom/{os_folder} (modified/custom)</li>")
+        if results['imported_official'] > 0:
+            summary_parts.append(f"<li>{results['imported_official']} to {os_folder} (official)</li>")
         if results['skipped'] > 0:
             summary_parts.append(f"<li>{results['skipped']} skipped (already exist)</li>")
         if results['failed'] > 0:
@@ -754,6 +830,19 @@ class HardwareImportDialog(QDialog):
             summary_parts.append("</ul>")
             summary_parts.append("<p><i>Download missing modes from GitHub or Patchstorage.</i></p>")
 
+        # Add palette reconciliation results for v3
+        if palette_result:
+            summary_parts.append("<p><b>Palettes:</b></p><ul>")
+            if palette_result.imported_count > 0:
+                summary_parts.append(f"<li>{palette_result.imported_count} custom palette(s) imported</li>")
+            if palette_result.skipped_count > 0:
+                summary_parts.append(f"<li>{palette_result.skipped_count} identical palette(s) skipped</li>")
+            if palette_result.remapped_count > 0:
+                summary_parts.append(f"<li style='color: #ffa500;'>{palette_result.remapped_count} palette(s) remapped to avoid conflicts</li>")
+            if palette_result.imported_count == 0 and palette_result.skipped_count == 0 and palette_result.remapped_count == 0:
+                summary_parts.append("<li>No custom palettes in imported scenes</li>")
+            summary_parts.append("</ul>")
+
         self._summary_label.setText("".join(summary_parts))
         self._stack.setCurrentIndex(4)
         self.import_complete.emit()
@@ -763,11 +852,56 @@ class HardwareImportDialog(QDialog):
         self._stack.setCurrentIndex(1)  # Go back to selection
 
     def _get_all_available_modes(self) -> Set[str]:
-        """Get all available mode names from V2 and Custom/V2."""
+        """Get all available mode names from OS folder and Custom folder."""
         available = set()
-        for search_path in [self._modes_base_path / 'V2', self._modes_base_path / 'Custom' / 'V2']:
+        search_paths = [
+            self._modes_base_path / self._os_folder,
+            self._modes_base_path / 'Custom' / self._os_folder
+        ]
+        for search_path in search_paths:
             if search_path.exists():
                 for item in search_path.iterdir():
                     if item.is_dir() and (item / 'main.py').exists():
                         available.add(item.name)
         return available
+
+    def _reconcile_and_remap_palettes(self):
+        """Reconcile hardware palettes with local and remap scene indices.
+
+        Returns:
+            PaletteReconciliationResult or None if no reconciliation needed
+        """
+        # Load local palettes
+        system_path = self._modes_base_path / "System"
+        local_palettes = load_palettes(system_path)
+
+        # Reconcile with hardware palettes
+        result = reconcile_palettes(
+            local_palettes,
+            self._hardware_palettes,
+            self._scene_palette_indices
+        )
+
+        # Remap scene palette indices
+        if result.index_remap:
+            for scene in self._collection.scenes:
+                if hasattr(scene, 'fg_palette') and scene.fg_palette in result.index_remap:
+                    old_fg = scene.fg_palette
+                    scene.fg_palette = result.index_remap[scene.fg_palette]
+                    if old_fg != scene.fg_palette:
+                        print(f"Scene '{scene.id}': fg_palette remapped {old_fg} → {scene.fg_palette}")
+
+                if hasattr(scene, 'bg_palette') and scene.bg_palette in result.index_remap:
+                    old_bg = scene.bg_palette
+                    scene.bg_palette = result.index_remap[scene.bg_palette]
+                    if old_bg != scene.bg_palette:
+                        print(f"Scene '{scene.id}': bg_palette remapped {old_bg} → {scene.bg_palette}")
+
+        # Save merged palettes if any new ones were imported
+        if result.imported_count > 0:
+            if save_palettes(result.merged_palettes, system_path):
+                print(f"Saved {len(result.merged_palettes)} palettes to {system_path / 'palettes.json'}")
+            else:
+                print("Warning: Failed to save merged palettes")
+
+        return result

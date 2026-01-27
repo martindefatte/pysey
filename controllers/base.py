@@ -15,6 +15,7 @@ class EventType(Enum):
     MODE_PREV = "mode_prev"
     PALETTE_NEXT = "palette_next"
     PALETTE_PREV = "palette_prev"
+    PROGRAM_CHANGE = "program_change"  # MIDI PC for scene recall (v3)
 
 
 @dataclass
@@ -25,6 +26,7 @@ class ControllerEvent:
     knob_value: Optional[float] = None  # 0.0-1.0
     note_number: Optional[int] = None  # 0-127 for MIDI notes
     note_velocity: Optional[int] = None  # 0-127 for note velocity
+    program_number: Optional[int] = None  # 0-127 for MIDI Program Change
 
 
 class ControllerInput(ABC):

@@ -347,6 +347,21 @@ The C&G Scene Converter (https://critterandguitari.github.io/cg-docs/EYESY/scene
 
 ### MIDI Program Change to Scene Mapping (v3)
 
+MIDI Program Change (PC) messages allow instant scene recall during performance. Each PC number (1-128) can be mapped to a specific scene.
+
+#### Hardware Menu Access
+
+**Shift + OSD → Audio & MIDI Settings → MIDI Program Change Scene Mapping**
+
+The on-screen interface displays:
+- List of program numbers (pgm 1 through pgm 128)
+- Current scene assignment for each (or "None")
+- Scene thumbnail preview on the right side
+- Navigation via Scene Forward/Backward buttons
+- Save button to persist mappings
+
+#### Storage Format
+
 Stored in `/sdcard/System/config.json`:
 
 ```json
@@ -355,19 +370,25 @@ Stored in `/sdcard/System/config.json`:
     "pc_map": {
         "pgm_1": "scene-0001",
         "pgm_2": "scene-0002",
-        "pgm_3": "scene-0005",
+        "pgm_3": "scene-0006",
         "pgm_128": "scene-0042"
     }
 }
 ```
 
-**Mapping:**
-- MIDI Program Change 0 → `pgm_1`
-- MIDI Program Change 127 → `pgm_128`
-- Only mapped entries exist in `pc_map` (sparse)
-- Respects `midi_channel` setting
+#### Key Format Details
 
-**Handler behavior** (from `midi.py`):
+| Aspect | Detail |
+|--------|--------|
+| Key format | `"pgm_{n}"` where n is 1-indexed (1-128) |
+| Value format | Scene folder name string (e.g., `"scene-0001"`) |
+| Sparse storage | Only mapped entries exist (unmapped = no key) |
+| MIDI PC 0 | Maps to `pgm_1` (1-indexed offset) |
+| MIDI PC 127 | Maps to `pgm_128` |
+
+#### Handler Behavior
+
+From EYESY_OS `midi.py`:
 ```python
 def _handle_program_change(eyesy, message):
     if (message.channel + 1) == eyesy.config["midi_channel"]:
@@ -375,6 +396,26 @@ def _handle_program_change(eyesy, message):
             scene = eyesy.config["pc_map"][f"pgm_{message.program + 1}"]
             eyesy.recall_scene_by_name(scene)
 ```
+
+**Behavior notes:**
+- Channel filtering: PC messages only processed if channel matches `midi_channel` config
+- Silent failure: Missing `pc_map` entries are ignored (no error)
+- Scene recall: Loads mode, knob positions, persist state, and palettes
+
+#### MIDI Connection Types
+
+| Type | Notes |
+|------|-------|
+| USB-MIDI | Standard USB MIDI devices |
+| TRS-MIDI | **Type A adapters only** - Type B will not work |
+
+#### Automatic Cleanup
+
+If a mapped scene is deleted, EYESY automatically removes it from the `pc_map` to prevent orphaned references.
+
+#### USB Drive Portability
+
+When running from USB drive, EYESY uses the `System/config.json` from the USB instead of the SD card. This enables different MIDI mappings per USB drive for different performance setups.
 
 ---
 
