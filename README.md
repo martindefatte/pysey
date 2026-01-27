@@ -542,9 +542,12 @@ Once installed, enable Link from the app menu: **Audio → Ableton Link → Enab
 
 ## License
 
-MIT License - See LICENSE file for details.
+**GPL v3** - See [LICENSE](LICENSE) file for details.
+
+This project uses PyQt6 (GPL v3). See [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) for all dependency licenses and [NOTICE.md](NOTICE.md) for attributions.
 
 ## Acknowledgments
 
 - [Critter & Guitari](https://www.critterandguitari.com/) for creating the EYESY
 - Official [EYESY modes](https://github.com/critterandguitari/EYESY_Modes_OSv3) repositories
+- [JetBrains](https://www.jetbrains.com/) for JetBrains Mono font

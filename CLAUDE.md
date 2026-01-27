@@ -21,6 +21,11 @@ The following "think-like" skills are **strict constraints** for all work on thi
 - **Preserve existing behavior** - No refactoring, renaming, or cleanup unless instructed
 - **Stop and ask** if any requirement, dependency, or constraint is unclear
 - **No speculative improvements** - Do not add features, optimize, or "help" beyond the request
+- **License awareness** - When proposing new dependencies or third-party code:
+  1. Explain the license and its implications (GPL, MIT, BSD, LGPL, etc.)
+  2. Present alternatives with their license pros/cons
+  3. Let the user decide before integration
+  4. Update THIRD-PARTY-LICENSES.md after adding
 
 ### Code Work Rules
 
@@ -62,6 +67,40 @@ The following "think-like" skills are **strict constraints** for all work on thi
 
 **Primary entry point:** `main_qt.py` (Qt-based window with native menus)
 **Legacy entry point:** `main.py` (pygame fullscreen, less maintained)
+
+---
+
+## Licensing (Pre-Distribution Decision Required)
+
+**Current License:** GPL v3 (required by PyQt6 dependency)
+
+**Files:**
+- `LICENSE` - GPL v3 license text
+- `THIRD-PARTY-LICENSES.md` - All dependency licenses
+- `NOTICE.md` - Critter & Guitari and other attributions
+
+**Decision Needed Before Commercial Distribution:**
+
+| Option | Can Sell? | Keep Source Private? | Effort |
+|--------|-----------|---------------------|--------|
+| **GPL v3** (current) | Yes | No (must share source) | None |
+| **PySide6 + MIT** | Yes | Yes | Medium |
+| **PyQt6 Commercial** | Yes | Yes | ~$550/year |
+
+**PyQt6 → PySide6 Migration Notes:**
+- Change all `from PyQt6` to `from PySide6`
+- Signal syntax slightly different
+- Estimate: 2-4 hours of work
+
+**License Quick Reference:**
+
+| License | Commercial? | Keep Private? | Must Include |
+|---------|-------------|---------------|--------------|
+| MIT | Yes | Yes | Copyright + license |
+| BSD-3 | Yes | Yes | Copyright + license |
+| Apache-2.0 | Yes | Yes | Copyright + license + NOTICE |
+| LGPL | Yes | Yes (dynamic link) | License text |
+| GPL | Yes | No (copyleft) | Full source code |
 
 ---
 
