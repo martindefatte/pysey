@@ -26,6 +26,9 @@ The following "think-like" skills are **strict constraints** for all work on thi
   2. Present alternatives with their license pros/cons
   3. Let the user decide before integration
   4. Update THIRD-PARTY-LICENSES.md after adding
+- **Documentation sync** - When adding or changing user-facing functionality:
+  1. Update `dist/README.md` (beta tester README for packaged app)
+  2. This file is separate from the dev README.md and ships with the .app bundle
 
 ### Code Work Rules
 
