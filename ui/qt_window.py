@@ -3792,6 +3792,10 @@ class EyesyMainWindow(QMainWindow):
         self._palette_editor_action.setVisible(is_v3)
         self._palette_manager_action.setVisible(is_v3)
 
+        # Show/hide MIDI PC Mapping (v3 only - v2 uses implicit mapping)
+        if hasattr(self, '_pc_mapping_action'):
+            self._pc_mapping_action.setVisible(is_v3)
+
         # Show/hide hardware menus based on current OS version
         # (only if they've been created - they're created later in _create_menus)
         if hasattr(self, '_v2_hw_menu'):

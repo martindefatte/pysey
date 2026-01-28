@@ -166,7 +166,8 @@ The following "think-like" skills are **strict constraints** for all work on thi
 - **Hardware menu structure** - Currently shows "EYESY OS v2.3" or "EYESY OS v3.1" submenu (only one visible based on loaded OS). Could potentially flatten this since the OS version is already known - remove the submenu and show actions directly under Hardware menu. Current structure provides clarity about which hardware you're targeting, but adds an extra click. Revisit if UX feels cumbersome.
 
 ### Removed Features
-- **Custom OS** - Removed from menus (was stubbed only, not functional). Will revisit after v2/v3 are solid.
+- **Custom OS** - Removed from menus (was stubbed only, not functional). File `os_layer/os_custom.py` deleted in cleanup session. Will revisit after v2/v3 are solid.
+- **MouseController** - Removed from ControllerManager initialization. UI was already removed; controller was unreachable. File `controllers/mouse.py` retained but not imported.
 
 ---
 
@@ -620,6 +621,61 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-27) - Codebase Cleanup & Performance
+
+Comprehensive cleanup session addressing dead code, documentation accuracy, and real-time performance issues.
+
+### Dead Code Removal
+
+| Item | Action | Rationale |
+|------|--------|-----------|
+| `os_layer/os_custom.py` | **DELETED** (192 lines) | Zero references anywhere in codebase. OS_REGISTRY only includes v2/v3. |
+| `MouseController` in manager | **REMOVED** | UI already removed ("Keyboard and Mouse from Controllers menu were confusing"). Controller was initialized but unreachable. |
+| Stale TODOs in `emulator.py` | **UPDATED** | Comments said "TODO: Implement X" but X was implemented in qt_window.py. Now accurate. |
+
+### Deprecation Notices Added
+
+| File | Notice |
+|------|--------|
+| `controllers/move.py` | EXPERIMENTAL warning - placeholder CC mappings not tested with real hardware |
+| `main.py` | DEPRECATED notice + `warnings.warn()` - use main_qt.py instead |
+
+### Performance Fixes
+
+**Audio Thread Safety (CRITICAL):**
+- `audio/microphone.py` - Pre-allocated callback buffers to eliminate memory allocation in real-time audio thread
+- Previous code had comment "must not allocate memory" but did exactly that on lines 161 and 165
+- Now uses `np.multiply(..., out=buffer)` for zero-allocation gain application
+- Mono-to-stereo conversion uses pre-allocated stereo buffer
+
+**OSD Optimization:**
+- Extracted `_init_osd_resources()` method - fonts initialized once, not checked every frame
+- Pre-allocated `_osd_surface` - cleared and reused instead of recreated every frame (was ~0.93 MB allocation per frame)
+
+**Mode Introspection Cache:**
+- `inspect.signature()` now called once during mode initialization, result cached in `_mode_draw_needs_screen`
+- Previously called every frame (30x/second) to determine draw function calling convention
+
+### Documentation Fix
+
+- `README.md` line 7: Fixed license badge from `license-MIT` to `license-GPL%20v3-blue`
+
+### Files Modified
+
+| File | Changes |
+|------|---------|
+| `os_layer/os_custom.py` | DELETED |
+| `README.md` | License badge fix |
+| `controllers/manager.py` | Removed MouseController import, init, all references |
+| `controllers/__init__.py` | Removed MouseController export |
+| `controllers/move.py` | Added EXPERIMENTAL warning docstring |
+| `main.py` | Added DEPRECATED notice and warnings.warn() |
+| `core/emulator.py` | Updated stale TODOs to reflect Qt implementation |
+| `audio/microphone.py` | Pre-allocated `_callback_buffer` and `_stereo_buffer`, rewrote `_audio_callback()` |
+| `ui/qt_window.py` | Added `_init_osd_resources()`, `_osd_surface`, `_mode_draw_needs_screen` cache |
 
 ---
 
