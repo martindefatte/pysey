@@ -4987,17 +4987,19 @@ class EyesyMainWindow(QMainWindow):
         # Disable flag FIRST to prevent render loop from using server during shutdown
         self._syphon_enabled = False
 
-        # Store references and clear them before stopping
-        server = self._syphon_server
-        self._syphon_server = None
+        # Clear texture reference
         self._syphon_texture = None
 
-        # Now safely stop the server
-        if server:
-            try:
-                server.stop()
-            except Exception as e:
-                print(f"Error stopping Syphon server: {e}")
+        # Don't call server.stop() explicitly - it can cause crashes due to
+        # Syphon's internal dispatch threads still running during deallocation.
+        # Instead, let the garbage collector handle cleanup when we clear the reference.
+        # Use QTimer to delay the reference release, giving Syphon time to settle.
+        if self._syphon_server:
+            server = self._syphon_server
+            self._syphon_server = None
+            # Hold reference briefly to let Syphon's internal dispatch threads finish
+            # before garbage collector deallocates the server
+            QTimer.singleShot(500, lambda s=server: None)
 
         # Update menu checkmarks
         self._syphon_actions["disabled"].setChecked(True)
