@@ -340,6 +340,122 @@ class AudioSettingsDialog(QDialog):
         }
 
 
+class AboutDialog(QDialog):
+    """Standard macOS About dialog for the application."""
+
+    VERSION = "1.0.0"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("About EYESY Emulator")
+        self.setModal(True)
+        self.setFixedWidth(420)
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+        layout.setContentsMargins(30, 24, 30, 24)
+
+        # App name and version (centered)
+        name_label = QLabel("EYESY Emulator")
+        name_label.setStyleSheet("font-size: 20px; font-weight: bold;")
+        name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(name_label)
+
+        version_label = QLabel(f"Version {self.VERSION}")
+        version_label.setStyleSheet("font-size: 13px; color: #888888;")
+        version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(version_label)
+
+        layout.addSpacing(8)
+
+        # Description
+        description = QLabel(
+            "A macOS desktop emulator for the Critter & Guitari\n"
+            "EYESY video synthesizer. Run official EYESY modes,\n"
+            "create audio-reactive visuals, and develop your own.\n\n"
+            "Supports OS v2.3 and v3.1 mode APIs."
+        )
+        description.setStyleSheet("font-size: 12px;")
+        description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(description)
+
+        layout.addSpacing(8)
+
+        # Author and website
+        author_label = QLabel("by Martin Defatte")
+        author_label.setStyleSheet("font-size: 12px;")
+        author_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(author_label)
+
+        website_label = QLabel('<a href="https://guerrilladigital.cc?utm_source=eyesy-emulator&utm_medium=desktop-app&utm_campaign=about-window" style="color: #4a9eff;">guerrilladigital.cc</a>')
+        website_label.setStyleSheet("font-size: 12px;")
+        website_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        website_label.setOpenExternalLinks(True)
+        layout.addWidget(website_label)
+
+        layout.addSpacing(12)
+
+        # Copyright and license
+        copyright_label = QLabel("© 2026 Martin Defatte")
+        copyright_label.setStyleSheet("font-size: 11px; color: #888888;")
+        copyright_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(copyright_label)
+
+        license_label = QLabel(
+            'Licensed under <a href="https://www.gnu.org/licenses/gpl-3.0.html" style="color: #4a9eff;">GNU GPL v3</a>'
+        )
+        license_label.setStyleSheet("font-size: 11px; color: #888888;")
+        license_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        license_label.setOpenExternalLinks(True)
+        layout.addWidget(license_label)
+
+        layout.addSpacing(8)
+
+        # Trademark disclaimer
+        trademark_label = QLabel(
+            "EYESY\u2122 is a trademark of Critter & Guitari.\n"
+            "This project is not affiliated with or endorsed by\n"
+            "Critter & Guitari."
+        )
+        trademark_label.setStyleSheet("font-size: 10px; color: #666666;")
+        trademark_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(trademark_label)
+
+        layout.addSpacing(12)
+
+        # Acknowledgments button
+        ack_button = QPushButton("Acknowledgments")
+        ack_button.setFixedWidth(140)
+        ack_button.clicked.connect(self._show_acknowledgments)
+        ack_layout = QHBoxLayout()
+        ack_layout.addStretch()
+        ack_layout.addWidget(ack_button)
+        ack_layout.addStretch()
+        layout.addLayout(ack_layout)
+
+        self.adjustSize()
+
+    def _show_acknowledgments(self):
+        """Show acknowledgments dialog."""
+        ack_text = (
+            "<b>Acknowledgments</b><br><br>"
+            "<b>Critter & Guitari</b><br>"
+            "Creator of the EYESY video synthesizer hardware and software.<br>"
+            '<a href="https://www.critterandguitari.com/">critterandguitari.com</a><br><br>'
+            "<b>JetBrains</b><br>"
+            "JetBrains Mono font (SIL Open Font License).<br><br>"
+            "<b>Open Source Libraries</b><br>"
+            "pygame, PyQt6, numpy, sounddevice, mido, and others.<br>"
+            "See THIRD-PARTY-LICENSES.md for full details."
+        )
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Acknowledgments")
+        msg.setTextFormat(Qt.TextFormat.RichText)
+        msg.setText(ack_text)
+        msg.setStandardButtons(QMessageBox.StandardButton.Ok)
+        msg.exec()
+
+
 class HardwareSettingsDialog(QDialog):
     """Dialog for configuring hardware connection credentials.
 
@@ -3728,6 +3844,12 @@ class EyesyMainWindow(QMainWindow):
         # Help menu (macOS convention: last menu)
         help_menu = menubar.addMenu("Help")
 
+        # About action (macOS places this in the application menu via MenuRole)
+        about_action = QAction("About EYESY Emulator", self)
+        about_action.setMenuRole(QAction.MenuRole.AboutRole)
+        about_action.triggered.connect(self._show_about)
+        help_menu.addAction(about_action)
+
         keyboard_help_action = QAction("Keyboard Shortcuts (?)", self)
         # Note: ? key handled in event() override, not via QAction shortcut
         keyboard_help_action.triggered.connect(self._toggle_help)
@@ -5952,6 +6074,11 @@ class EyesyMainWindow(QMainWindow):
     def _toggle_help(self):
         """Toggle the help overlay visibility."""
         self._help_visible = not self._help_visible
+
+    def _show_about(self):
+        """Show the About dialog."""
+        dialog = AboutDialog(self)
+        dialog.exec()
 
     # -------------------------------------------------------------------------
     # Mouse handling for OSD knob bars
