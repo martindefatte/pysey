@@ -143,6 +143,10 @@ The following "think-like" skills are **strict constraints** for all work on thi
 - **Palette Manager (v3)** - Manage palette collection: add, rename, delete, import/export (Cmd+Shift+M)
 - **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`), stereo input meters in OSD
 - **Video Resolution** - 5 configurable resolutions (both OS versions)
+- **Syphon Video Output** - Stream to VJ apps (EBOsuite, VideoSync 2, Resolume, VDMX, MadMapper)
+  - Menu: Video > Syphon Output > Enabled
+  - Requires: `pip install syphon-python` (macOS 11+ only, MIT licensed)
+  - Server name: "EYESY Emulator" (visible in all Syphon clients)
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -619,6 +623,70 @@ Qt paints pygame surface to window
 
 ---
 
+## Recent Changes (Session 2026-01-27, Continued) - Syphon Video Output
+
+### Syphon Video Output for VJ Apps
+
+Added Syphon video output to stream visuals to professional VJ applications like EBOsuite, VideoSync 2, Resolume, VDMX, and MadMapper.
+
+**Features:**
+- Menu: **Video > Syphon Output > Enabled**
+- Server name: "EYESY Emulator" (visible in all Syphon clients)
+- Sends clean mode output (without OSD overlay)
+- Automatic texture recreation on resolution change
+- Settings persistence (auto-restores on startup)
+
+**Requirements:**
+- macOS 11+ (Big Sur or later)
+- Install: `pip install syphon-python`
+- syphon-python is MIT licensed (compatible with commercial use)
+
+**Implementation:**
+- Uses Metal backend via `SyphonMetalServer`
+- Converts pygame surface → numpy RGBA → Metal texture per frame
+- Frame sending happens after mode.draw() but before OSD rendering
+
+**Files modified:**
+
+| File | Changes |
+|------|---------|
+| `ui/qt_window.py` | Added Syphon import, Video menu, `_toggle_syphon()`, `_enable_syphon()`, `_disable_syphon()`, `_send_to_syphon()`, frame sending in `_render_frame()`, cleanup in `closeEvent()`, restore in `start()` |
+| `config/settings.py` | Added `video.syphon_enabled` setting with property accessors |
+| `requirements.txt` | Added syphon-python (uncommented, now a standard dependency) |
+
+**Using with VJ Apps:**
+
+| App | How to Connect |
+|-----|----------------|
+| **EBOsuite** | Add eSyphon device or eClip with Syphon input, select "EYESY Emulator" |
+| **VideoSync 2** | Add "External In" instrument, select "EYESY Emulator" Syphon source |
+| **Resolume** | Sources > Syphon > EYESY Emulator |
+| **VDMX** | Add Syphon source, select "EYESY Emulator" |
+| **MadMapper** | Add Syphon input, select "EYESY Emulator" |
+
+### Syphon Disable Crash Fix
+
+Fixed crash when disabling Syphon output.
+
+**Problem:** Race condition between render loop calling `_send_to_syphon()` while `_disable_syphon()` was setting server/texture to None.
+
+**Solution:**
+1. Set `_syphon_enabled = False` FIRST to stop render loop from entering send function
+2. Store server reference locally before clearing instance variables
+3. Stop server after clearing references
+4. In `_send_to_syphon()`, capture server/texture references locally at start to avoid mid-function changes
+
+### Syphon Orientation Fix
+
+Fixed Syphon output being upside down.
+
+**Problem:** pygame uses top-left origin, Metal/Syphon uses bottom-left origin.
+
+**Solution:** Apply vertical flip after numpy array conversion:
+- `np.flipud(rgb)` - Flip vertically to convert coordinate systems
+
+---
+
 ## Recent Changes (Session 2026-01-28) - Python 2 Compatibility & Program Change for v2
 
 ### Python 2 to Python 3 Compatibility for Stock Modes
@@ -687,6 +755,27 @@ Added comprehensive guide to README.md for routing MIDI from Ableton Live to the
 2. Configure Ableton Live to output to IAC
 3. Select IAC device in emulator
 4. Test with MIDI notes and CC
+
+### Scene Manager: "Wrong OS" vs "Missing" Mode Indicators
+
+Improved Scene Manager to distinguish between modes that are truly missing vs modes that exist but for a different OS version.
+
+**Problem:** When running in v2 mode with scenes that use v3 modes (or vice versa), all those scenes showed "⚠ Missing" even though the modes existed. This was confusing.
+
+**Solution:** Added `_get_mode_status()` method that returns:
+- `'available'` - Mode is loaded and ready to use
+- `'wrong_os'` - Mode exists in modes folder but for different OS version
+- `'missing'` - Mode doesn't exist anywhere
+
+**UI Changes:**
+- **Wrong OS modes:** Yellow/orange text with "⚠ v3 mode" or "⚠ v2 mode" indicator
+- **Missing modes:** Red text with "⚠ Missing" indicator (unchanged)
+- **Banner message:** Now explains both cases separately with appropriate instructions
+
+**"Remove Missing" button:** Only removes truly missing modes, not "wrong OS" modes (those are valid scenes for the other OS).
+
+**Files modified:**
+- `ui/qt_window.py` - Added `_get_mode_status()`, updated `_check_missing_modes()`, `_create_scene_widget()`, `_update_scene_buttons()`, `_remove_missing_scenes()`
 
 ---
 

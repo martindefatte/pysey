@@ -30,6 +30,15 @@ from PyQt6.QtGui import (
 
 import pygame
 
+# Optional Syphon support (macOS only, for VJ app integration)
+try:
+    import syphon
+    from syphon.utils.numpy import copy_image_to_mtl_texture
+    from syphon.utils.raw import create_mtl_texture
+    SYPHON_AVAILABLE = True
+except ImportError:
+    SYPHON_AVAILABLE = False
+
 from ui.github_browser import GitHubBrowserDialog, GitHubFetcher, ModeDownloader, GITHUB_REPOS
 from ui.patchstorage_browser import PatchstorageBrowserDialog, RichTextDelegate
 from ui.scene_manager import SceneManager, Scene, SceneCollection
@@ -2147,34 +2156,46 @@ class SceneManagerDialog(QDialog):
                     break
 
     def _check_missing_modes(self):
-        """Check for scenes that reference missing modes and show warning banner."""
+        """Check for scenes with unavailable modes and show warning banner."""
         if not self._mode_names:
             self._missing_modes_banner.hide()
             return
 
+        wrong_os_modes = set()
         missing_modes = set()
-        affected_scenes = 0
+        wrong_os_scenes = 0
+        missing_scenes = 0
 
         for collection in self._scene_manager.all_collections:
             for scene in collection.scenes:
-                if scene.mode and scene.mode not in self._mode_names:
+                status = self._get_mode_status(scene)
+                if status == 'wrong_os':
+                    wrong_os_modes.add(scene.mode)
+                    wrong_os_scenes += 1
+                elif status == 'missing':
                     missing_modes.add(scene.mode)
-                    affected_scenes += 1
+                    missing_scenes += 1
 
-        if missing_modes:
-            if len(missing_modes) == 1:
-                mode_text = f"Mode \"{list(missing_modes)[0]}\" is missing"
-            elif len(missing_modes) <= 3:
-                mode_list = ", ".join(f'"{m}"' for m in list(missing_modes)[:3])
-                mode_text = f"Modes {mode_list} are missing"
+        messages = []
+
+        # Wrong OS message
+        if wrong_os_modes:
+            current_os = self._os_version.upper()
+            other_os = 'v3' if self._os_version == 'v2' else 'v2'
+            if wrong_os_scenes == 1:
+                messages.append(f"1 scene requires {other_os.upper()} (you're in {current_os})")
             else:
-                mode_text = f"{len(missing_modes)} modes are missing"
+                messages.append(f"{wrong_os_scenes} scenes require {other_os.upper()} (you're in {current_os})")
 
-            scene_text = f"{affected_scenes} scene{'s' if affected_scenes > 1 else ''}"
-            self._missing_modes_banner.setText(
-                f"⚠ {mode_text} — {scene_text} will show errors when loaded. "
-                f"Download missing modes from GitHub or Patchstorage."
-            )
+        # Missing modes message
+        if missing_modes:
+            if missing_scenes == 1:
+                messages.append(f"1 scene has a missing mode (download from GitHub or Patchstorage)")
+            else:
+                messages.append(f"{missing_scenes} scenes have missing modes (download from GitHub or Patchstorage)")
+
+        if messages:
+            self._missing_modes_banner.setText(f"⚠ {' • '.join(messages)}")
             self._missing_modes_banner.show()
         else:
             self._missing_modes_banner.hide()
@@ -2184,6 +2205,38 @@ class SceneManagerDialog(QDialog):
         if not self._mode_names:
             return False  # Can't check without mode list
         return mode_name and mode_name not in self._mode_names
+
+    def _get_mode_status(self, scene) -> str:
+        """Get the availability status of a scene's mode.
+
+        Returns:
+            'available' - Mode is loaded and ready
+            'wrong_os' - Mode exists but for different OS version
+            'missing' - Mode doesn't exist
+        """
+        if not self._mode_names:
+            return 'available'  # Can't check without mode list
+
+        # Check if mode is in current mode list
+        if scene.mode in self._mode_names:
+            return 'available'
+
+        # Mode not in current list - check if it's a different OS version
+        # Extract OS version from mode_path (e.g., "V3/AudioSpiralScope" -> "v3")
+        if scene.mode_path:
+            path_lower = scene.mode_path.lower()
+            if path_lower.startswith('v2/') or path_lower.startswith('custom/v2/'):
+                scene_os = 'v2'
+            elif path_lower.startswith('v3/') or path_lower.startswith('custom/v3/'):
+                scene_os = 'v3'
+            else:
+                scene_os = None
+
+            # If scene is for a different OS than currently loaded, it's "wrong OS"
+            if scene_os and scene_os != self._os_version:
+                return 'wrong_os'
+
+        return 'missing'
 
     def _get_palette_name(self, index: int) -> str:
         """Get palette name by index, with caching."""
@@ -2202,8 +2255,19 @@ class SceneManagerDialog(QDialog):
             return self._palette_names[index]
         return f"Custom {index}"
 
-    def refresh(self):
-        """Refresh the dialog to reflect external changes (e.g., scene saved via shortcut)."""
+    def refresh(self, mode_names: List[str] = None):
+        """Refresh the dialog to reflect external changes (e.g., scene saved via shortcut).
+
+        Args:
+            mode_names: Updated list of available mode names. If provided, updates the
+                       internal mode list used for missing mode detection.
+        """
+        # Update mode names if provided (fixes stale "missing mode" detection)
+        if mode_names is not None:
+            self._mode_names = set(mode_names)
+            # Re-check missing modes with updated list
+            self._check_missing_modes()
+
         # Invalidate palette name cache (in case new palettes were imported)
         self._palette_names = None
 
@@ -2351,8 +2415,18 @@ class SceneManagerDialog(QDialog):
         mode_label = QLabel()
         mode_label.setTextFormat(Qt.TextFormat.RichText)
 
-        # Check if mode is missing and add warning indicator
-        if self._is_mode_missing(scene.mode):
+        # Check mode availability status
+        mode_status = self._get_mode_status(scene)
+        if mode_status == 'wrong_os':
+            # Mode exists but for different OS version - show in yellow/orange
+            mode_label.setText(
+                f'<span style="font-weight: bold; font-size: 12px; color: #ffaa00;">{mode_name}</span> '
+                f'<span style="color: {os_color};">[{scene_os}]</span> '
+                f'<span style="color: #ffaa00; font-size: 10px;">⚠ switch OS</span>'
+                f'{pc_badge}'
+            )
+        elif mode_status == 'missing':
+            # Mode doesn't exist at all - show in red
             mode_label.setText(
                 f'<span style="font-weight: bold; font-size: 12px; color: #ff6b6b;">{mode_name}</span> '
                 f'<span style="color: {os_color};">[{scene_os}]</span> '
@@ -2360,6 +2434,7 @@ class SceneManagerDialog(QDialog):
                 f'{pc_badge}'
             )
         else:
+            # Mode is available
             mode_label.setText(
                 f'<span style="font-weight: bold; font-size: 12px; color: #fff;">{mode_name}</span> '
                 f'<span style="color: {os_color};">[{scene_os}]</span>'
@@ -2541,8 +2616,8 @@ class SceneManagerDialog(QDialog):
                 self._remove_btn.setEnabled(has_selection)
                 self._move_up_btn.setEnabled(has_selection and self._selected_scene_index > 0)
                 self._move_down_btn.setEnabled(has_selection and self._selected_scene_index < len(coll.scenes) - 1)
-                # Enable Remove Missing if any scenes have missing modes
-                has_missing = any(self._is_mode_missing(s.mode) for s in coll.scenes)
+                # Enable Remove Missing if any scenes have truly missing modes (not just wrong OS)
+                has_missing = any(self._get_mode_status(s) == 'missing' for s in coll.scenes)
                 self._remove_missing_btn.setEnabled(has_missing)
                 return
 
@@ -2830,11 +2905,11 @@ class SceneManagerDialog(QDialog):
         if not collection:
             return
 
-        # Find scenes with missing modes
+        # Find scenes with truly missing modes (not just wrong OS)
         missing_indices = []
         missing_modes = set()
         for i, scene in enumerate(collection.scenes):
-            if self._is_mode_missing(scene.mode):
+            if self._get_mode_status(scene) == 'missing':
                 missing_indices.append(i)
                 missing_modes.add(scene.mode)
 
@@ -3264,6 +3339,11 @@ class EyesyMainWindow(QMainWindow):
         self._hovering_threshold = False
         self._dragging_threshold = False
 
+        # Syphon video output state (macOS only, for VJ app integration)
+        self._syphon_server = None
+        self._syphon_texture = None
+        self._syphon_enabled = False
+
         # Screen grabs folder
         self._grabs_folder = Path.home() / "EYESY_Grabs"
         self._grabs_folder.mkdir(exist_ok=True)
@@ -3414,6 +3494,34 @@ class EyesyMainWindow(QMainWindow):
         self._update_resolution_menu()
 
         # Note: Fullscreen is handled natively by macOS (⌃⌘F, green button, fn+F)
+
+        # Video menu (Syphon output for VJ apps)
+        video_menu = menubar.addMenu("Video")
+
+        # Syphon Output submenu
+        self._syphon_menu = video_menu.addMenu("Syphon Output")
+        self._syphon_actions = {}
+
+        # Disabled option
+        disabled_action = QAction("Disabled", self)
+        disabled_action.setCheckable(True)
+        disabled_action.setChecked(True)
+        disabled_action.triggered.connect(lambda: self._toggle_syphon(False))
+        self._syphon_menu.addAction(disabled_action)
+        self._syphon_actions["disabled"] = disabled_action
+
+        # Enabled option
+        enabled_action = QAction("Enabled (EYESY Emulator)", self)
+        enabled_action.setCheckable(True)
+        enabled_action.setChecked(False)
+        enabled_action.triggered.connect(lambda: self._toggle_syphon(True))
+        self._syphon_menu.addAction(enabled_action)
+        self._syphon_actions["enabled"] = enabled_action
+
+        # Show availability status if Syphon not available
+        if not SYPHON_AVAILABLE:
+            self._syphon_menu.setEnabled(False)
+            self._syphon_menu.setTitle("Syphon Output (not installed)")
 
         # Controllers menu
         ctrl_menu = menubar.addMenu("Controllers")
@@ -4027,6 +4135,12 @@ class EyesyMainWindow(QMainWindow):
                         cc_map[cc] = i
                 midi_ctrl._cc_map = cc_map
 
+            # Refresh Scene Manager dialog if open (with new OS version and mode names)
+            if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
+                mode_names = self.emulator.mode_loader.get_mode_names()
+                self._scene_manager_dialog._os_version = version
+                self._scene_manager_dialog.refresh(mode_names)
+
     def _show_mode_browser(self):
         """Show mode browser dialog (non-modal)."""
         # If dialog already open, bring it to front
@@ -4294,8 +4408,10 @@ class EyesyMainWindow(QMainWindow):
                     os_obj=os_obj
                 )
 
-            # If dialog already open, bring it to front
+            # If dialog already open, refresh mode names and bring it to front
             if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
+                mode_names = self.emulator.mode_loader.get_mode_names()
+                self._scene_manager_dialog.refresh(mode_names)
                 self._scene_manager_dialog.raise_()
                 self._scene_manager_dialog.activateWindow()
                 return
@@ -4581,7 +4697,8 @@ class EyesyMainWindow(QMainWindow):
 
         # Refresh Scene Manager dialog if open
         if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
-            self._scene_manager_dialog.refresh()
+            mode_names = self.emulator.mode_loader.get_mode_names()
+            self._scene_manager_dialog.refresh(mode_names)
 
     def _delete_scene_from_collection(self):
         """Delete the current scene from the active collection.
@@ -4617,7 +4734,8 @@ class EyesyMainWindow(QMainWindow):
 
         # Refresh Scene Manager dialog if open
         if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
-            self._scene_manager_dialog.refresh()
+            mode_names = self.emulator.mode_loader.get_mode_names()
+            self._scene_manager_dialog.refresh(mode_names)
 
     def _select_midi_device(self, name: str):
         """Select and activate MIDI device."""
@@ -4811,6 +4929,142 @@ class EyesyMainWindow(QMainWindow):
         self.emulator.settings.save()
         status = "enabled" if enabled else "disabled"
         self._status_bar.showMessage(f"Version mismatch warning {status}", 2000)
+
+    def _toggle_syphon(self, enable: bool):
+        """Toggle Syphon video output."""
+        if enable:
+            self._enable_syphon()
+        else:
+            self._disable_syphon()
+
+    def _enable_syphon(self):
+        """Enable Syphon video output for VJ apps."""
+        if not SYPHON_AVAILABLE:
+            QMessageBox.warning(
+                self, "Syphon Unavailable",
+                "Syphon requires macOS 11+ and the syphon-python library.\n\n"
+                "Install with: pip install syphon-python"
+            )
+            return
+
+        try:
+            # Create Syphon Metal server
+            self._syphon_server = syphon.SyphonMetalServer("EYESY Emulator")
+
+            # Get current resolution for texture
+            width = self._pygame_widget._native_width
+            height = self._pygame_widget._native_height
+
+            # Create Metal texture for frame output
+            self._syphon_texture = create_mtl_texture(
+                self._syphon_server.device,
+                width,
+                height
+            )
+
+            self._syphon_enabled = True
+
+            # Update menu checkmarks
+            self._syphon_actions["disabled"].setChecked(False)
+            self._syphon_actions["enabled"].setChecked(True)
+
+            # Save setting
+            self.emulator.settings.syphon_enabled = True
+            self.emulator.settings.save()
+
+            self._status_bar.showMessage("Syphon output enabled", 2000)
+            print(f"Syphon server started: EYESY Emulator ({width}x{height})")
+
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Syphon Error",
+                f"Failed to start Syphon server:\n{e}"
+            )
+            self._disable_syphon()
+
+    def _disable_syphon(self):
+        """Disable Syphon video output."""
+        # Disable flag FIRST to prevent render loop from using server during shutdown
+        self._syphon_enabled = False
+
+        # Store references and clear them before stopping
+        server = self._syphon_server
+        self._syphon_server = None
+        self._syphon_texture = None
+
+        # Now safely stop the server
+        if server:
+            try:
+                server.stop()
+            except Exception as e:
+                print(f"Error stopping Syphon server: {e}")
+
+        # Update menu checkmarks
+        self._syphon_actions["disabled"].setChecked(True)
+        self._syphon_actions["enabled"].setChecked(False)
+
+        # Save setting
+        self.emulator.settings.syphon_enabled = False
+        self.emulator.settings.save()
+
+        self._status_bar.showMessage("Syphon output disabled", 2000)
+
+    def _send_to_syphon(self, surface):
+        """Send pygame surface to Syphon server.
+
+        Args:
+            surface: pygame.Surface to send (mode output without OSD)
+        """
+        # Capture references locally to avoid race conditions during disable
+        if not self._syphon_enabled:
+            return
+        server = self._syphon_server
+        texture = self._syphon_texture
+        if not server or not texture:
+            return
+
+        try:
+            import pygame.surfarray
+
+            # Convert pygame surface to numpy array
+            # surfarray.array3d returns (width, height, 3) in column-major format
+            rgb = pygame.surfarray.array3d(surface)
+
+            # Transpose from (W, H, 3) to (H, W, 3) for row-major image format
+            rgb = np.transpose(rgb, (1, 0, 2))
+
+            # Fix orientation for Syphon/Metal:
+            # Flip vertically: pygame is top-left origin, Metal is bottom-left
+            rgb = np.flipud(rgb)
+
+            # Get dimensions
+            height, width = rgb.shape[:2]
+
+            # Create RGBA array (Syphon Metal expects RGBA)
+            rgba = np.zeros((height, width, 4), dtype=np.uint8)
+            rgba[:, :, :3] = rgb
+            rgba[:, :, 3] = 255  # Fully opaque
+
+            # Check if texture size matches (resolution may have changed)
+            if (width != self._pygame_widget._native_width or
+                height != self._pygame_widget._native_height):
+                # Recreate texture at new size
+                texture = create_mtl_texture(
+                    server.device,
+                    self._pygame_widget._native_width,
+                    self._pygame_widget._native_height
+                )
+                self._syphon_texture = texture
+
+            # Copy to Metal texture and publish
+            copy_image_to_mtl_texture(rgba, texture)
+            server.publish_frame_texture(texture)
+
+        except Exception as e:
+            # Don't spam console on every frame error
+            if not hasattr(self, '_syphon_error_logged'):
+                print(f"Syphon frame error: {e}")
+                self._syphon_error_logged = True
 
     def _update_status(self):
         """Update status bar."""
@@ -5071,6 +5325,10 @@ class EyesyMainWindow(QMainWindow):
             # Composite mode surface to display surface (clean copy)
             # This ensures modes never see OSD content
             self._pygame_widget.composite_for_display()
+
+            # Send to Syphon (before OSD, so VJ apps get clean video)
+            if self._syphon_enabled:
+                self._send_to_syphon(self._pygame_widget.surface)
 
             # Render OSD overlay on display surface (not mode surface)
             if self._show_osd:
@@ -5599,6 +5857,11 @@ class EyesyMainWindow(QMainWindow):
             else:
                 self._link_enabled = False
                 self._link_action.setChecked(False)
+
+        # Restore Syphon if it was enabled
+        if SYPHON_AVAILABLE and self.emulator.settings.syphon_enabled:
+            self._enable_syphon()
+            print("Restored Syphon output")
 
         fps = self.emulator.settings.fps
         self._timer.start(1000 // fps)  # Convert FPS to milliseconds
@@ -6852,7 +7115,8 @@ class EyesyMainWindow(QMainWindow):
 
             # Refresh Scene Manager dialog if open
             if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
-                self._scene_manager_dialog.refresh()
+                mode_names = self.emulator.mode_loader.get_mode_names()
+                self._scene_manager_dialog.refresh(mode_names)
 
             # Show success message
             QMessageBox.information(
@@ -6932,9 +7196,10 @@ class EyesyMainWindow(QMainWindow):
                 except Exception as e:
                     print(f"Warning: Failed to reload palettes after import: {e}")
 
-            # Refresh Scene Manager dialog if open
+            # Refresh Scene Manager dialog if open (with updated mode list since modes were imported)
             if hasattr(self, '_scene_manager_dialog') and self._scene_manager_dialog is not None:
-                self._scene_manager_dialog.refresh()
+                mode_names = self.emulator.mode_loader.get_mode_names()
+                self._scene_manager_dialog.refresh(mode_names)
         except Exception as e:
             print(f"Error in _on_import_complete: {e}")
             import traceback
@@ -6955,6 +7220,14 @@ class EyesyMainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Handle window close."""
+        # Stop Syphon server if running
+        if self._syphon_server:
+            try:
+                self._syphon_server.stop()
+            except Exception:
+                pass
+            self._syphon_server = None
+
         self.stop()
         self.emulator.audio_manager.stop()
         self.emulator.controller_manager.stop_all()

@@ -21,6 +21,7 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 - **Scene system** - Save and load complete visual states (mode + knobs + persist + palettes)
 - **Hardware connection** - Push scenes and modes to real EYESY hardware via SSH
 - **On-screen displays** - Status OSD (Tab) and keyboard shortcuts help (?)
+- **Syphon output** - Stream to VJ apps (EBOsuite, VideoSync 2, Resolume, VDMX, MadMapper)
 
 ### OS v3.1 Exclusive Features
 
@@ -377,6 +378,8 @@ Scenes store complete visual state: mode + all 5 knobs + persist + palette (v3).
 
 **Scene Manager:** Access via Scenes menu (Cmd+L) to create collections, import/export scenes, edit scene settings, and manage scene data.
 
+**OS Version and Scenes:** Scenes are tied to their OS version (v2 or v3). If you create scenes with v3 modes but later switch to v2 mode, those scenes will show "⚠ v3 mode" in the Scene Manager (yellow) indicating they can't be loaded until you switch back to v3. This is different from "⚠ Missing" (red), which means the mode doesn't exist and needs to be downloaded.
+
 ### Menu Shortcuts (Cmd+Key)
 
 | Key | Action |
@@ -516,6 +519,47 @@ Works out of the box:
 5. Use IP address (from WiFi menu) instead of `eyesy.local`
 
 See [docs/hardware-connection.md](docs/hardware-connection.md) for full details.
+
+---
+
+## Syphon Video Output
+
+Stream EYESY visuals to professional VJ applications via Syphon (macOS only).
+
+### Supported Apps
+
+| Application | How to Connect |
+|-------------|----------------|
+| **EBOsuite** | Add eSyphon device or eClip with Syphon input, select "EYESY Emulator" |
+| **VideoSync 2** | Add "External In" instrument, select "EYESY Emulator" Syphon source |
+| **Resolume** | Sources > Syphon > EYESY Emulator |
+| **VDMX** | Add Syphon source, select "EYESY Emulator" |
+| **MadMapper** | Add Syphon input, select "EYESY Emulator" |
+| **Simple Syphon Client** | Free test app - [download here](https://github.com/Syphon/Simple-Server/releases) |
+
+### Setup
+
+1. Install the syphon-python library:
+   ```bash
+   pip install syphon-python
+   ```
+
+2. Run the emulator and enable Syphon:
+   - **Video > Syphon Output > Enabled (EYESY Emulator)**
+
+3. In your VJ app, select "EYESY Emulator" as the Syphon source
+
+### Requirements
+
+- macOS 11+ (Big Sur or later)
+- syphon-python library (MIT licensed)
+- A Syphon-compatible application
+
+### Notes
+
+- The Syphon output sends the clean mode video without the OSD overlay
+- Resolution matches the emulator's current Video Resolution setting
+- Syphon state persists across sessions (auto-enables on next launch if it was on)
 
 ---
 

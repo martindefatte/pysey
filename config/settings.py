@@ -78,6 +78,9 @@ DEFAULT_CONFIG = {
         "default_collection_name": "Imported from Hardware",
         "auto_skip_identical": True,    # Skip modes that match local/official fingerprint
         "modified_to_custom": True      # Import modified versions to Custom/V2 instead of V2
+    },
+    "video": {
+        "syphon_enabled": False         # Syphon output for VJ apps (macOS only)
     }
 }
 
@@ -468,3 +471,13 @@ class Settings:
     @import_modified_to_custom.setter
     def import_modified_to_custom(self, value: bool) -> None:
         self.set("import.modified_to_custom", value)
+
+    # Video output settings
+    @property
+    def syphon_enabled(self) -> bool:
+        """Whether Syphon video output is enabled (macOS only)."""
+        return self.get("video.syphon_enabled", False)
+
+    @syphon_enabled.setter
+    def syphon_enabled(self, value: bool) -> None:
+        self.set("video.syphon_enabled", value)

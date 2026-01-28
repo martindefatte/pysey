@@ -15,3 +15,7 @@ pyobjc-framework-Cocoa>=10.0
 
 # Hardware connection (SSH/SFTP)
 paramiko>=3.0.0
+
+# Syphon video output (macOS only)
+# Enables streaming to VJ apps like EBOsuite, VideoSync, Resolume
+syphon-python>=1.0.0
