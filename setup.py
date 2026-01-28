@@ -9,8 +9,10 @@ py2app provides better PyObjC integration than PyInstaller for native menus.
 """
 import sys
 import os
+import site
 from pathlib import Path
 from setuptools import setup
+from version import __version__
 
 # Ensure we're on macOS
 if sys.platform != 'darwin':
@@ -19,6 +21,23 @@ if sys.platform != 'darwin':
 
 APP = ['main_qt.py']
 APP_NAME = 'EYESY Emulator'
+
+# Find PortAudio library for sounddevice (needs to be included as framework)
+def find_portaudio():
+    """Find the PortAudio library bundled with sounddevice."""
+    for sp in site.getsitepackages() + [site.getusersitepackages()]:
+        if sp is None:
+            continue
+        portaudio = Path(sp) / '_sounddevice_data' / 'portaudio-binaries' / 'libportaudio.dylib'
+        if portaudio.exists():
+            return str(portaudio)
+    return None
+
+PORTAUDIO_PATH = find_portaudio()
+if PORTAUDIO_PATH:
+    print(f"Found PortAudio: {PORTAUDIO_PATH}")
+else:
+    print("Warning: PortAudio not found, audio input may not work in bundled app")
 
 # Collect all mode files from V2/, V3/, Custom/ subdirectories
 def collect_modes():
@@ -85,8 +104,8 @@ OPTIONS = {
         'CFBundleName': APP_NAME,
         'CFBundleDisplayName': APP_NAME,
         'CFBundleIdentifier': 'com.eyesy.emulator',
-        'CFBundleVersion': '1.0.0',
-        'CFBundleShortVersionString': '1.0.0',
+        'CFBundleVersion': __version__,
+        'CFBundleShortVersionString': __version__,
         'LSMinimumSystemVersion': '11.0',  # macOS Big Sur minimum (for Syphon Metal)
         'NSHighResolutionCapable': True,
         'NSMicrophoneUsageDescription': 'EYESY Emulator needs microphone access for audio-reactive visuals.',
@@ -103,6 +122,7 @@ OPTIONS = {
         'pygame',
         'numpy',
         'sounddevice',
+        '_sounddevice_data',  # Contains PortAudio binaries
         'mido',
         'rtmidi',
         'PyQt6',
@@ -132,7 +152,7 @@ OPTIONS = {
     ],
     'iconfile': None,  # TODO: Add app icon
     'resources': [],
-    'frameworks': [],
+    'frameworks': [PORTAUDIO_PATH] if PORTAUDIO_PATH else [],
 }
 
 # Try to include syphon if available (optional, macOS only)

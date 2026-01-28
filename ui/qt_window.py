@@ -45,6 +45,32 @@ from ui.scene_manager import SceneManager, Scene, SceneCollection
 from ui.hardware_import_dialog import HardwareImportDialog
 from ui.sync_official_db_dialog import SyncOfficialDbDialog
 from core.mode_registry import ModeRegistry
+from version import __version__
+
+
+def get_asset_path(relative_path: str) -> Path:
+    """Get path to an asset file, handling both dev and packaged app modes.
+
+    In development: assets/ is at repo root (parent of ui/)
+    In packaged app: assets/ is at Contents/Resources/assets/
+    """
+    # Try development path first (ui/ is inside repo root)
+    dev_path = Path(__file__).parent.parent / relative_path
+    if dev_path.exists():
+        return dev_path
+
+    # Try packaged app path (Contents/Resources/)
+    if getattr(sys, 'frozen', False):
+        # In py2app, __file__ is in lib/python3.9/ui/
+        # Assets are at Contents/Resources/assets/
+        import sys as _sys
+        # Go up from lib/python3.9/ui/ to Resources/
+        resources_path = Path(__file__).parent.parent.parent.parent / relative_path
+        if resources_path.exists():
+            return resources_path
+
+    return dev_path  # Return dev path even if doesn't exist (for error messages)
+
 
 # OS version colors (matches GitHub/Patchstorage browsers)
 OS_COLOR_V2 = "#2e8b57"  # Sea green
@@ -343,8 +369,6 @@ class AudioSettingsDialog(QDialog):
 class AboutDialog(QDialog):
     """Standard macOS About dialog for the application."""
 
-    VERSION = "1.0.0"
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("About EYESY Emulator")
@@ -361,7 +385,7 @@ class AboutDialog(QDialog):
         name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(name_label)
 
-        version_label = QLabel(f"Version {self.VERSION}")
+        version_label = QLabel(f"Version {__version__}")
         version_label.setStyleSheet("font-size: 13px; color: #888888;")
         version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(version_label)
@@ -3480,6 +3504,12 @@ class EyesyMainWindow(QMainWindow):
         open_modes_action.triggered.connect(self._open_modes_folder)
         file_menu.addAction(open_modes_action)
 
+        set_modes_folder_action = QAction("Set Modes Folder...", self)
+        set_modes_folder_action.triggered.connect(self._set_modes_folder)
+        file_menu.addAction(set_modes_folder_action)
+
+        file_menu.addSeparator()
+
         download_modes_action = QAction("Download Official Modes...", self)
         download_modes_action.setShortcut(QKeySequence("Ctrl+D"))
         download_modes_action.triggered.connect(self._show_github_browser)
@@ -4096,6 +4126,62 @@ class EyesyMainWindow(QMainWindow):
         """Open modes folder in Finder."""
         import subprocess
         subprocess.run(["open", self.emulator.settings.modes_path])
+
+    def _set_modes_folder(self):
+        """Let user select a different modes folder."""
+        current_path = self.emulator.settings.modes_path
+        new_path = QFileDialog.getExistingDirectory(
+            self,
+            "Select Modes Folder",
+            current_path,
+            QFileDialog.Option.ShowDirsOnly
+        )
+
+        if not new_path:
+            return  # User cancelled
+
+        new_path = Path(new_path)
+
+        # Validate: must have V2/ or V3/ subfolder
+        os_version = self.emulator.settings.os_version
+        os_folder = "V2" if os_version == "v2" else "V3"
+
+        if not (new_path / os_folder).exists():
+            # Offer to create the structure
+            reply = QMessageBox.question(
+                self,
+                "Create Folder Structure?",
+                f"The selected folder doesn't have a {os_folder}/ subfolder.\n\n"
+                f"Would you like to create the folder structure?\n"
+                f"(V2/, V3/, Custom/, Scenes/, System/)",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+
+            if reply == QMessageBox.StandardButton.Yes:
+                try:
+                    for folder in ['V2', 'V3', 'Custom/V2', 'Custom/V3', 'Scenes', 'System']:
+                        (new_path / folder).mkdir(parents=True, exist_ok=True)
+                except Exception as e:
+                    QMessageBox.critical(self, "Error", f"Failed to create folders: {e}")
+                    return
+            else:
+                return
+
+        # Save the new path
+        self.emulator.settings.set("modes_path", str(new_path))
+        self.emulator.settings.save()
+
+        # Rescan modes
+        self.emulator.mode_loader.scan_modes()
+        self._update_status()
+
+        # Show confirmation
+        mode_count = len(self.emulator.mode_loader.modes)
+        QMessageBox.information(
+            self,
+            "Modes Folder Updated",
+            f"Modes folder set to:\n{new_path}\n\nFound {mode_count} modes."
+        )
 
     def _reload_mode(self):
         """Reload current mode (hot reload for development)."""
@@ -5289,7 +5375,7 @@ class EyesyMainWindow(QMainWindow):
 
         # Initialize font if needed
         if self._osd_font is None:
-            font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
+            font_path = get_asset_path("assets/fonts/JetBrainsMono-Regular.ttf")
             if font_path.exists():
                 self._osd_font = pygame.font.Font(str(font_path), 16)
                 self._osd_font_small = pygame.font.Font(str(font_path), 12)
@@ -5488,7 +5574,7 @@ class EyesyMainWindow(QMainWindow):
     def _init_osd_resources(self):
         """Initialize OSD fonts and surface once (not per frame)."""
         if self._osd_font is None:
-            font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
+            font_path = get_asset_path("assets/fonts/JetBrainsMono-Regular.ttf")
             if font_path.exists():
                 self._osd_font = pygame.font.Font(str(font_path), 16)
                 self._osd_font_small = pygame.font.Font(str(font_path), 12)
@@ -5849,7 +5935,7 @@ class EyesyMainWindow(QMainWindow):
 
         # Initialize fonts if needed (same as OSD)
         if self._osd_font is None:
-            font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
+            font_path = get_asset_path("assets/fonts/JetBrainsMono-Regular.ttf")
             if font_path.exists():
                 self._osd_font = pygame.font.Font(str(font_path), 16)
                 self._osd_font_small = pygame.font.Font(str(font_path), 12)

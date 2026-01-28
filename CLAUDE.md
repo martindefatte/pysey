@@ -159,7 +159,6 @@ The following "think-like" skills are **strict constraints** for all work on thi
   - Note: v3 uses `/sdcard/Modes/` not `/sdcard/Modes/Python/`
 
 ### Known Issues
-- Compiled app (`dist/EYESY Emulator.app`) is outdated - use dev mode
 - User config may have stale `modes_path` pointing to old compiled app location
 
 ### Future Considerations
@@ -621,6 +620,95 @@ Qt paints pygame surface to window
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-28) - macOS App Packaging & Distribution
+
+Complete packaging of the application as a distributable macOS `.app` bundle.
+
+### About Window
+
+Added standard macOS About window accessible from the application menu.
+
+**Content:**
+- App name: EYESY Emulator
+- Version: 1.0.0 (centralized in `version.py`)
+- Author: Martin Defatte
+- Website: guerrilladigital.cc (with UTM tracking)
+- License: GPL v3
+- Trademark disclaimer: EYESY™ is a trademark of Critter & Guitari
+- Acknowledgments button
+
+**Files:**
+- `version.py` (new) - Centralized version constant
+- `ui/qt_window.py` - Added `AboutDialog` class, menu wiring
+
+### App Packaging (py2app)
+
+Successfully built and tested standalone macOS app bundle.
+
+**Build command:** `python setup.py py2app`
+**Output:** `dist/EYESY Emulator.app` (350MB), `dist/EYESY Emulator 1.0.0.zip` (120MB)
+
+**Key fixes:**
+- Added `get_asset_path()` helper for font/asset loading in packaged app
+- Added PortAudio library to Frameworks (required for sounddevice)
+- Fixed `get_app_path()` to handle both py2app and PyInstaller
+
+### First-Launch Setup (Packaged App Only)
+
+On first launch, packaged app automatically:
+1. Detects it's running from app bundle
+2. Creates `~/Documents/EYESY Modes/`
+3. Copies bundled modes (V2/, V3/, Custom/, Scenes/, System/)
+4. Updates config to use user-writable location
+5. Future downloads go to user's folder (not read-only app bundle)
+
+**Dev mode unchanged** - continues using `./modes/` relative to repo.
+
+### Set Modes Folder Menu Item
+
+Added **File > Set Modes Folder...** for users to change modes location via UI.
+
+**Features:**
+- Folder picker dialog
+- Validates V2/V3 structure (offers to create if missing)
+- Rescans modes after changing
+- Saves to config
+
+### Persistent Data Locations
+
+| Data | Location |
+|------|----------|
+| App settings | `~/Library/Application Support/EYESY Emulator/config.json` |
+| Mode registry | `~/Library/Application Support/EYESY Emulator/mode_registry.json` |
+| Modes, scenes, palettes | `~/Documents/EYESY Modes/` (packaged) or `./modes/` (dev) |
+
+### Files Modified
+
+| File | Changes |
+|------|---------|
+| `version.py` | NEW - Centralized `__version__ = "1.0.0"` |
+| `setup.py` | Import version, add PortAudio to frameworks, add `_sounddevice_data` package |
+| `main_qt.py` | `is_packaged_app()`, `get_user_modes_path()`, `setup_user_modes_folder()`, improved path logic |
+| `ui/qt_window.py` | `AboutDialog`, `get_asset_path()`, `_set_modes_folder()`, font path fixes |
+| `README.md` | Added "Where Are My Files?" section |
+| `CLAUDE.md` | Removed "compiled app outdated" note |
+
+### Distribution
+
+**To build:**
+```bash
+source venv/bin/activate
+python setup.py py2app
+cd dist && zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app"
+```
+
+**For users (unsigned app):**
+1. Extract zip
+2. Right-click app → Open (Gatekeeper bypass)
+3. First launch copies modes to `~/Documents/EYESY Modes/`
 
 ---
 

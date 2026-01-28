@@ -172,6 +172,17 @@ Since the app isn't code-signed, users need to:
 2. Click **Open** in the security dialog
 3. After first launch, it opens normally with double-click
 
+### First Launch (Modes Setup)
+
+On first launch, the packaged app automatically:
+1. Creates `~/Documents/EYESY Modes/`
+2. Copies bundled modes (V2, V3, Custom, Scenes, System)
+3. Saves this path to config
+
+This ensures downloaded modes go to a writable location (not the read-only app bundle).
+
+**To change the modes folder later:** File > Set Modes Folder...
+
 ---
 
 ## Project Structure
@@ -487,6 +498,19 @@ Includes:
 - Hardware connection credentials
 
 Settings persist across sessions.
+
+### Where Are My Files?
+
+| Data | Location |
+|------|----------|
+| **Config & settings** | `~/Library/Application Support/EYESY Emulator/config.json` |
+| **Mode registry** | `~/Library/Application Support/EYESY Emulator/mode_registry.json` |
+| **Downloaded modes** | Inside `modes/V2/` and `modes/V3/` (bundled with app or in your modes folder) |
+| **Custom modes** | `modes/Custom/V2/` and `modes/Custom/V3/` |
+| **Scene collections** | `modes/Scenes/<collection-name>/scenes.json` |
+| **Custom palettes (v3)** | `modes/System/palettes.json` |
+
+**Note for packaged app users:** The app bundle contains a copy of all modes. To use your own modes folder, set the path via command line (`--modes-path`) or by editing config.json.
 
 ---
 

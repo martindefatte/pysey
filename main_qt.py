@@ -24,11 +24,64 @@ os.environ['SDL_VIDEODRIVER'] = 'dummy'
 
 
 def get_app_path() -> Path:
-    """Get the application base path, handling both development and bundled app."""
+    """Get the application base path, handling both development and bundled app.
+
+    Supports:
+    - Development: returns directory containing main_qt.py
+    - py2app: returns Contents/Resources/ inside app bundle
+    - PyInstaller: returns sys._MEIPASS (extracted temp directory)
+    """
     if getattr(sys, 'frozen', False):
-        return Path(sys._MEIPASS)
+        # Bundled app
+        if hasattr(sys, '_MEIPASS'):
+            # PyInstaller
+            return Path(sys._MEIPASS)
+        else:
+            # py2app - __file__ points to script in Contents/Resources/
+            return Path(__file__).parent.absolute()
     else:
+        # Development mode
         return Path(__file__).parent.absolute()
+
+
+def is_packaged_app() -> bool:
+    """Check if running as a packaged app (py2app or PyInstaller)."""
+    return getattr(sys, 'frozen', False)
+
+
+def get_user_modes_path() -> Path:
+    """Get the default user-writable modes folder location."""
+    return Path.home() / "Documents" / "EYESY Modes"
+
+
+def setup_user_modes_folder(bundled_modes: Path, user_modes: Path) -> bool:
+    """Copy bundled modes to user folder on first launch of packaged app.
+
+    Only called for packaged apps when no valid user modes folder exists.
+    Returns True if setup was successful.
+    """
+    import shutil
+
+    print(f"First launch: Setting up user modes folder at {user_modes}")
+
+    try:
+        # Create the user modes folder
+        user_modes.mkdir(parents=True, exist_ok=True)
+
+        # Copy each subfolder from bundled modes
+        for folder in ['V2', 'V3', 'Custom', 'Scenes', 'System']:
+            src = bundled_modes / folder
+            dst = user_modes / folder
+            if src.exists() and not dst.exists():
+                print(f"  Copying {folder}/...")
+                shutil.copytree(src, dst)
+
+        print(f"  Setup complete: {user_modes}")
+        return True
+
+    except Exception as e:
+        print(f"  Setup failed: {e}")
+        return False
 
 
 def get_user_data_path() -> Path:
@@ -394,30 +447,62 @@ def main() -> int:
         saved_path = Path(settings.modes_path)
         os_version = args.os or settings.os_version
         bundled_modes = app_path / "modes"
+        user_modes = get_user_modes_path()
         path_was_corrected = False
 
         print(f"Config: modes_path = {saved_path}")
         print(f"Config: os_version = {os_version}")
+        print(f"Running as: {'packaged app' if is_packaged_app() else 'dev mode'}")
 
-        # Check if saved path is valid for current OS version
-        if not is_valid_modes_path(saved_path, os_version):
-            print(f"  -> Invalid (missing {os_version.upper()} folder)")
-            # Saved path invalid, try bundled modes
-            if is_valid_modes_path(bundled_modes, os_version):
-                print(f"  -> Using bundled: {bundled_modes}")
-                settings.set("modes_path", str(bundled_modes))
+        # For packaged apps: set up user modes folder on first launch
+        if is_packaged_app():
+            # Resolve saved path to absolute for proper comparison
+            saved_path_resolved = saved_path.resolve() if saved_path.exists() else saved_path
+            bundled_modes_resolved = bundled_modes.resolve() if bundled_modes.exists() else bundled_modes
+            is_using_bundled = str(saved_path_resolved).startswith(str(bundled_modes_resolved.parent))
+
+            # Check if we already have a valid user modes folder
+            if is_valid_modes_path(user_modes, os_version):
+                print(f"  -> Using user modes: {user_modes}")
+                settings.set("modes_path", str(user_modes))
                 path_was_corrected = True
+            # Check if saved path points to a valid external location (not bundled)
+            elif is_valid_modes_path(saved_path, os_version) and not is_using_bundled:
+                print(f"  -> Using saved external path: {saved_path}")
+                # Keep saved path, it's valid and external
             else:
-                print(f"  -> Warning: No valid modes path found for OS {os_version}")
+                # First launch or invalid path: set up user modes folder
+                if is_valid_modes_path(bundled_modes, os_version):
+                    if setup_user_modes_folder(bundled_modes, user_modes):
+                        settings.set("modes_path", str(user_modes))
+                        path_was_corrected = True
+                    else:
+                        # Setup failed, fall back to bundled (read-only, downloads won't work)
+                        print(f"  -> Falling back to bundled modes (read-only)")
+                        settings.set("modes_path", str(bundled_modes))
+                        path_was_corrected = True
+                else:
+                    print(f"  -> Warning: No valid modes path found")
         else:
-            print(f"  -> Valid")
+            # Dev mode: use existing logic (unchanged)
+            if not is_valid_modes_path(saved_path, os_version):
+                print(f"  -> Invalid (missing {os_version.upper()} folder)")
+                # Saved path invalid, try bundled/local modes
+                if is_valid_modes_path(bundled_modes, os_version):
+                    print(f"  -> Using local: {bundled_modes}")
+                    settings.set("modes_path", str(bundled_modes))
+                    path_was_corrected = True
+                else:
+                    print(f"  -> Warning: No valid modes path found for OS {os_version}")
+            else:
+                print(f"  -> Valid")
 
-        # Check for user modes folder (takes priority if valid)
-        user_modes = Path.home() / "EYESY_Modes"
-        if is_valid_modes_path(user_modes, os_version):
-            print(f"  -> User modes found, using: {user_modes}")
-            settings.set("modes_path", str(user_modes))
-            path_was_corrected = True
+            # Check for legacy user modes folder (~/EYESY_Modes)
+            legacy_user_modes = Path.home() / "EYESY_Modes"
+            if is_valid_modes_path(legacy_user_modes, os_version):
+                print(f"  -> Legacy user modes found, using: {legacy_user_modes}")
+                settings.set("modes_path", str(legacy_user_modes))
+                path_was_corrected = True
 
         # Save immediately if we corrected the path (don't wait for app close)
         if path_was_corrected:
