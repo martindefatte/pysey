@@ -20,10 +20,18 @@ pip install py2app
 # Build the app
 python setup.py py2app
 
+# CRITICAL: Sign the app (required for macOS 15.x)
+codesign --force --deep --sign - "dist/EYESY Emulator.app"
+
+# Verify signature
+codesign --verify --deep --strict "dist/EYESY Emulator.app"
+
 # Create distribution zip
 cd dist
-zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app"
+zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app" "README.md"
 ```
+
+**Important:** The codesign step is **required** for macOS 15.x (Sequoia). Without it, the app will crash with "Code Signature Invalid" errors.
 
 **Output:**
 - `dist/EYESY Emulator.app` (~350MB)
@@ -77,17 +85,60 @@ This ensures modes can be added/modified without touching the app bundle.
 | First-launch setup | No | Yes (copies modes) |
 | `is_packaged_app()` | `False` | `True` |
 
-## Code Signing (Optional)
+## Code Signing (Required for macOS 15.x)
 
-The app works without code signing, but users must right-click → Open on first launch.
+**Ad-hoc signing is required** for the app to run on macOS 15.x (Sequoia). Without it, the bundled `.so` files have invalid signatures and the app crashes immediately.
 
-For signed distribution:
 ```bash
-# Sign the app
+# Ad-hoc sign (no Developer ID needed)
+codesign --force --deep --sign - "dist/EYESY Emulator.app"
+
+# Verify
+codesign --verify --deep --strict "dist/EYESY Emulator.app"
+```
+
+Users will still need to right-click → Open on first launch (Gatekeeper bypass for ad-hoc signed apps).
+
+### Developer ID Signing (Optional)
+
+For smoother user experience (no Gatekeeper warning):
+
+```bash
+# Sign with Developer ID
 codesign --force --deep --sign "Developer ID Application: Your Name" "dist/EYESY Emulator.app"
 
-# Notarize (requires Apple Developer account)
+# Notarize (requires Apple Developer account, $99/year)
 xcrun notarytool submit "dist/EYESY Emulator 1.0.0.zip" --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password"
+```
+
+## Architecture
+
+**Current build: ARM64 only (Apple Silicon)**
+
+The app currently requires an Apple Silicon Mac (M1/M2/M3/M4/M5). This is because the Python packages in the venv are ARM64-only.
+
+### Building Universal (Intel + Apple Silicon)
+
+To support Intel Macs, you need Universal Python packages:
+
+1. Download the **universal2 installer** from [python.org](https://www.python.org/downloads/)
+2. Create a new venv using that Python
+3. Reinstall all packages
+4. Rebuild with py2app
+
+```bash
+# After installing Universal Python from python.org:
+rm -rf venv
+/Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+pip install py2app
+python setup.py py2app
+codesign --force --deep --sign - "dist/EYESY Emulator.app"
+
+# Verify it's Universal:
+file "dist/EYESY Emulator.app/Contents/MacOS/EYESY Emulator"
+# Should show: "Mach-O universal binary with 2 architectures"
 ```
 
 ## Troubleshooting

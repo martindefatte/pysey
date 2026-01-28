@@ -73,6 +73,48 @@ The following "think-like" skills are **strict constraints** for all work on thi
 
 ---
 
+## Building & Distribution
+
+### Current Build: ARM64 Only (Apple Silicon)
+
+The packaged app requires Apple Silicon (M1/M2/M3/M4/M5). Intel Macs are not currently supported because the Python packages in the venv are ARM64-only.
+
+**To support Intel Macs:** See "Universal Build" section in `docs/building.md`.
+
+### Code Signing (REQUIRED for macOS 15.x)
+
+**You MUST sign the app after building.** macOS 15.x (Sequoia) enforces strict code signature validation. Without signing, the app crashes immediately with "Code Signature Invalid".
+
+```bash
+# After python setup.py py2app:
+codesign --force --deep --sign - "dist/EYESY Emulator.app"
+codesign --verify --deep --strict "dist/EYESY Emulator.app"
+```
+
+### Full Build Command
+
+```bash
+source venv/bin/activate
+rm -rf build dist
+python setup.py py2app
+codesign --force --deep --sign - "dist/EYESY Emulator.app"
+
+# Copy extras to dist for inclusion in zip
+cp -r ableton_live_resources dist/
+
+# Create distribution zip with all extras
+cd dist && zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app" "README.md" "ableton_live_resources"
+```
+
+### Distribution Contents
+
+The final zip should include:
+- `EYESY Emulator.app` - The signed application
+- `README.md` - Beta tester documentation
+- `ableton_live_resources/` - Ableton Live project with CC/PC test patterns
+
+---
+
 ## Licensing (Pre-Distribution Decision Required)
 
 **Current License:** GPL v3 (required by PyQt6 dependency)
