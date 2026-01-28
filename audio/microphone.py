@@ -141,6 +141,12 @@ class MicrophoneSource(AudioSource):
             self._mono_to_stereo = True
             print(f"Audio: Device is mono, will convert to stereo")
 
+        # Pre-allocate buffers for real-time safe audio callback
+        # Use 4x buffer_size to handle any reasonable frame count variation
+        max_frames = buffer_size * 4
+        self._callback_buffer = np.zeros((max_frames, self._device_channels), dtype=np.float32)
+        self._stereo_buffer = np.zeros((max_frames, 2), dtype=np.float32)
+
     def _audio_callback(
         self,
         indata: np.ndarray,
@@ -157,14 +163,17 @@ class MicrophoneSource(AudioSource):
             # Log status but don't block
             pass  # Could use a lock-free queue for status messages
 
-        # Apply gain
-        samples = indata.copy() * self._gain
+        # Apply gain using pre-allocated buffer (no allocation)
+        # Use slicing to handle variable frame counts
+        np.multiply(indata, self._gain, out=self._callback_buffer[:frames, :indata.shape[1]])
 
-        # Convert mono to stereo if needed
-        if self._mono_to_stereo and samples.shape[1] == 1:
-            samples = np.column_stack((samples, samples))
-
-        self._ring_buffer.write(samples)
+        # Convert mono to stereo if needed using pre-allocated buffer
+        if self._mono_to_stereo and indata.shape[1] == 1:
+            self._stereo_buffer[:frames, 0] = self._callback_buffer[:frames, 0]
+            self._stereo_buffer[:frames, 1] = self._callback_buffer[:frames, 0]
+            self._ring_buffer.write(self._stereo_buffer[:frames])
+        else:
+            self._ring_buffer.write(self._callback_buffer[:frames, :indata.shape[1]])
 
     def start(self) -> None:
         """Start audio capture."""

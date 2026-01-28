@@ -100,6 +100,20 @@
       "bg_palette": 0,
       "fg_palette": 0,
       "notes": ""
+    },
+    {
+      "id": "scene_008",
+      "mode": "C4MOUFL4G3",
+      "mode_path": "V3/C4MOUFL4G3",
+      "knob1": 0.95,
+      "knob2": 1.0,
+      "knob3": 1.0,
+      "knob4": 0.0,
+      "knob5": 0.0,
+      "persist": false,
+      "bg_palette": 12,
+      "fg_palette": 1,
+      "notes": ""
     }
   ],
   "pc_map": {

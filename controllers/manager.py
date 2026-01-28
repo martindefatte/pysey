@@ -7,14 +7,13 @@ import pygame
 
 from .base import ControllerInput, ControllerEvent, EventType
 from .keyboard import KeyboardController
-from .mouse import MouseController
 from .generic_midi import GenericMIDIController, list_midi_inputs, MIDO_AVAILABLE
 from .push3 import Push3Controller
 from .move import MoveController
 
 
-# Controller types available
-CONTROLLER_TYPES = ["keyboard", "mouse", "midi", "push3", "move"]
+# Controller types available (mouse removed - UI was removed, controller unreachable)
+CONTROLLER_TYPES = ["keyboard", "midi", "push3", "move"]
 
 
 class ControllerManager:
@@ -32,7 +31,6 @@ class ControllerManager:
 
         # Create controllers
         self._keyboard = KeyboardController()
-        self._mouse = MouseController(screen_width, screen_height)
         self._midi: Optional[GenericMIDIController] = None
         self._push3: Optional[Push3Controller] = None
         self._move: Optional[MoveController] = None
@@ -63,8 +61,6 @@ class ControllerManager:
 
         if controller_type == "keyboard":
             self._keyboard.start()
-        elif controller_type == "mouse":
-            self._mouse.start()
         elif controller_type == "midi":
             if self._midi is None and MIDO_AVAILABLE:
                 try:
@@ -94,9 +90,7 @@ class ControllerManager:
 
     def _stop_current(self) -> None:
         """Stop current non-keyboard controller."""
-        if self._active_type == "mouse":
-            self._mouse.stop()
-        elif self._active_type == "midi" and self._midi:
+        if self._active_type == "midi" and self._midi:
             self._midi.stop()
         elif self._active_type == "push3" and self._push3:
             self._push3.stop()
@@ -132,10 +126,6 @@ class ControllerManager:
 
         # Keyboard always processes for fallback
         events.extend(self._keyboard.process_events(pygame_events))
-
-        # Active controller
-        if self._active_type == "mouse":
-            events.extend(self._mouse.process_events(pygame_events))
 
         return events
 
@@ -185,8 +175,6 @@ class ControllerManager:
         """Get the currently active controller."""
         if self._active_type == "keyboard":
             return self._keyboard
-        elif self._active_type == "mouse":
-            return self._mouse
         elif self._active_type == "midi" and self._midi:
             return self._midi
         elif self._active_type == "push3" and self._push3:
@@ -209,11 +197,6 @@ class ControllerManager:
     def keyboard(self) -> KeyboardController:
         """Keyboard controller (always available)."""
         return self._keyboard
-
-    @property
-    def mouse(self) -> MouseController:
-        """Mouse controller."""
-        return self._mouse
 
     @staticmethod
     def list_midi_devices() -> List[str]:
@@ -288,7 +271,6 @@ class ControllerManager:
     def stop_all(self) -> None:
         """Stop all controllers."""
         self._keyboard.stop()
-        self._mouse.stop()
         if self._midi:
             self._midi.stop()
         if self._push3:

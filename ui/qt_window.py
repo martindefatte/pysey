@@ -3301,6 +3301,9 @@ class EyesyMainWindow(QMainWindow):
         # Persist (trails) mode
         self._persist = False
 
+        # Cached mode calling convention (computed once per mode, not every frame)
+        self._mode_draw_needs_screen = False
+
         # MIDI notes tracking (for visualization)
         self._midi_notes = [False] * 128  # Track which notes are on
 
@@ -3318,9 +3321,10 @@ class EyesyMainWindow(QMainWindow):
         self._link_tempo = 120.0
         self._link_last_beat = -1  # For beat trigger tracking
 
-        # OSD font (initialized lazily)
+        # OSD font and surface (initialized once, not per frame)
         self._osd_font = None
         self._osd_font_small = None
+        self._osd_surface = None  # Pre-allocated surface for OSD rendering
 
         # Mouse interaction state for OSD knob bars
         self._knob_bar_rects = []      # List of (knob_index, pygame.Rect) for hit testing
@@ -5282,6 +5286,9 @@ class EyesyMainWindow(QMainWindow):
                             import traceback
                             traceback.print_exc()
 
+                    # Cache draw function's calling convention (avoids inspect.signature every frame)
+                    self._mode_draw_needs_screen = needs_screen_arg(self.emulator._current_mode.draw)
+
                     self.emulator._mode_initialized = True
 
                 # Restore user knob values before mode draws
@@ -5292,9 +5299,9 @@ class EyesyMainWindow(QMainWindow):
                 # Pre-draw
                 self.emulator._os.pre_draw()
 
-                # Draw - check calling convention
+                # Draw - use cached calling convention (avoids inspect.signature every frame)
                 try:
-                    if needs_screen_arg(self.emulator._current_mode.draw):
+                    if self._mode_draw_needs_screen:
                         self.emulator._current_mode.draw(screen, self.emulator._os)
                     else:
                         self.emulator._current_mode.draw(self.emulator._os)
@@ -5352,11 +5359,8 @@ class EyesyMainWindow(QMainWindow):
             import traceback
             traceback.print_exc()
 
-    def _render_osd(self):
-        """Render the OSD overlay on display surface (not mode surface)."""
-        surface = self._pygame_widget.display_surface
-
-        # Initialize fonts if needed
+    def _init_osd_resources(self):
+        """Initialize OSD fonts and surface once (not per frame)."""
         if self._osd_font is None:
             font_path = Path(__file__).parent.parent / "assets" / "fonts" / "JetBrainsMono-Regular.ttf"
             if font_path.exists():
@@ -5367,11 +5371,24 @@ class EyesyMainWindow(QMainWindow):
                 self._osd_font = pygame.font.SysFont("monospace", 16)
                 self._osd_font_small = pygame.font.SysFont("monospace", 12)
 
-        # Semi-transparent background (wider to prevent text cutoff)
+        if self._osd_surface is None:
+            # Pre-allocate max-size surface (600 handles both v2 and v3)
+            self._osd_surface = pygame.Surface((400, 600), pygame.SRCALPHA)
+
+    def _render_osd(self):
+        """Render the OSD overlay on display surface (not mode surface)."""
+        surface = self._pygame_widget.display_surface
+
+        # Initialize resources on first call (not every frame)
+        self._init_osd_resources()
+
+        # Clear pre-allocated surface (much faster than creating new one)
+        self._osd_surface.fill((0, 0, 0, 0))
+        overlay = self._osd_surface
+
         # v3 needs more height for stereo input bars + palette info
         is_v3 = self.emulator._os_version == "v3"
         osd_height = 580 if is_v3 else 520
-        overlay = pygame.Surface((400, osd_height), pygame.SRCALPHA)
 
         y = 10
         line_height = 22

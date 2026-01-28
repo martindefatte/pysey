@@ -4,7 +4,7 @@ A macOS desktop application that emulates the [Critter & Guitari EYESY](https://
 
 ![Platform](https://img.shields.io/badge/platform-macOS-blue)
 ![Python](https://img.shields.io/badge/python-3.9+-green)
-![License](https://img.shields.io/badge/license-MIT-lightgrey)
+![License](https://img.shields.io/badge/license-GPL%20v3-blue)
 
 ## Features
 

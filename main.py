@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""EYESY Video Synthesizer Emulator
+"""DEPRECATED: Legacy pygame entry point.
 
-A macOS desktop application that emulates the EYESY video synthesizer,
-supporting OS v2.3 and v3.1 behavior.
+Use main_qt.py instead. This file is maintained for backwards compatibility
+but receives less attention than the Qt version.
+
+EYESY Video Synthesizer Emulator - A macOS desktop application that emulates
+the EYESY video synthesizer, supporting OS v2.3 and v3.1 behavior.
 
 Usage:
     python main.py                      # Run with default settings
@@ -31,8 +34,16 @@ Native macOS menus are also available via the menu bar.
 import argparse
 import os
 import sys
+import warnings
 from pathlib import Path
 from typing import Optional
+
+# Emit deprecation warning for this legacy entry point
+warnings.warn(
+    "main.py is deprecated. Use main_qt.py instead for the full-featured Qt version.",
+    DeprecationWarning,
+    stacklevel=2
+)
 
 # Set SDL environment variables BEFORE importing pygame
 # This helps with macOS menu bar integration

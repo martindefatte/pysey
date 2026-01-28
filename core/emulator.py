@@ -564,8 +564,8 @@ class Emulator:
         """Switch controller type."""
         if controller.startswith("midi:"):
             # MIDI device selection
+            # Note: Full implementation in ui/qt_window.py (Qt version)
             midi_name = controller[5:]
-            # TODO: Implement MIDI device selection
             print(f"MIDI device selection: {midi_name}")
         else:
             # Standard controller type
@@ -577,23 +577,23 @@ class Emulator:
 
     def _toggle_link(self) -> None:
         """Toggle Ableton Link."""
-        # TODO: Implement Ableton Link toggle
-        print("Ableton Link toggle - not yet implemented")
+        # Note: Full implementation in ui/qt_window.py (Qt version)
+        print("Ableton Link toggle - not implemented in legacy pygame mode")
 
     def _open_link_settings(self) -> None:
         """Open Ableton Link settings."""
-        # TODO: Implement Link settings dialog
-        print("Link settings - not yet implemented")
+        # Note: Full implementation in ui/qt_window.py (Qt version)
+        print("Link settings - not implemented in legacy pygame mode")
 
     def _open_midi_settings(self) -> None:
         """Open MIDI settings."""
-        # TODO: Implement MIDI settings dialog
-        print("MIDI settings - not yet implemented")
+        # Note: Full implementation in ui/qt_window.py (Qt version)
+        print("MIDI settings - not implemented in legacy pygame mode")
 
     def _open_preferences(self) -> None:
         """Open preferences window."""
-        # TODO: Implement preferences dialog
-        print("Preferences - not yet implemented")
+        # Note: Full implementation in ui/qt_window.py (Qt version)
+        print("Preferences - not implemented in legacy pygame mode")
 
     def _quit(self) -> None:
         """Quit the application."""

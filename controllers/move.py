@@ -1,4 +1,7 @@
-"""Ableton Move controller mapping for EYESY emulator.
+"""EXPERIMENTAL: Ableton Move controller support.
+
+WARNING: This module has placeholder CC mappings that have NOT been tested
+with real hardware. Do not use in production until verified.
 
 Maps Move's encoders and pads to EYESY controls.
 """
