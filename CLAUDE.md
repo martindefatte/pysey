@@ -99,16 +99,37 @@ rm -rf build dist
 python setup.py py2app
 codesign --force --deep --sign - "dist/EYESY Emulator.app"
 
-# Copy extras to dist for inclusion in zip
+# Copy extras to dist for inclusion
 cp -r ableton_live_resources dist/
 
-# Create distribution zip with all extras
-cd dist && zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app" "README.md" "ableton_live_resources"
+# Create DMG (preserves code signatures - ZIP does NOT)
+cd dist
+hdiutil create -volname "EYESY Emulator" \
+  -srcfolder "EYESY Emulator.app" \
+  -srcfolder "README.md" \
+  -srcfolder "ableton_live_resources" \
+  -ov -format UDZO "EYESY Emulator 1.0.0.dmg"
 ```
+
+### Why DMG Instead of ZIP?
+
+**Critical:** Always distribute as `.dmg`, never `.zip`.
+
+Ad-hoc code signatures (`codesign --sign -`) do NOT survive zip extraction on another machine. When a user downloads and extracts a zip file:
+1. macOS adds quarantine extended attributes to the extracted files
+2. The ad-hoc signature becomes invalid
+3. App crashes immediately with "Code Signature Invalid" (SIGKILL)
+
+DMG disk images preserve code signatures because:
+1. The signature is verified when the DMG is mounted
+2. Files are accessed directly from the mounted volume
+3. No quarantine-triggered re-validation occurs on individual files
+
+This was discovered through beta testing - the signed app worked locally but crashed on every other machine when distributed as zip.
 
 ### Distribution Contents
 
-The final zip should include:
+The final DMG should include:
 - `EYESY Emulator.app` - The signed application
 - `README.md` - Beta tester documentation
 - `ableton_live_resources/` - Ableton Live project with CC/PC test patterns

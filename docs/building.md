@@ -26,12 +26,19 @@ codesign --force --deep --sign - "dist/EYESY Emulator.app"
 # Verify signature
 codesign --verify --deep --strict "dist/EYESY Emulator.app"
 
-# Create distribution zip
+# Copy extras and create DMG (NOT zip - signatures don't survive zip)
+cp -r ableton_live_resources dist/
 cd dist
-zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app" "README.md"
+hdiutil create -volname "EYESY Emulator" \
+  -srcfolder "EYESY Emulator.app" \
+  -srcfolder "README.md" \
+  -srcfolder "ableton_live_resources" \
+  -ov -format UDZO "EYESY Emulator 1.0.0.dmg"
 ```
 
-**Important:** The codesign step is **required** for macOS 15.x (Sequoia). Without it, the app will crash with "Code Signature Invalid" errors.
+**Important:**
+- The codesign step is **required** for macOS 15.x (Sequoia)
+- Use **DMG**, not ZIP - ad-hoc code signatures don't survive zip extraction on other machines
 
 **Output:**
 - `dist/EYESY Emulator.app` (~350MB)
