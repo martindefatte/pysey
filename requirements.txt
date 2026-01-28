@@ -18,4 +18,4 @@ paramiko>=3.0.0
 
 # Syphon video output (macOS only)
 # Enables streaming to VJ apps like EBOsuite, VideoSync, Resolume
-syphon-python>=1.0.0
+syphon-python>=0.1.0

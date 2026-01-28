@@ -8,6 +8,7 @@ This creates a standalone macOS .app bundle in the dist/ folder.
 py2app provides better PyObjC integration than PyInstaller for native menus.
 """
 import sys
+import os
 from pathlib import Path
 from setuptools import setup
 
@@ -16,28 +17,66 @@ if sys.platform != 'darwin':
     print("py2app only works on macOS")
     sys.exit(1)
 
-APP = ['main.py']
+APP = ['main_qt.py']
 APP_NAME = 'EYESY Emulator'
 
-# Data files to include
-DATA_FILES = [
-    # Include modes directory
-    ('modes', [
-        'modes/S_AudioWaveform/main.py',
-        'modes/S_CircleGrid/main.py',
-        'modes/S_ColorBars/main.py',
-    ]),
-]
+# Collect all mode files from V2/, V3/, Custom/ subdirectories
+def collect_modes():
+    """Collect all mode folders maintaining directory structure."""
+    data_files = []
+    modes_root = Path('modes')
 
-# Check which modes exist and add them
-modes_dir = Path('modes')
-if modes_dir.exists():
-    mode_files = []
-    for mode_dir in modes_dir.iterdir():
-        if mode_dir.is_dir() and (mode_dir / 'main.py').exists():
-            mode_files.append(str(mode_dir / 'main.py'))
-    if mode_files:
-        DATA_FILES = [('modes', mode_files)]
+    if not modes_root.exists():
+        return data_files
+
+    for category in ['V2', 'V3', 'Custom', 'Scenes', 'System']:
+        category_path = modes_root / category
+        if not category_path.exists():
+            continue
+
+        for item in category_path.rglob('*'):
+            if item.is_file():
+                # Get relative path from modes/ for destination
+                rel_path = item.relative_to(modes_root)
+                dest_dir = f'modes/{rel_path.parent}'
+                data_files.append((dest_dir, [str(item)]))
+
+    return data_files
+
+# Collect asset files
+def collect_assets():
+    """Collect fonts and other assets."""
+    data_files = []
+    assets_root = Path('assets')
+
+    if not assets_root.exists():
+        return data_files
+
+    for item in assets_root.rglob('*'):
+        if item.is_file():
+            rel_path = item.relative_to(assets_root)
+            dest_dir = f'assets/{rel_path.parent}'
+            if dest_dir == 'assets/.':
+                dest_dir = 'assets'
+            data_files.append((dest_dir, [str(item)]))
+
+    return data_files
+
+# Collect documentation
+def collect_docs():
+    """Collect documentation files."""
+    data_files = []
+    docs_root = Path('docs')
+
+    if not docs_root.exists():
+        return data_files
+
+    for item in docs_root.glob('*.md'):
+        data_files.append(('docs', [str(item)]))
+
+    return data_files
+
+DATA_FILES = collect_modes() + collect_assets() + collect_docs()
 
 # py2app options
 OPTIONS = {
@@ -48,7 +87,7 @@ OPTIONS = {
         'CFBundleIdentifier': 'com.eyesy.emulator',
         'CFBundleVersion': '1.0.0',
         'CFBundleShortVersionString': '1.0.0',
-        'LSMinimumSystemVersion': '10.15',  # macOS Catalina minimum
+        'LSMinimumSystemVersion': '11.0',  # macOS Big Sur minimum (for Syphon Metal)
         'NSHighResolutionCapable': True,
         'NSMicrophoneUsageDescription': 'EYESY Emulator needs microphone access for audio-reactive visuals.',
         'LSApplicationCategoryType': 'public.app-category.music',
@@ -66,6 +105,8 @@ OPTIONS = {
         'sounddevice',
         'mido',
         'rtmidi',
+        'PyQt6',
+        'paramiko',
         'AppKit',
         'Foundation',
         'objc',
@@ -77,6 +118,7 @@ OPTIONS = {
         'controllers',
         'core',
         'ui',
+        'hardware',
     ],
     'excludes': [
         'tkinter',
@@ -84,11 +126,21 @@ OPTIONS = {
         'scipy',
         'PIL',
         'cv2',
+        'IPython',
+        'jupyter',
+        'notebook',
     ],
     'iconfile': None,  # TODO: Add app icon
     'resources': [],
     'frameworks': [],
 }
+
+# Try to include syphon if available (optional, macOS only)
+try:
+    import syphon
+    OPTIONS['packages'].append('syphon')
+except ImportError:
+    print("Note: syphon-python not installed, Syphon output will not be available in built app")
 
 setup(
     name=APP_NAME,
@@ -96,12 +148,4 @@ setup(
     data_files=DATA_FILES,
     options={'py2app': OPTIONS},
     setup_requires=['py2app'],
-    install_requires=[
-        'pygame>=2.5.0',
-        'sounddevice>=0.4.6',
-        'numpy>=1.24.0',
-        'mido>=1.3.0',
-        'python-rtmidi>=1.5.0',
-        'pyobjc-framework-Cocoa>=10.0',
-    ],
 )
