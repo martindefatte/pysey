@@ -7370,13 +7370,11 @@ class EyesyMainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Handle window close."""
-        # Stop Syphon server if running
-        if self._syphon_server:
-            try:
-                self._syphon_server.stop()
-            except Exception:
-                pass
-            self._syphon_server = None
+        # Don't explicitly stop Syphon - let process termination handle it.
+        # Calling stop() triggers Syphon's internal cleanup while its dispatch
+        # threads are still running, causing a race condition crash.
+        # Just disable the flag so no more frames are sent.
+        self._syphon_enabled = False
 
         self.stop()
         self.emulator.audio_manager.stop()
