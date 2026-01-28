@@ -111,21 +111,33 @@ hdiutil create -volname "EYESY Emulator" \
   -ov -format UDZO "EYESY Emulator 1.0.0.dmg"
 ```
 
+### Distribution Status: BLOCKED on Code Signing
+
+**Current state:** Ad-hoc code signing does NOT work for distribution on macOS 15.x (Sequoia).
+
+Even with DMG distribution, when users copy the app to /Applications, macOS quarantines it and Gatekeeper rejects the ad-hoc signature. The app crashes with "Code Signature Invalid" on ANY other machine.
+
+**Required for distribution:** Apple Developer account ($99/year) to:
+1. Sign with Developer ID certificate (not ad-hoc)
+2. Notarize the app with Apple
+3. Staple the notarization ticket
+
+**Temporary workaround** (for testing only):
+```bash
+xattr -rd com.apple.quarantine "/Applications/EYESY Emulator.app"
+```
+
+**Pending tasks:**
+- [ ] Get Apple Developer account
+- [ ] Choose final app name (currently "EYESY Emulator")
+- [ ] Create app icon (see `docs/app-icon.md` for requirements)
+- [ ] Sign with Developer ID and notarize
+
 ### Why DMG Instead of ZIP?
 
-**Critical:** Always distribute as `.dmg`, never `.zip`.
+Even though we're blocked on signing, always use `.dmg` for distribution, never `.zip`.
 
-Ad-hoc code signatures (`codesign --sign -`) do NOT survive zip extraction on another machine. When a user downloads and extracts a zip file:
-1. macOS adds quarantine extended attributes to the extracted files
-2. The ad-hoc signature becomes invalid
-3. App crashes immediately with "Code Signature Invalid" (SIGKILL)
-
-DMG disk images preserve code signatures because:
-1. The signature is verified when the DMG is mounted
-2. Files are accessed directly from the mounted volume
-3. No quarantine-triggered re-validation occurs on individual files
-
-This was discovered through beta testing - the signed app worked locally but crashed on every other machine when distributed as zip.
+Ad-hoc code signatures don't survive zip extraction due to macOS quarantine handling. DMGs at least preserve signatures for local testing.
 
 ### Distribution Contents
 
