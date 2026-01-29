@@ -544,6 +544,32 @@ Works out of the box:
 
 See [docs/hardware-connection.md](docs/hardware-connection.md) for full details.
 
+### Flashing EYESY Hardware
+
+To upgrade, downgrade, or restore your EYESY's operating system, you'll need to flash a disk image to its microSD card.
+
+**Download OS Disk Images:**
+
+| Version | Download |
+|---------|----------|
+| **OS v3.1** (current) | [EYESY_v3.1.img.zip](https://cgdiskimages.nyc3.digitaloceanspaces.com/EYESY_v3.1.img.zip) |
+| **OS v2.3** (legacy) | [EYESY-v2.3.img.zip](https://cgdiskimages.nyc3.digitaloceanspaces.com/EYESY-v2.3.img.zip) |
+
+**Requirements:**
+- 8GB or larger microSD card
+- [Balena Etcher](https://www.balena.io/etcher/) (free flashing tool, macOS/Windows/Linux)
+
+**Steps:**
+1. **Back up your modes first** — flashing erases everything on the card
+2. Power down EYESY
+3. Eject the microSD card from the rear panel (thin slit between MIDI In and HDMI ports — use a pin or paperclip)
+4. Insert the card into your computer
+5. Open Balena Etcher, select the downloaded `.img.zip` file, select the SD card, and flash
+6. When finished, your computer may say "This disk is not readable" — this is normal
+7. Reinsert the card into EYESY and power on
+
+See the official manuals for full details: [OS v3 Manual](https://critterandguitari.github.io/cg-docs/EYESY/ey_os_3/) | [OS v2 Manual](https://critterandguitari.github.io/cg-docs/EYESY/ey_os_2/)
+
 ---
 
 ## Syphon Video Output
