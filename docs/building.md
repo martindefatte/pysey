@@ -28,6 +28,7 @@ codesign --verify --deep --strict "dist/EYESY Emulator.app"
 
 # Copy extras and create DMG (NOT zip - signatures don't survive zip)
 cp -r ableton_live_resources dist/
+cp docs/beta-readme.md dist/README.md
 cd dist
 hdiutil create -volname "EYESY Emulator" \
   -srcfolder "EYESY Emulator.app" \

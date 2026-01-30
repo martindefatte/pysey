@@ -27,8 +27,8 @@ The following "think-like" skills are **strict constraints** for all work on thi
   3. Let the user decide before integration
   4. Update THIRD-PARTY-LICENSES.md after adding
 - **Documentation sync** - When adding or changing user-facing functionality:
-  1. Update `dist/README.md` (beta tester README for packaged app)
-  2. This file is separate from the dev README.md and ships with the .app bundle
+  1. Update `docs/beta-readme.md` (beta tester README, copied to dist/ during build)
+  2. This file is separate from the dev README.md and ships with the DMG
 
 ### Code Work Rules
 
@@ -101,6 +101,7 @@ codesign --force --deep --sign - "dist/EYESY Emulator.app"
 
 # Copy extras to dist for inclusion
 cp -r ableton_live_resources dist/
+cp docs/beta-readme.md dist/README.md
 
 # Create DMG (preserves code signatures - ZIP does NOT)
 cd dist
