@@ -22,7 +22,8 @@ DEFAULT_CONFIG = {
         "width": 1280,
         "height": 720,
         "fullscreen": False,
-        "fps": 30
+        "fps": 30,
+        "help_shown_on_first_run": False
     },
     "controller": {
         "type": "keyboard",
@@ -471,6 +472,16 @@ class Settings:
     @import_modified_to_custom.setter
     def import_modified_to_custom(self, value: bool) -> None:
         self.set("import.modified_to_custom", value)
+
+    # First-run help overlay
+    @property
+    def help_shown_on_first_run(self) -> bool:
+        """Whether the help overlay was shown on first launch."""
+        return self.get("display.help_shown_on_first_run", False)
+
+    @help_shown_on_first_run.setter
+    def help_shown_on_first_run(self, value: bool) -> None:
+        self.set("display.help_shown_on_first_run", value)
 
     # Video output settings
     @property

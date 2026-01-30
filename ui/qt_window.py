@@ -6089,6 +6089,11 @@ class EyesyMainWindow(QMainWindow):
                 self._link_enabled = False
                 self._link_action.setChecked(False)
 
+        # Show help overlay on first run
+        if not self.emulator.settings.help_shown_on_first_run:
+            self._help_visible = True
+            self.emulator.settings.help_shown_on_first_run = True
+
         # Restore Syphon if it was enabled
         if SYPHON_AVAILABLE and self.emulator.settings.syphon_enabled:
             self._enable_syphon()
