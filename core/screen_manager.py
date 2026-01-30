@@ -20,7 +20,7 @@ class ScreenManager:
             The main display surface
         """
         pygame.init()
-        pygame.display.set_caption("EYESY Emulator")
+        pygame.display.set_caption("Pysey")
 
         flags = pygame.DOUBLEBUF
         if self._fullscreen:

@@ -1,4 +1,4 @@
-# Building EYESY Emulator
+# Building Pysey
 
 This document covers building the standalone macOS app bundle for distribution.
 
@@ -21,20 +21,20 @@ pip install py2app
 python setup.py py2app
 
 # CRITICAL: Sign the app (required for macOS 15.x)
-codesign --force --deep --sign - "dist/EYESY Emulator.app"
+codesign --force --deep --sign - "dist/Pysey.app"
 
 # Verify signature
-codesign --verify --deep --strict "dist/EYESY Emulator.app"
+codesign --verify --deep --strict "dist/Pysey.app"
 
 # Copy extras and create DMG (NOT zip - signatures don't survive zip)
 cp -r ableton_live_resources dist/
 cp docs/beta-readme.md dist/README.md
 cd dist
-hdiutil create -volname "EYESY Emulator" \
-  -srcfolder "EYESY Emulator.app" \
+hdiutil create -volname "Pysey" \
+  -srcfolder "Pysey.app" \
   -srcfolder "README.md" \
   -srcfolder "ableton_live_resources" \
-  -ov -format UDZO "EYESY Emulator 1.0.0.dmg"
+  -ov -format UDZO "Pysey 1.0.0.dmg"
 ```
 
 **Important:**
@@ -42,8 +42,8 @@ hdiutil create -volname "EYESY Emulator" \
 - Use **DMG**, not ZIP - ad-hoc code signatures don't survive zip extraction on other machines
 
 **Output:**
-- `dist/EYESY Emulator.app` (~350MB)
-- `dist/EYESY Emulator 1.0.0.zip` (~120MB)
+- `dist/Pysey.app` (~350MB)
+- `dist/Pysey 1.0.0.zip` (~120MB)
 
 ## What Gets Bundled
 
@@ -65,7 +65,7 @@ Configured in `setup.py`:
 
 | Field | Value |
 |-------|-------|
-| Bundle ID | `com.eyesy.emulator` |
+| Bundle ID | `cc.guerrilladigital.pysey` |
 | Version | `1.0.0` (from `version.py`) |
 | Min macOS | 11.0 (Big Sur) |
 | Category | Music |
@@ -76,7 +76,7 @@ Configured in `setup.py`:
 When a user launches the packaged app for the first time:
 
 1. App detects it's running from a bundle
-2. Creates `~/Documents/EYESY Modes/`
+2. Creates `~/Documents/Pysey Modes/`
 3. Copies all bundled modes to this location
 4. Updates config to use user-writable path
 5. Future downloads go to user's folder
@@ -88,7 +88,7 @@ This ensures modes can be added/modified without touching the app bundle.
 | Aspect | Dev Mode | Packaged App |
 |--------|----------|--------------|
 | Command | `python main_qt.py` | Double-click .app |
-| Modes location | `./modes/` (repo) | `~/Documents/EYESY Modes/` |
+| Modes location | `./modes/` (repo) | `~/Documents/Pysey Modes/` |
 | Config location | Same | Same |
 | First-launch setup | No | Yes (copies modes) |
 | `is_packaged_app()` | `False` | `True` |
@@ -99,10 +99,10 @@ This ensures modes can be added/modified without touching the app bundle.
 
 ```bash
 # Ad-hoc sign (no Developer ID needed)
-codesign --force --deep --sign - "dist/EYESY Emulator.app"
+codesign --force --deep --sign - "dist/Pysey.app"
 
 # Verify
-codesign --verify --deep --strict "dist/EYESY Emulator.app"
+codesign --verify --deep --strict "dist/Pysey.app"
 ```
 
 Users will still need to right-click → Open on first launch (Gatekeeper bypass for ad-hoc signed apps).
@@ -113,10 +113,10 @@ For smoother user experience (no Gatekeeper warning):
 
 ```bash
 # Sign with Developer ID
-codesign --force --deep --sign "Developer ID Application: Your Name" "dist/EYESY Emulator.app"
+codesign --force --deep --sign "Developer ID Application: Your Name" "dist/Pysey.app"
 
 # Notarize (requires Apple Developer account, $99/year)
-xcrun notarytool submit "dist/EYESY Emulator 1.0.0.zip" --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password"
+xcrun notarytool submit "dist/Pysey 1.0.0.zip" --apple-id "you@example.com" --team-id "TEAMID" --password "app-specific-password"
 ```
 
 ## Architecture
@@ -142,10 +142,10 @@ source venv/bin/activate
 pip install -r requirements.txt
 pip install py2app
 python setup.py py2app
-codesign --force --deep --sign - "dist/EYESY Emulator.app"
+codesign --force --deep --sign - "dist/Pysey.app"
 
 # Verify it's Universal:
-file "dist/EYESY Emulator.app/Contents/MacOS/EYESY Emulator"
+file "dist/Pysey.app/Contents/MacOS/Pysey"
 # Should show: "Mach-O universal binary with 2 architectures"
 ```
 
@@ -158,7 +158,7 @@ If you see `OSError: PortAudio library not found`, ensure `_sounddevice_data` is
 The `get_asset_path()` function handles font paths for both dev and packaged modes. If fonts fall back to system mono, check that `assets/fonts/` is being bundled.
 
 ### Modes not loading
-Check that `collect_modes()` in `setup.py` is correctly including all mode folders. The user modes folder should be at `~/Documents/EYESY Modes/`.
+Check that `collect_modes()` in `setup.py` is correctly including all mode folders. The user modes folder should be at `~/Documents/Pysey Modes/`.
 
 ## Version Management
 

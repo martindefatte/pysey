@@ -361,7 +361,7 @@ class V2HardwareConnection(HardwareConnection):
 ### Credential Storage
 
 ```json
-// ~/Library/Application Support/EYESY Emulator/config.json
+// ~/Library/Application Support/Pysey/config.json
 {
     "hardware": {
         "v2": {

@@ -5,7 +5,7 @@ Enables smart mode reconciliation during hardware import by tracking:
 - Content fingerprint (SHA256 of main.py) for comparison
 - Local path for quick lookup
 
-Storage: ~/Library/Application Support/EYESY Emulator/mode_registry.json
+Storage: ~/Library/Application Support/Pysey/mode_registry.json
 """
 import hashlib
 import json
@@ -72,7 +72,7 @@ class ModeRegistry:
     """
 
     # Default storage location
-    DEFAULT_PATH = Path.home() / "Library/Application Support/EYESY Emulator/mode_registry.json"
+    DEFAULT_PATH = Path.home() / "Library/Application Support/Pysey/mode_registry.json"
 
     # Bundled official modes database (shipped with app)
     BUNDLED_DB_PATH = Path(__file__).parent.parent / "assets" / "official_modes_db.json"

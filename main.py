@@ -66,14 +66,14 @@ def get_app_path() -> Path:
 def get_user_data_path() -> Path:
     """Get path for user data (writable location for config, custom modes)."""
     if sys.platform == "darwin":
-        # macOS: ~/Library/Application Support/EYESY Emulator
-        base = Path.home() / "Library" / "Application Support" / "EYESY Emulator"
+        # macOS: ~/Library/Application Support/Pysey
+        base = Path.home() / "Library" / "Application Support" / "Pysey"
     elif sys.platform == "win32":
-        # Windows: %APPDATA%/EYESY Emulator
-        base = Path(os.environ.get("APPDATA", Path.home())) / "EYESY Emulator"
+        # Windows: %APPDATA%/Pysey
+        base = Path(os.environ.get("APPDATA", Path.home())) / "Pysey"
     else:
-        # Linux: ~/.config/eyesy-emulator
-        base = Path.home() / ".config" / "eyesy-emulator"
+        # Linux: ~/.config/pysey
+        base = Path.home() / ".config" / "pysey"
 
     base.mkdir(parents=True, exist_ok=True)
     return base
@@ -323,7 +323,7 @@ def main() -> int:
             emulator.audio_manager.set_source(source)
             emulator.audio_manager.start()
 
-        print(f"EYESY Emulator started")
+        print(f"Pysey started")
         print(f"  OS: {settings.os_version}")
         print(f"  Modes: {settings.modes_path}")
         print(f"  Audio: {emulator.audio_manager.source_name}")

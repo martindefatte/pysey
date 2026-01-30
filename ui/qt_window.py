@@ -371,7 +371,7 @@ class AboutDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("About EYESY Emulator")
+        self.setWindowTitle("About Pysey")
         self.setModal(True)
         self.setFixedWidth(420)
 
@@ -389,7 +389,7 @@ class AboutDialog(QDialog):
             layout.addSpacing(8)
 
         # App name and version (centered)
-        name_label = QLabel("EYESY Emulator")
+        name_label = QLabel("Pysey")
         name_label.setStyleSheet("font-size: 20px; font-weight: bold;")
         name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(name_label)
@@ -403,10 +403,9 @@ class AboutDialog(QDialog):
 
         # Description
         description = QLabel(
-            "A macOS desktop emulator for the Critter & Guitari®\n"
-            "EYESY™ video synthesizer. Run official EYESY modes,\n"
-            "create audio-reactive visuals, and develop your own.\n\n"
-            "Supports OS v2.3 and v3.1 mode APIs."
+            "A real-time video synthesizer for macOS.\n\n"
+            "Compatible with EYESY\u2122 and ETC visual modes\n"
+            "by Critter & Guitari\u00ae."
         )
         description.setStyleSheet("font-size: 12px;")
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -420,7 +419,7 @@ class AboutDialog(QDialog):
         author_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(author_label)
 
-        website_label = QLabel('<a href="https://guerrilladigital.cc?utm_source=eyesy-emulator&utm_medium=desktop-app&utm_campaign=about-window" style="color: #4a9eff;">guerrilladigital.cc</a>')
+        website_label = QLabel('<a href="https://guerrilladigital.cc?utm_source=pysey&utm_medium=desktop-app&utm_campaign=about-window" style="color: #4a9eff;">guerrilladigital.cc</a>')
         website_label.setStyleSheet("font-size: 12px;")
         website_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         website_label.setOpenExternalLinks(True)
@@ -3349,13 +3348,13 @@ class GrabsViewerDialog(QDialog):
         subprocess.run(["open", str(self._grabs_folder)])
 
 
-class EyesyMainWindow(QMainWindow):
+class PyseyMainWindow(QMainWindow):
     """Main application window with native menus."""
 
     def __init__(self, emulator):
         super().__init__()
         self.emulator = emulator
-        self.setWindowTitle("EYESY Emulator")
+        self.setWindowTitle("Pysey")
 
         # Ensure main window receives keyboard events including Tab
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -3670,7 +3669,7 @@ class EyesyMainWindow(QMainWindow):
         self._syphon_actions["disabled"] = disabled_action
 
         # Enabled option
-        enabled_action = QAction("Enabled (EYESY Emulator)", self)
+        enabled_action = QAction("Enabled (Pysey)", self)
         enabled_action.setCheckable(True)
         enabled_action.setChecked(False)
         enabled_action.triggered.connect(lambda: self._toggle_syphon(True))
@@ -3884,7 +3883,7 @@ class EyesyMainWindow(QMainWindow):
         help_menu = menubar.addMenu("Help")
 
         # About action (macOS places this in the application menu via MenuRole)
-        about_action = QAction("About EYESY Emulator", self)
+        about_action = QAction("About Pysey", self)
         about_action.setMenuRole(QAction.MenuRole.AboutRole)
         about_action.triggered.connect(self._show_about)
         help_menu.addAction(about_action)
@@ -5174,7 +5173,7 @@ class EyesyMainWindow(QMainWindow):
 
         try:
             # Create Syphon Metal server
-            self._syphon_server = syphon.SyphonMetalServer("EYESY Emulator")
+            self._syphon_server = syphon.SyphonMetalServer("Pysey")
 
             # Get current resolution for texture
             width = self._pygame_widget._native_width
@@ -5198,7 +5197,7 @@ class EyesyMainWindow(QMainWindow):
             self.emulator.settings.save()
 
             self._status_bar.showMessage("Syphon output enabled", 2000)
-            print(f"Syphon server started: EYESY Emulator ({width}x{height})")
+            print(f"Syphon server started: Pysey ({width}x{height})")
 
         except Exception as e:
             QMessageBox.critical(
@@ -7486,13 +7485,13 @@ class EyesyMainWindow(QMainWindow):
 def run_qt_app(emulator) -> int:
     """Run the Qt application."""
     app = QApplication(sys.argv)
-    app.setApplicationName("EYESY Emulator")
+    app.setApplicationName("Pysey")
     app.setOrganizationName("EYESY")
 
     # Attach settings to app instance for global access
     app.settings = emulator.settings
 
-    window = EyesyMainWindow(emulator)
+    window = PyseyMainWindow(emulator)
     window.show()
     window.start()
 

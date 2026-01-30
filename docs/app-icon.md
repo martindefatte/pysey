@@ -1,6 +1,6 @@
 # macOS App Icon Requirements
 
-This document covers the requirements for creating an app icon for the EYESY Emulator macOS application.
+This document covers the requirements for creating an app icon for the Pysey macOS application.
 
 ---
 

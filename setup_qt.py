@@ -1,5 +1,5 @@
 """
-py2app build script for EYESY Emulator (Qt version).
+py2app build script for Pysey (Qt version).
 
 Usage:
     python setup_qt.py py2app
@@ -17,7 +17,7 @@ if sys.platform != 'darwin':
     sys.exit(1)
 
 APP = ['main_qt.py']
-APP_NAME = 'EYESY Emulator'
+APP_NAME = 'Pysey'
 
 # Check which modes exist and add them
 DATA_FILES = []
@@ -42,12 +42,12 @@ OPTIONS = {
     'plist': {
         'CFBundleName': APP_NAME,
         'CFBundleDisplayName': APP_NAME,
-        'CFBundleIdentifier': 'com.eyesy.emulator',
+        'CFBundleIdentifier': 'cc.guerrilladigital.pysey',
         'CFBundleVersion': '1.0.0',
         'CFBundleShortVersionString': '1.0.0',
         'LSMinimumSystemVersion': '12.0',  # macOS Monterey minimum (for PyQt6)
         'NSHighResolutionCapable': True,
-        'NSMicrophoneUsageDescription': 'EYESY Emulator needs microphone access for audio-reactive visuals.',
+        'NSMicrophoneUsageDescription': 'Pysey needs microphone access for audio-reactive visuals.',
         'LSApplicationCategoryType': 'public.app-category.music',
     },
     'packages': [

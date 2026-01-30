@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build script to create standalone EYESY Emulator.app for macOS."""
+"""Build script to create standalone Pysey.app for macOS."""
 import os
 import subprocess
 import sys
@@ -27,7 +27,7 @@ def clean_build():
             shutil.rmtree(d)
 
     # Remove spec file if exists
-    spec_file = "EYESY Emulator.spec"
+    spec_file = "Pysey.spec"
     if os.path.exists(spec_file):
         os.remove(spec_file)
 
@@ -35,7 +35,7 @@ def clean_build():
 def build_app():
     """Build the macOS application bundle."""
     print("\n" + "="*60)
-    print("Building EYESY Emulator.app")
+    print("Building Pysey.app")
     print("="*60 + "\n")
 
     # Check dependencies
@@ -51,7 +51,7 @@ def build_app():
     # PyInstaller command
     cmd = [
         sys.executable, "-m", "PyInstaller",
-        "--name", "EYESY Emulator",
+        "--name", "Pysey",
         "--windowed",  # No console window
         "--onedir",    # Directory bundle (faster startup than --onefile)
 
@@ -75,7 +75,7 @@ def build_app():
         "--collect-submodules", "sounddevice",
 
         # macOS specific
-        "--osx-bundle-identifier", "com.eyesy.emulator",
+        "--osx-bundle-identifier", "cc.guerrilladigital.pysey",
 
         # Entry point
         "main.py"
@@ -91,16 +91,16 @@ def build_app():
         return False
 
     # Post-build: Copy modes to the app bundle
-    app_path = project_root / "dist" / "EYESY Emulator.app"
+    app_path = project_root / "dist" / "Pysey.app"
     if app_path.exists():
         print("\n✓ Build successful!")
         print(f"\nApplication created at:")
         print(f"  {app_path}")
         print("\nTo install:")
-        print("  1. Drag 'EYESY Emulator.app' to your Applications folder")
+        print("  1. Drag 'Pysey.app' to your Applications folder")
         print("  2. Right-click → Open (first time, to bypass Gatekeeper)")
         print("\nTo distribute:")
-        print("  zip -r 'EYESY Emulator.zip' 'dist/EYESY Emulator.app'")
+        print("  zip -r 'Pysey.zip' 'dist/Pysey.app'")
         return True
     else:
         print("\n✗ App bundle not found after build")
@@ -119,15 +119,15 @@ def create_dmg():
 
     cmd = [
         "create-dmg",
-        "--volname", "EYESY Emulator",
+        "--volname", "Pysey",
         "--volicon", "assets/icon.icns" if os.path.exists("assets/icon.icns") else "",
         "--window-pos", "200", "120",
         "--window-size", "600", "400",
         "--icon-size", "100",
-        "--icon", "EYESY Emulator.app", "150", "190",
+        "--icon", "Pysey.app", "150", "190",
         "--app-drop-link", "450", "190",
-        "dist/EYESY Emulator.dmg",
-        "dist/EYESY Emulator.app"
+        "dist/Pysey.dmg",
+        "dist/Pysey.app"
     ]
 
     # Remove empty icon arg if no icon

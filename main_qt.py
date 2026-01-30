@@ -51,7 +51,7 @@ def is_packaged_app() -> bool:
 
 def get_user_modes_path() -> Path:
     """Get the default user-writable modes folder location."""
-    return Path.home() / "Documents" / "EYESY Modes"
+    return Path.home() / "Documents" / "Pysey Modes"
 
 
 def setup_user_modes_folder(bundled_modes: Path, user_modes: Path) -> bool:
@@ -87,11 +87,23 @@ def setup_user_modes_folder(bundled_modes: Path, user_modes: Path) -> bool:
 def get_user_data_path() -> Path:
     """Get path for user data (writable location for config, custom modes)."""
     if sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support" / "EYESY Emulator"
+        base = Path.home() / "Library" / "Application Support" / "Pysey"
     elif sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA", Path.home())) / "EYESY Emulator"
+        base = Path(os.environ.get("APPDATA", Path.home())) / "Pysey"
     else:
-        base = Path.home() / ".config" / "eyesy-emulator"
+        base = Path.home() / ".config" / "pysey"
+
+    # Migrate from old "EYESY Emulator" paths if they exist
+    old_config = base.parent / "EYESY Emulator" if sys.platform != "linux" else Path.home() / ".config" / "eyesy-emulator"
+    if old_config.exists() and not base.exists():
+        old_config.rename(base)
+        print(f"Migrated config from {old_config} to {base}")
+
+    old_modes = Path.home() / "Documents" / "EYESY Modes"
+    new_modes = Path.home() / "Documents" / "Pysey Modes"
+    if old_modes.exists() and not new_modes.exists():
+        old_modes.rename(new_modes)
+        print(f"Migrated modes from {old_modes} to {new_modes}")
 
     base.mkdir(parents=True, exist_ok=True)
     return base
@@ -542,7 +554,7 @@ def main() -> int:
             emulator.audio_manager.set_source(source)
             emulator.audio_manager.start()
 
-        print(f"EYESY Emulator (Qt) started")
+        print(f"Pysey started")
         print(f"  OS: {settings.os_version}")
         print(f"  Modes: {settings.modes_path}")
         print(f"  Audio: {emulator.audio_manager.source_name}")

@@ -1,5 +1,5 @@
 """
-py2app build script for EYESY Emulator.
+py2app build script for Pysey.
 
 Usage:
     python setup.py py2app
@@ -20,7 +20,7 @@ if sys.platform != 'darwin':
     sys.exit(1)
 
 APP = ['main_qt.py']
-APP_NAME = 'EYESY Emulator'
+APP_NAME = 'Pysey'
 
 # Find PortAudio library for sounddevice (needs to be included as framework)
 def find_portaudio():
@@ -103,17 +103,17 @@ OPTIONS = {
     'plist': {
         'CFBundleName': APP_NAME,
         'CFBundleDisplayName': APP_NAME,
-        'CFBundleIdentifier': 'com.eyesy.emulator',
+        'CFBundleIdentifier': 'cc.guerrilladigital.pysey',
         'CFBundleVersion': __version__,
         'CFBundleShortVersionString': __version__,
         'NSHumanReadableCopyright': '© 2026 Martin Defatte. Licensed under GPL v3.',
         'LSMinimumSystemVersion': '11.0',  # macOS Big Sur minimum (for Syphon Metal)
         'NSHighResolutionCapable': True,
-        'NSMicrophoneUsageDescription': 'EYESY Emulator needs microphone access for audio-reactive visuals.',
+        'NSMicrophoneUsageDescription': 'Pysey needs microphone access for audio-reactive visuals.',
         'LSApplicationCategoryType': 'public.app-category.music',
         'CFBundleDocumentTypes': [
             {
-                'CFBundleTypeName': 'EYESY Mode',
+                'CFBundleTypeName': 'Pysey Mode',
                 'CFBundleTypeRole': 'Viewer',
                 'LSItemContentTypes': ['public.python-script'],
             }

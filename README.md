@@ -1,6 +1,6 @@
-# EYESY™ Video Synthesizer Emulator
+# Pysey Video Synthesizer
 
-A macOS desktop application that emulates the [Critter & Guitari® EYESY](https://www.critterandguitari.com/eyesy) video synthesizer. Run official EYESY modes on your computer with audio-reactive visuals.
+A macOS desktop application for real-time, audio-reactive visuals. Pysey is compatible with EYESY™ and ETC visual modes by [Critter & Guitari®](https://www.critterandguitari.com/eyesy) — Python scripts that generate live visuals driven by audio input.
 
 ![Platform](https://img.shields.io/badge/platform-macOS-blue)
 ![Python](https://img.shields.io/badge/python-3.9+-green)
@@ -55,7 +55,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Run the Emulator
+### 2. Run Pysey
 
 ```bash
 # Activate virtual environment (if not already active)
@@ -79,7 +79,7 @@ python main_qt.py --list-devices
 
 ### 3. Install Stock Modes (First Run)
 
-On first launch, the emulator shows SMPTE color bars with a prompt to install modes. This recreates the out-of-box hardware experience:
+On first launch, Pysey shows SMPTE color bars with a prompt to install modes. This recreates the out-of-box hardware experience:
 
 1. **File > Install Stock Modes...** - Downloads all official Critter & Guitari modes for your current OS version
    - v3.1: ~108 modes from [EYESY_Modes_OSv3](https://github.com/critterandguitari/EYESY_Modes_OSv3)
@@ -132,7 +132,7 @@ pip install py2app
 python setup.py py2app
 
 # The app is created at:
-# dist/EYESY Emulator.app
+# dist/Pysey.app
 ```
 
 ### Option 2: PyInstaller (Cross-platform)
@@ -148,21 +148,21 @@ pip install pyinstaller
 python build_app.py
 
 # The app is created at:
-# dist/EYESY Emulator.app
+# dist/Pysey.app
 ```
 
 ### After Building
 
 ```bash
 # Test the built app
-open "dist/EYESY Emulator.app"
+open "dist/Pysey.app"
 
 # Install to Applications folder
-cp -r "dist/EYESY Emulator.app" /Applications/
+cp -r "dist/Pysey.app" /Applications/
 
 # Create distributable zip
 cd dist
-zip -r "EYESY-Emulator-macOS.zip" "EYESY Emulator.app"
+zip -r "Pysey-macOS.zip" "Pysey.app"
 ```
 
 ### First Launch (Gatekeeper)
@@ -175,7 +175,7 @@ Since the app isn't code-signed, users need to:
 ### First Launch (Modes Setup)
 
 On first launch, the packaged app automatically:
-1. Creates `~/Documents/EYESY Modes/`
+1. Creates `~/Documents/Pysey Modes/`
 2. Copies bundled modes (V2, V3, Custom, Scenes, System)
 3. Saves this path to config
 
@@ -439,7 +439,7 @@ python main_qt.py --test-signal noise  # White noise
 
 ### Using MIDI from Ableton Live (macOS)
 
-Route MIDI from Ableton Live to the emulator using the macOS IAC Driver (Inter-Application Communication).
+Route MIDI from Ableton Live to Pysey using the macOS IAC Driver (Inter-Application Communication).
 
 **Step 1: Enable IAC Driver**
 
@@ -459,9 +459,9 @@ Route MIDI from Ableton Live to the emulator using the macOS IAC Driver (Inter-A
 5. Optionally enable **Sync** for Output (sends tempo/transport)
 6. Create a MIDI track and set its **MIDI To** dropdown to **IAC Driver (Bus 1)**
 
-**Step 3: Configure EYESY Emulator**
+**Step 3: Configure Pysey**
 
-1. Launch the emulator: `python main_qt.py`
+1. Launch Pysey: `python main_qt.py`
 2. Go to **Controllers > MIDI Device** and select **IAC Driver Bus 1**
 3. Go to **Controllers > MIDI Channel** and select **Omni** (or match your Ableton track's channel)
 4. Press **Tab** to show the OSD - it should display your MIDI device name
@@ -476,9 +476,9 @@ Route MIDI from Ableton Live to the emulator using the macOS IAC Driver (Inter-A
 
 **Troubleshooting:**
 
-- If IAC Driver doesn't appear in the emulator, restart the app after enabling IAC in Audio MIDI Setup
+- If IAC Driver doesn't appear in Pysey, restart the app after enabling IAC in Audio MIDI Setup
 - Ensure Ableton's track output is set to IAC, not your audio interface
-- Check that the MIDI channel matches (or use Omni in the emulator)
+- Check that the MIDI channel matches (or use Omni in Pysey)
 
 ---
 
@@ -516,13 +516,13 @@ Press **Tab** to show the OSD — it displays Link status, peer count, and tempo
 
 - Link status persists across sessions (auto-re-enables on next launch if it was on)
 - Link works over WiFi or wired LAN — all devices must be on the same network
-- The emulator joins the Link session but does not set tempo — it follows the session tempo
+- Pysey joins the Link session but does not set tempo — it follows the session tempo
 
 ---
 
 ## Settings
 
-Settings are saved to: `~/Library/Application Support/EYESY Emulator/config.json`
+Settings are saved to: `~/Library/Application Support/Pysey/config.json`
 
 Includes:
 - Audio device and gain
@@ -541,8 +541,8 @@ Settings persist across sessions.
 
 | Data | Location |
 |------|----------|
-| **Config & settings** | `~/Library/Application Support/EYESY Emulator/config.json` |
-| **Mode registry** | `~/Library/Application Support/EYESY Emulator/mode_registry.json` |
+| **Config & settings** | `~/Library/Application Support/Pysey/config.json` |
+| **Mode registry** | `~/Library/Application Support/Pysey/mode_registry.json` |
 | **Downloaded modes** | Inside `modes/V2/` and `modes/V3/` (bundled with app or in your modes folder) |
 | **Custom modes** | `modes/Custom/V2/` and `modes/Custom/V3/` |
 | **Setlists** | `modes/Scenes/<setlist-name>/scenes.json` |
@@ -612,17 +612,17 @@ See the official manuals for full details: [OS v3 Manual](https://critterandguit
 
 ## Syphon Video Output
 
-Stream EYESY visuals to professional VJ applications via Syphon (macOS only).
+Stream Pysey visuals to professional VJ applications via Syphon (macOS only).
 
 ### Supported Apps
 
 | Application | How to Connect |
 |-------------|----------------|
-| **EBOsuite** | Add eSyphon device or eClip with Syphon input, select "EYESY Emulator" |
-| **VideoSync 2** | Add "External In" instrument, select "EYESY Emulator" Syphon source |
-| **Resolume** | Sources > Syphon > EYESY Emulator |
-| **VDMX** | Add Syphon source, select "EYESY Emulator" |
-| **MadMapper** | Add Syphon input, select "EYESY Emulator" |
+| **EBOsuite** | Add eSyphon device or eClip with Syphon input, select "Pysey" |
+| **VideoSync 2** | Add "External In" instrument, select "Pysey" Syphon source |
+| **Resolume** | Sources > Syphon > Pysey |
+| **VDMX** | Add Syphon source, select "Pysey" |
+| **MadMapper** | Add Syphon input, select "Pysey" |
 | **Simple Syphon Client** | Free test app - [download here](https://github.com/Syphon/Simple-Server/releases) |
 
 ### Setup
@@ -632,10 +632,10 @@ Stream EYESY visuals to professional VJ applications via Syphon (macOS only).
    pip install syphon-python
    ```
 
-2. Run the emulator and enable Syphon:
-   - **Video > Syphon Output > Enabled (EYESY Emulator)**
+2. Run Pysey and enable Syphon:
+   - **Video > Syphon Output > Enabled (Pysey)**
 
-3. In your VJ app, select "EYESY Emulator" as the Syphon source
+3. In your VJ app, select "Pysey" as the Syphon source
 
 ### Requirements
 
@@ -646,7 +646,7 @@ Stream EYESY visuals to professional VJ applications via Syphon (macOS only).
 ### Notes
 
 - The Syphon output sends the clean mode video without the OSD overlay
-- Resolution matches the emulator's current Video Resolution setting
+- Resolution matches Pysey's current Video Resolution setting
 - Syphon state persists across sessions (auto-enables on next launch if it was on)
 
 ---
@@ -671,7 +671,7 @@ Detailed guides are available in the `docs/` folder:
 1. Check console output for "Found X modes"
 2. Verify `modes/V2/` or `modes/V3/` folders exist and contain mode folders
 3. Each mode folder must have a `main.py` with a `draw()` function
-4. Check `~/Library/Application Support/EYESY Emulator/config.json` - the `modes_path` may be pointing to an invalid location
+4. Check `~/Library/Application Support/Pysey/config.json` - the `modes_path` may be pointing to an invalid location
 
 ### No audio input devices found
 

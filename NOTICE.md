@@ -2,7 +2,7 @@
 
 ## Critter & Guitari Attribution
 
-This project is an emulator for the **EYESY™ Video Synthesizer** by Critter & Guitari®.
+**Pysey Video Synthesizer** is compatible with the **EYESY™ Video Synthesizer** by Critter & Guitari®.
 
 - Hardware: https://www.critterandguitari.com/eyesy
 - Official Modes (v3): https://github.com/critterandguitari/EYESY_Modes_OSv3

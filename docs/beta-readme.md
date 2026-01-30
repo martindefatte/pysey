@@ -1,6 +1,6 @@
-# EYESY™ Emulator
+# Pysey Video Synthesizer
 
-A macOS desktop application that emulates the [Critter & Guitari® EYESY](https://www.critterandguitari.com/eyesy) video synthesizer — a hardware device that generates real-time, audio-reactive visuals. This app runs the same visual "modes" (Python scripts) on your Mac, driven by audio input from a microphone, audio interface, or system audio.
+A macOS desktop application for real-time, audio-reactive visuals. Pysey is compatible with EYESY™ and ETC visual modes by [Critter & Guitari®](https://www.critterandguitari.com/eyesy) — Python scripts that generate live visuals driven by audio input from a microphone, audio interface, or system audio.
 
 ## System Requirements
 
@@ -19,7 +19,7 @@ Since the app is not notarized with Apple, macOS will block it on first launch:
 
 ### First Launch (Modes)
 
-On first launch, the app creates a writable modes folder at `~/Documents/EYESY Modes/` and copies the bundled visual modes there.
+On first launch, the app creates a writable modes folder at `~/Documents/Pysey Modes/` and copies the bundled visual modes there.
 
 To install the full set of official modes:
 1. **File > Install Stock Modes...**
@@ -38,7 +38,7 @@ Go to **Audio > Audio Input Settings...** (Cmd+I) to select your audio input:
 
 The [EYESY](https://www.critterandguitari.com/eyesy) is a hardware video synthesizer by Critter & Guitari. It listens to audio and generates real-time visuals — think music visualizer you can perform with. It has 5 knobs that control visual parameters, and runs Python scripts called "modes" that define the visuals.
 
-This emulator faithfully recreates that experience on your Mac.
+Pysey faithfully recreates that experience on your Mac.
 
 ## Features
 
@@ -111,9 +111,9 @@ Sync visuals to the beat with Ableton Live or other Link-enabled apps:
 
 | Data | Location |
 |------|----------|
-| Modes & scenes | `~/Documents/EYESY Modes/` |
-| Settings | `~/Library/Application Support/EYESY Emulator/config.json` |
-| Screenshots | `~/Documents/EYESY Modes/grabs/` |
+| Modes & scenes | `~/Documents/Pysey Modes/` |
+| Settings | `~/Library/Application Support/Pysey/config.json` |
+| Screenshots | `~/Documents/Pysey Modes/grabs/` |
 
 ## Troubleshooting
 
@@ -129,7 +129,7 @@ Sync visuals to the beat with Ableton Live or other Link-enabled apps:
 
 ## Ableton Live Resources
 
-The included `ableton_live_resources` folder contains an Ableton Live project with pre-configured MIDI CC and Program Change mappings for controlling the emulator. Open it in Ableton Live and route MIDI to the emulator via the macOS IAC Driver.
+The included `ableton_live_resources` folder contains an Ableton Live project with pre-configured MIDI CC and Program Change mappings for controlling Pysey. Open it in Ableton Live and route MIDI to Pysey via the macOS IAC Driver.
 
 ## License
 

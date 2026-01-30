@@ -263,7 +263,7 @@ On macOS, you can route MIDI from any DAW to the emulator using the **IAC Driver
    - Set MIDI output to "IAC Driver (Bus 1)"
    - Enable Track output for notes/CC
 
-3. **Configure EYESY Emulator:**
+3. **Configure Pysey:**
    - Controllers > MIDI Device > "IAC Driver Bus 1"
    - Controllers > MIDI Channel > "Omni" (or match your DAW's channel)
 

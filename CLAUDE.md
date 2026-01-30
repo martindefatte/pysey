@@ -66,7 +66,7 @@ The following "think-like" skills are **strict constraints** for all work on thi
 
 ## Project Summary
 
-**EYESY Video Synthesizer Emulator** - A macOS desktop application that emulates the Critter & Guitari EYESY video synthesizer hardware. Runs official EYESY modes (pygame-based Python scripts) with audio-reactive visuals.
+**Pysey Video Synthesizer** - A macOS desktop application for real-time, audio-reactive visuals. Compatible with EYESY™ and ETC visual modes by Critter & Guitari. Runs official EYESY modes (pygame-based Python scripts) with audio-reactive visuals.
 
 **Primary entry point:** `main_qt.py` (Qt-based window with native menus)
 **Legacy entry point:** `main.py` (pygame fullscreen, less maintained)
@@ -87,8 +87,8 @@ The packaged app requires Apple Silicon (M1/M2/M3/M4/M5). Intel Macs are not cur
 
 ```bash
 # After python setup.py py2app:
-codesign --force --deep --sign - "dist/EYESY Emulator.app"
-codesign --verify --deep --strict "dist/EYESY Emulator.app"
+codesign --force --deep --sign - "dist/Pysey.app"
+codesign --verify --deep --strict "dist/Pysey.app"
 ```
 
 ### Full Build Command
@@ -97,7 +97,7 @@ codesign --verify --deep --strict "dist/EYESY Emulator.app"
 source venv/bin/activate
 rm -rf build dist
 python setup.py py2app
-codesign --force --deep --sign - "dist/EYESY Emulator.app"
+codesign --force --deep --sign - "dist/Pysey.app"
 
 # Copy extras to dist for inclusion
 cp -r ableton_live_resources dist/
@@ -105,11 +105,11 @@ cp docs/beta-readme.md dist/README.md
 
 # Create DMG (preserves code signatures - ZIP does NOT)
 cd dist
-hdiutil create -volname "EYESY Emulator" \
-  -srcfolder "EYESY Emulator.app" \
+hdiutil create -volname "Pysey" \
+  -srcfolder "Pysey.app" \
   -srcfolder "README.md" \
   -srcfolder "ableton_live_resources" \
-  -ov -format UDZO "EYESY Emulator 1.0.0.dmg"
+  -ov -format UDZO "Pysey 1.0.0.dmg"
 ```
 
 ### Distribution Status: BLOCKED on Code Signing
@@ -125,12 +125,12 @@ Even with DMG distribution, when users copy the app to /Applications, macOS quar
 
 **Temporary workaround** (for testing only):
 ```bash
-xattr -rd com.apple.quarantine "/Applications/EYESY Emulator.app"
+xattr -rd com.apple.quarantine "/Applications/Pysey.app"
 ```
 
 **Pending tasks:**
 - [ ] Get Apple Developer account
-- [ ] Choose final app name (currently "EYESY Emulator")
+- [x] Choose final app name (Pysey)
 - [x] Create app icon (added 2026-01-30, see `docs/app-icon.md`)
 - [ ] Sign with Developer ID and notarize
 
@@ -143,7 +143,7 @@ Ad-hoc code signatures don't survive zip extraction due to macOS quarantine hand
 ### Distribution Contents
 
 The final DMG should include:
-- `EYESY Emulator.app` - The signed application
+- `Pysey.app` - The signed application
 - `README.md` - Beta tester documentation
 - `ableton_live_resources/` - Ableton Live project with CC/PC test patterns
 
@@ -261,7 +261,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
   - Empty state prompt guides first-time users when no modes are loaded
 - Mode browser and GitHub downloader for official C&G modes (including subdirectories)
 - Patchstorage browser for community-contributed modes (auto-detects OS version)
-- Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
+- Settings persistence to `~/Library/Application Support/Pysey/config.json`
   - Knob positions, window size, MIDI device/channel, trigger source, Link status
 - Ableton Link tempo sync
 - Python 2 to Python 3 automatic conversion for official v2 modes
@@ -283,7 +283,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - **Syphon Video Output** - Stream to VJ apps (EBOsuite, VideoSync 2, Resolume, VDMX, MadMapper)
   - Menu: Video > Syphon Output > Enabled
   - Requires: `pip install syphon-python` (macOS 11+ only, MIT licensed)
-  - Server name: "EYESY Emulator" (visible in all Syphon clients)
+  - Server name: "Pysey" (visible in all Syphon clients)
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -378,7 +378,7 @@ Connect to real EYESY hardware to push scenes and modes directly from the emulat
 
 ### Credentials
 
-Stored in `~/Library/Application Support/EYESY Emulator/config.json`:
+Stored in `~/Library/Application Support/Pysey/config.json`:
 ```json
 {
     "hardware": {
@@ -467,7 +467,7 @@ Tracks mode sources and content fingerprints for smart reconciliation.
 
 ### Storage
 
-- **User registry**: `~/Library/Application Support/EYESY Emulator/mode_registry.json`
+- **User registry**: `~/Library/Application Support/Pysey/mode_registry.json`
 - **Bundled DB**: `assets/official_modes_db.json` (173 official C&G mode hashes, shipped with app)
 
 ### Data Model
@@ -691,7 +691,7 @@ main_qt.py
 | Native resolution | 1280x720 | `PygameWidget.NATIVE_WIDTH/HEIGHT` |
 | Aspect ratio | 16:9 | `PygameWidget.ASPECT_RATIO` |
 | Frame rate | 30 FPS | `EYESY_FPS` in `config/settings.py` |
-| Minimum window | 640x390 | `EyesyMainWindow.setMinimumSize()` |
+| Minimum window | 640x390 | `PyseyMainWindow.setMinimumSize()` |
 
 ### Data Flow
 ```
@@ -772,7 +772,7 @@ Stored in config.json under `controller.link_enabled`. Auto-restores on startup 
 
 ## Settings
 
-**User config location:** `~/Library/Application Support/EYESY Emulator/config.json`
+**User config location:** `~/Library/Application Support/Pysey/config.json`
 
 ```json
 {
@@ -865,7 +865,7 @@ Help overlay (`?` key) now shows automatically on the very first app launch, the
 - `config/settings.py` — Added `help_shown_on_first_run` to DEFAULT_CONFIG and property accessors
 - `ui/qt_window.py` — Added first-run check in `start()` method
 
-**To test:** Delete `~/Library/Application Support/EYESY Emulator/config.json`, launch app — help overlay should appear. Quit, relaunch — it should not.
+**To test:** Delete `~/Library/Application Support/Pysey/config.json`, launch app — help overlay should appear. Quit, relaunch — it should not.
 
 ### About Window Icon
 
@@ -876,7 +876,7 @@ Added 128x128 app icon to the top of the About dialog (`ui/qt_window.py:AboutDia
 Rebuilt the app with all changes:
 - App icon now appears in Dock and Finder
 - DMG includes: signed app, README, Ableton Live resources
-- Output: `dist/EYESY Emulator 1.0.0.dmg` (161MB)
+- Output: `dist/Pysey 1.0.0.dmg` (161MB)
 - Distribution still blocked on Apple Developer account (ad-hoc signing only)
 
 ### EYESY Hardware Flashing (from prior session, not yet documented)
@@ -905,7 +905,7 @@ Added "Flashing EYESY Hardware" section to README.md with:
 ### Pending Tasks (Updated)
 
 - [ ] Get Apple Developer account ($99/year)
-- [ ] Choose final app name (currently "EYESY Emulator")
+- [x] Choose final app name (Pysey)
 - [x] Create app icon (see `docs/app-icon.md`)
 - [ ] Sign with Developer ID and notarize
 - [ ] Test first-run help overlay in packaged app
@@ -921,7 +921,7 @@ Complete packaging of the application as a distributable macOS `.app` bundle.
 Added standard macOS About window accessible from the application menu.
 
 **Content:**
-- App name: EYESY Emulator
+- App name: Pysey
 - Version: 1.0.0 (centralized in `version.py`)
 - Author: Martin Defatte
 - Website: guerrilladigital.cc (with UTM tracking)
@@ -938,7 +938,7 @@ Added standard macOS About window accessible from the application menu.
 Successfully built and tested standalone macOS app bundle.
 
 **Build command:** `python setup.py py2app`
-**Output:** `dist/EYESY Emulator.app` (350MB), `dist/EYESY Emulator 1.0.0.zip` (120MB)
+**Output:** `dist/Pysey.app` (350MB), `dist/Pysey 1.0.0.zip` (120MB)
 
 **Key fixes:**
 - Added `get_asset_path()` helper for font/asset loading in packaged app
@@ -949,7 +949,7 @@ Successfully built and tested standalone macOS app bundle.
 
 On first launch, packaged app automatically:
 1. Detects it's running from app bundle
-2. Creates `~/Documents/EYESY Modes/`
+2. Creates `~/Documents/Pysey Modes/`
 3. Copies bundled modes (V2/, V3/, Custom/, Scenes/, System/)
 4. Updates config to use user-writable location
 5. Future downloads go to user's folder (not read-only app bundle)
@@ -970,9 +970,9 @@ Added **File > Set Modes Folder...** for users to change modes location via UI.
 
 | Data | Location |
 |------|----------|
-| App settings | `~/Library/Application Support/EYESY Emulator/config.json` |
-| Mode registry | `~/Library/Application Support/EYESY Emulator/mode_registry.json` |
-| Modes, scenes, palettes | `~/Documents/EYESY Modes/` (packaged) or `./modes/` (dev) |
+| App settings | `~/Library/Application Support/Pysey/config.json` |
+| Mode registry | `~/Library/Application Support/Pysey/mode_registry.json` |
+| Modes, scenes, palettes | `~/Documents/Pysey Modes/` (packaged) or `./modes/` (dev) |
 
 ### Files Modified
 
@@ -991,13 +991,13 @@ Added **File > Set Modes Folder...** for users to change modes location via UI.
 ```bash
 source venv/bin/activate
 python setup.py py2app
-cd dist && zip -r "EYESY Emulator 1.0.0.zip" "EYESY Emulator.app"
+cd dist && zip -r "Pysey 1.0.0.zip" "Pysey.app"
 ```
 
 **For users (unsigned app):**
 1. Extract zip
 2. Right-click app → Open (Gatekeeper bypass)
-3. First launch copies modes to `~/Documents/EYESY Modes/`
+3. First launch copies modes to `~/Documents/Pysey Modes/`
 
 ---
 
@@ -1064,7 +1064,7 @@ Added Syphon video output to stream visuals to professional VJ applications like
 
 **Features:**
 - Menu: **Video > Syphon Output > Enabled**
-- Server name: "EYESY Emulator" (visible in all Syphon clients)
+- Server name: "Pysey" (visible in all Syphon clients)
 - Sends clean mode output (without OSD overlay)
 - Automatic texture recreation on resolution change
 - Settings persistence (auto-restores on startup)
@@ -1091,11 +1091,11 @@ Added Syphon video output to stream visuals to professional VJ applications like
 
 | App | How to Connect |
 |-----|----------------|
-| **EBOsuite** | Add eSyphon device or eClip with Syphon input, select "EYESY Emulator" |
-| **VideoSync 2** | Add "External In" instrument, select "EYESY Emulator" Syphon source |
-| **Resolume** | Sources > Syphon > EYESY Emulator |
-| **VDMX** | Add Syphon source, select "EYESY Emulator" |
-| **MadMapper** | Add Syphon input, select "EYESY Emulator" |
+| **EBOsuite** | Add eSyphon device or eClip with Syphon input, select "Pysey" |
+| **VideoSync 2** | Add "External In" instrument, select "Pysey" Syphon source |
+| **Resolume** | Sources > Syphon > Pysey |
+| **VDMX** | Add Syphon source, select "Pysey" |
+| **MadMapper** | Add Syphon input, select "Pysey" |
 
 ### Syphon Disable Crash Fix
 
@@ -1783,7 +1783,7 @@ Fixed selection highlight not covering full text when setlist names wrap to mult
 
 ### SMPTE Color Bars Fallback Display
 
-Replaced the plain "EYESY Emulator - Press Cmd+B for modes" text on blue background with classic SMPTE color bars test pattern when no mode is loaded or mode has error.
+Replaced the plain "Pysey - Press Cmd+B for modes" text on blue background with classic SMPTE color bars test pattern when no mode is loaded or mode has error.
 
 **Pattern drawn with pygame (no external assets):**
 - Top section (67%): 7 main color bars - Gray, Yellow, Cyan, Green, Magenta, Red, Blue
@@ -2451,7 +2451,7 @@ python main_qt.py --test-signal pulse  # Rhythmic pulse
 ## Resume Checklist for New Sessions
 
 1. Read this file first
-2. Check `~/Library/Application Support/EYESY Emulator/config.json` for current settings
+2. Check `~/Library/Application Support/Pysey/config.json` for current settings
 3. Run `python main_qt.py --test-signal sine` to verify app works
 4. Check console output for "Found X modes" to verify mode loading
 5. If modes not found, check `modes_path` in user config points to valid location with V2/V3 folders

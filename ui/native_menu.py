@@ -1,7 +1,7 @@
 """Native macOS menu bar using PyObjC.
 
 Creates native Cocoa NSMenu items that integrate with pygame's SDL menu bar,
-providing DAW-level menu access for the EYESY Emulator.
+providing DAW-level menu access for Pysey.
 """
 import sys
 from typing import Callable, Dict, List, Optional, Any

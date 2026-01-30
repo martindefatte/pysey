@@ -6,7 +6,7 @@ The emulator supports multiple video resolutions for development flexibility.
 
 ## Overview
 
-While real EYESY hardware has a fixed resolution (v2) or limited options (v3), the emulator offers configurable resolution for:
+While real EYESY hardware has a fixed resolution (v2) or limited options (v3), Pysey offers configurable resolution for:
 
 - Testing mode performance at different resolutions
 - Matching external display requirements
@@ -33,7 +33,7 @@ While real EYESY hardware has a fixed resolution (v2) or limited options (v3), t
 
 ### Window Scaling
 
-The emulator window always maintains the correct aspect ratio:
+The Pysey window always maintains the correct aspect ratio:
 - Resolution sets the **native render size**
 - Window can be resized independently
 - Content is scaled to fit the window
@@ -59,14 +59,14 @@ The selected resolution persists across:
 - App restarts
 - OS version switches (v2 ↔ v3)
 
-Stored in: `~/Library/Application Support/EYESY Emulator/config.json`
+Stored in: `~/Library/Application Support/Pysey/config.json`
 
 ---
 
 ## Hardware Comparison
 
-| Feature | EYESY v2 Hardware | EYESY v3 Hardware | Emulator |
-|---------|-------------------|-------------------|----------|
+| Feature | EYESY v2 Hardware | EYESY v3 Hardware | Pysey |
+|---------|-------------------|-------------------|-------|
 | Resolution | Fixed 1280x720 | 5 options via menu | 5 options |
 | Change method | N/A | On-device menu | View menu |
 

@@ -10,7 +10,7 @@
       "Bash(pip install:*)",
       "Bash(python build_app.py:*)",
       "Bash(open:*)",
-      "Bash(\"dist/EYESY Emulator.app/Contents/MacOS/EYESY Emulator\")",
+      "Bash(\"dist/Pysey.app/Contents/MacOS/Pysey\")",
       "Bash(pkill:*)",
       "Bash(kill:*)",
       "Bash(pip3 install:*)",

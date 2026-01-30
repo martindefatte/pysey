@@ -436,7 +436,7 @@ class Emulator:
 
         # Draw some basic info
         font = pygame.font.SysFont("monospace", 24)
-        text = font.render("EYESY Emulator", True, (100, 100, 150))
+        text = font.render("Pysey", True, (100, 100, 150))
         x = (self.screen_manager.width - text.get_width()) // 2
         y = self.screen_manager.height // 2 - 50
         surface.blit(text, (x, y))
