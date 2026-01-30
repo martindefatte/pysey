@@ -150,7 +150,7 @@ OPTIONS = {
         'jupyter',
         'notebook',
     ],
-    'iconfile': None,  # TODO: Add app icon
+    'iconfile': 'assets/AppIcon.icns',
     'resources': [],
     'frameworks': [PORTAUDIO_PATH] if PORTAUDIO_PATH else [],
 }
