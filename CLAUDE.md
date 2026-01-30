@@ -666,6 +666,51 @@ Qt paints pygame surface to window
 
 ---
 
+## Ableton Link
+
+### Overview
+
+Ableton Link tempo sync is fully implemented as an optional feature. Requires `aalink` library (`pip install aalink`). Gracefully degrades if not installed.
+
+### Key Files
+
+| File | Purpose | Key Lines |
+|------|---------|-----------|
+| `sync/link_manager.py` | Core LinkManager class, LinkState dataclass | 67-89 (init), 175-220 (update), 328-366 (properties) |
+| `sync/__init__.py` | Exports LinkManager, LINK_AVAILABLE flag | |
+| `ui/qt_window.py` | Menu item, toggle, frame update, OSD display, beat triggering | 3714-3718 (menu), 5100-5139 (toggle), 5433-5451 (frame update), 5840-5855 (OSD) |
+| `config/settings.py` | `link_enabled` setting (default: false) | 32, 262-268 |
+
+### Features Implemented
+
+| Feature | Status |
+|---------|--------|
+| Tempo sync (read session BPM) | Done |
+| Beat position tracking | Done |
+| Phase info (0-1 within beat) | Done |
+| Bar phase (0-1 within quantum) | Done |
+| Peer count monitoring | Done |
+| Transport control (start/stop) | Done |
+| Beat-triggered visuals | Done — fires `trigger = True` once per integer beat change |
+| Tempo/peers/start-stop callbacks | Implemented in LinkManager but not wired to UI |
+
+### Menu Path
+
+**Controllers > Enable Ableton Link** (checkable menu item)
+
+### Settings Persistence
+
+Stored in config.json under `controller.link_enabled`. Auto-restores on startup (`qt_window.py:6085-6089`).
+
+### Optional Dependency Handling
+
+`aalink` is imported with try/except in `sync/link_manager.py:25-31`. If missing:
+- `LINK_AVAILABLE = False`
+- Menu item shows informational dialog with install instructions
+- No errors or crashes
+
+---
+
 ## Settings
 
 **User config location:** `~/Library/Application Support/EYESY Emulator/config.json`

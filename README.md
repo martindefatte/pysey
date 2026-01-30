@@ -482,6 +482,50 @@ Route MIDI from Ableton Live to the emulator using the macOS IAC Driver (Inter-A
 
 ---
 
+## Ableton Link
+
+[Ableton Link](https://www.ableton.com/en/link/) is a protocol for synchronizing tempo across devices and applications on the same network. Over 300 apps support Link, including Ableton Live, Reason, Traktor, and many iOS music apps.
+
+### What Link Does in This App
+
+- **Tempo display** — OSD shows the shared Link tempo (e.g., "Tempo: 120.0 BPM")
+- **Beat-synced triggers** — When trigger source is set to "Ableton Link", a trigger fires once per beat, synced to the Link session. Modes react to `eyesy.trig` / `etc.trigger` on each beat.
+- **Peer count** — OSD shows how many Link-enabled apps are connected (e.g., "LINK: Yes (2 peers)")
+
+### Setup
+
+1. Install the `aalink` library (optional dependency):
+   ```bash
+   pip install aalink
+   ```
+
+2. Enable Link in the emulator:
+   - **Controllers > Enable Ableton Link**
+
+3. In Ableton Live (or another Link-enabled app):
+   - Open **Preferences > Link, Tempo & MIDI**
+   - Enable **Link**
+   - Both apps should discover each other automatically on the same network
+
+### Using Link Triggers
+
+To sync visuals to the beat:
+
+1. **Controllers > Trigger Source > Ableton Link**
+2. Start playback in your Link-enabled app
+3. Modes that respond to triggers will fire once per beat
+
+Press **Tab** to show the OSD — it displays Link status, peer count, and tempo.
+
+### Notes
+
+- Link is an **optional dependency**. If `aalink` is not installed, the menu item shows an install prompt
+- Link status persists across sessions (auto-re-enables on next launch if it was on)
+- Link works over WiFi or wired LAN — all devices must be on the same network
+- The emulator joins the Link session but does not set tempo — it follows the session tempo
+
+---
+
 ## Settings
 
 Settings are saved to: `~/Library/Application Support/EYESY Emulator/config.json`
@@ -677,7 +721,7 @@ To enable tempo sync with Ableton Live and other Link-enabled apps:
 pip install aalink
 ```
 
-Once installed, enable Link from the app menu: **Audio → Ableton Link → Enable**
+Once installed, enable Link from the app menu: **Controllers > Enable Ableton Link**
 
 ---
 
