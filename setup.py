@@ -106,6 +106,7 @@ OPTIONS = {
         'CFBundleIdentifier': 'com.eyesy.emulator',
         'CFBundleVersion': __version__,
         'CFBundleShortVersionString': __version__,
+        'NSHumanReadableCopyright': '© 2026 Martin Defatte. Licensed under GPL v3.',
         'LSMinimumSystemVersion': '11.0',  # macOS Big Sur minimum (for Syphon Metal)
         'NSHighResolutionCapable': True,
         'NSMicrophoneUsageDescription': 'EYESY Emulator needs microphone access for audio-reactive visuals.',

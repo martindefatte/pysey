@@ -147,39 +147,97 @@ The final DMG should include:
 - `README.md` - Beta tester documentation
 - `ableton_live_resources/` - Ableton Live project with CC/PC test patterns
 
+### Architecture Decision: ARM64 Only (Apple Silicon)
+
+**Decision (2026-01-30):** Stay ARM64-only. Do not build universal binaries.
+
+**Rationale:**
+- macOS 27 (2026) drops Intel support entirely; Rosetta 2 removal begins 2027
+- Target audience (musicians, visual artists with EYESY hardware) skews toward current hardware
+- Simpler build environment (Homebrew Python works, no special setup)
+- Smaller app bundle (single architecture)
+- Apple Silicon represents ~60%+ of active Macs as of late 2025
+
+**Finder shows "Application (Universal)":** This is cosmetic. py2app creates a universal Mach-O launcher stub regardless of package architecture. The bundled Python packages are ARM64-only, so the app crashes on Intel at runtime. This cannot be changed without patching py2app's stub generation. It's a non-issue.
+
+**Reversible:** The codebase has zero architecture-specific code. To go universal later: install python.org universal2 Python → recreate venv → reinstall deps → rebuild. See `docs/building.md:122-150`.
+
 ---
 
-## Licensing (Pre-Distribution Decision Required)
+## Licensing (Audited 2026-01-30)
 
 **Current License:** GPL v3 (required by PyQt6 dependency)
 
 **Files:**
-- `LICENSE` - GPL v3 license text
-- `THIRD-PARTY-LICENSES.md` - All dependency licenses
-- `NOTICE.md` - Critter & Guitari and other attributions
+- `LICENSE` — GPL v3 license text
+- `THIRD-PARTY-LICENSES.md` — All dependency and content licenses
+- `NOTICE.md` — Critter & Guitari and other attributions
 
-**Decision Needed Before Commercial Distribution:**
+### Full Dependency License Audit
 
-| Option | Can Sell? | Keep Source Private? | Effort |
-|--------|-----------|---------------------|--------|
-| **GPL v3** (current) | Yes | No (must share source) | None |
-| **PySide6 + MIT** | Yes | Yes | Medium |
-| **PyQt6 Commercial** | Yes | Yes | ~$550/year |
+| Package | License | GPL Blocker? | Notes |
+|---------|---------|:---:|-------|
+| **PyQt6** | GPL-3.0 | **Yes** | Forces entire project to GPL-3.0 |
+| **aalink** | GPL-3.0 | **Yes** | Optional, commented out in requirements.txt |
+| pygame | LGPL-2.1 | No | Share changes to pygame itself only |
+| paramiko | LGPL-2.1 | No | Share changes to paramiko itself only |
+| numpy | BSD-3-Clause | No | Include copyright notice |
+| sounddevice | MIT | No | Include copyright notice |
+| mido | MIT | No | Include copyright notice |
+| python-rtmidi | MIT | No | Include copyright notice |
+| pyobjc-framework-Cocoa | MIT | No | Include copyright notice |
+| syphon-python | MIT | No | Include copyright notice |
+| JetBrains Mono | OFL-1.1 | No | Can bundle; can't sell font standalone |
 
-**PyQt6 → PySide6 Migration Notes:**
-- Change all `from PyQt6` to `from PySide6`
-- Signal syntax slightly different
-- Estimate: 2-4 hours of work
+### EYESY Content Licenses
 
-**License Quick Reference:**
+| Content | License | Source |
+|---------|---------|--------|
+| EYESY OS firmware (palette defs) | BSD 3-Clause | https://github.com/critterandguitari/EYESY_OS |
+| EYESY Modes v3 (official) | BSD 2-Clause | https://github.com/critterandguitari/EYESY_Modes_OSv3 |
+| **EYESY Modes v2 (official)** | **No license declared** | https://github.com/critterandguitari/EYESY_Modes_Pygame |
 
-| License | Commercial? | Keep Private? | Must Include |
-|---------|-------------|---------------|--------------|
-| MIT | Yes | Yes | Copyright + license |
-| BSD-3 | Yes | Yes | Copyright + license |
-| Apache-2.0 | Yes | Yes | Copyright + license + NOTICE |
-| LGPL | Yes | Yes (dynamic link) | License text |
-| GPL | Yes | No (copyleft) | Full source code |
+**v2 Modes Warning:** The EYESY_Modes_Pygame repo has no LICENSE file. Under copyright law, no license = All Rights Reserved. The app downloads v2 modes at runtime from C&G's GitHub (user-initiated `git clone`), which avoids bundling, but redistribution rights are ambiguous. Contact C&G for clarification before bundling v2 modes in a distributed app.
+
+### Ableton Link Is GPL v2+ (Dual-Licensed)
+
+The Ableton Link C++ SDK (https://github.com/Ableton/link) is dual-licensed:
+- **GPL v2+** for open source use
+- **Proprietary license** available by contacting `link-devs@ableton.com`
+
+Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) inherits GPL because they statically link to the SDK. **There is no non-GPL Python Link library.** The only path to non-GPL Link support is obtaining a proprietary license from Ableton.
+
+`aalink` project: Created by Artem Popov (https://github.com/artfwo), solo developer, 24 GitHub stars, ~1,465 weekly PyPI downloads. Latest release v0.0.7 (Nov 2024).
+
+### Path to Closed-Source Commercial Distribution
+
+| Step | What | Effort |
+|------|------|--------|
+| 1. Migrate PyQt6 → PySide6 | LGPL-3.0, allows closed source | Low (see below) |
+| 2. Exclude aalink | Already optional/commented out | None |
+| 3. Ableton Link license | Contact `link-devs@ableton.com` for proprietary license | Unknown (Ableton's decision) |
+| 4. v2 modes | Contact C&G for redistribution rights, or download-only at runtime | Unknown |
+
+### PyQt6 → PySide6 Migration (Low Effort)
+
+**8 files, ~59 line changes, no logic changes.**
+
+| Change | Count | Method |
+|--------|-------|--------|
+| `from PyQt6` → `from PySide6` | 31 imports across 8 files | Find/replace |
+| `pyqtSignal` → `Signal` | 28 signal definitions | Find/replace |
+| Enum patterns (60+ uses) | No change needed | PySide6 backward compatible |
+| `exec()` calls (15 uses) | No change needed | Same in PySide6 |
+| sip / pyqtSlot / pyqtProperty | Not used in codebase | Nothing to change |
+
+**Files:** `ui/qt_window.py`, `ui/patchstorage_browser.py`, `ui/github_browser.py`, `ui/palette_manager.py`, `ui/palette_editor.py`, `ui/hardware_import_dialog.py`, `ui/sync_official_db_dialog.py`, `ui/setlist_manager.py`
+
+### What GPL-3.0 Actually Requires (Current State)
+
+- You CAN sell GPL software commercially
+- You must provide source code to binary recipients (customers), not the general public
+- Recipients can redistribute your source and binaries freely
+- In practice: once one customer has the source, it can become public
 
 ---
 
