@@ -3461,7 +3461,7 @@ class PyseyMainWindow(QMainWindow):
             from sync import LinkManager, LINK_AVAILABLE
             if LINK_AVAILABLE:
                 self._link_manager = LinkManager()
-        except ImportError:
+        except Exception:
             pass
 
         # Link status (updated from link_manager)
@@ -7474,6 +7474,11 @@ class PyseyMainWindow(QMainWindow):
         # threads are still running, causing a race condition crash.
         # Just disable the flag so no more frames are sent.
         self._syphon_enabled = False
+
+        # Disable Ableton Link to stop the asyncio event loop thread
+        if self._link_manager and self._link_enabled:
+            self._link_manager.disable()
+            self._link_enabled = False
 
         self.stop()
         self.emulator.audio_manager.stop()

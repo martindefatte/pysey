@@ -93,7 +93,10 @@ codesign --verify --deep --strict "dist/Pysey.app"
 
 ### Full Build Command
 
+**CRITICAL: Always run from the project root directory** (`/Users/martindefatte/Claude/eyesy-synth-v2-emulator`), never from `dist/` or any subdirectory. py2app caches compiled `.pyc` files in `build/` — if you don't delete `build/`, the app will contain stale code and your changes won't appear. The `rm -rf build dist` step is mandatory, not optional.
+
 ```bash
+cd /Users/martindefatte/Claude/eyesy-synth-v2-emulator
 source venv/bin/activate
 rm -rf build dist
 python setup.py py2app
@@ -767,6 +770,10 @@ Stored in config.json under `controller.link_enabled`. Auto-restores on startup 
 - `LINK_AVAILABLE = False`
 - Menu item shows informational dialog
 - No errors or crashes
+
+### Troubleshooting
+
+If Link shows 0 peers after a fresh install, the fix is: **System Settings > Privacy & Security > Local Network** — toggle Pysey off then back on to reset the cached permission.
 
 ---
 

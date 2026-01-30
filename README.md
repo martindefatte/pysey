@@ -518,6 +518,8 @@ Press **Tab** to show the OSD — it displays Link status, peer count, and tempo
 - Link works over WiFi or wired LAN — all devices must be on the same network
 - Pysey joins the Link session but does not set tempo — it follows the session tempo
 
+**Troubleshooting:** If Link shows 0 peers after a fresh install, go to **System Settings > Privacy & Security > Local Network** and toggle Pysey off then back on to reset the cached permission.
+
 ---
 
 ## Settings
