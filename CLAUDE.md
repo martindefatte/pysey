@@ -178,7 +178,7 @@ The final DMG should include:
 | Package | License | GPL Blocker? | Notes |
 |---------|---------|:---:|-------|
 | **PyQt6** | GPL-3.0 | **Yes** | Forces entire project to GPL-3.0 |
-| **aalink** | GPL-3.0 | **Yes** | Optional, commented out in requirements.txt |
+| **aalink** | GPL-3.0 | **Yes** | Bundled dependency |
 | pygame | LGPL-2.1 | No | Share changes to pygame itself only |
 | paramiko | LGPL-2.1 | No | Share changes to paramiko itself only |
 | numpy | BSD-3-Clause | No | Include copyright notice |
@@ -214,7 +214,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 | Step | What | Effort |
 |------|------|--------|
 | 1. Migrate PyQt6 → PySide6 | LGPL-3.0, allows closed source | Low (see below) |
-| 2. Exclude aalink | Already optional/commented out | None |
+| 2. Remove aalink | Currently bundled, would need to remove | Low |
 | 3. Ableton Link license | Contact `link-devs@ableton.com` for proprietary license | Unknown (Ableton's decision) |
 | 4. v2 modes | Contact C&G for redistribution rights, or download-only at runtime | Unknown |
 
@@ -263,7 +263,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - Patchstorage browser for community-contributed modes (auto-detects OS version)
 - Settings persistence to `~/Library/Application Support/EYESY Emulator/config.json`
   - Knob positions, window size, MIDI device/channel, trigger source, Link status
-- Ableton Link tempo sync (requires `aalink` library)
+- Ableton Link tempo sync
 - Python 2 to Python 3 automatic conversion for official v2 modes
 - OSD overlay (Tab key) with MIDI device, knob values, and MIDI note visualization
 - Help overlay (? key) with keyboard shortcuts reference
@@ -287,7 +287,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
-- Ableton Link tempo sync (fully implemented, optional — requires `pip install aalink`, see README and Ableton Link section below)
+- Ableton Link tempo sync (fully implemented, bundled)
 
 ### Hardware Connection Status
 - **v2 hardware** - Fully working (SSH enabled by default on device)
@@ -729,7 +729,7 @@ Qt paints pygame surface to window
 
 ### Overview
 
-Ableton Link tempo sync is fully implemented as an optional feature. Requires `aalink` library (`pip install aalink`). Gracefully degrades if not installed.
+Ableton Link tempo sync is fully implemented and bundled with the application. Gracefully degrades if aalink fails to load.
 
 ### Key Files
 
@@ -761,11 +761,11 @@ Ableton Link tempo sync is fully implemented as an optional feature. Requires `a
 
 Stored in config.json under `controller.link_enabled`. Auto-restores on startup (`qt_window.py:6085-6089`).
 
-### Optional Dependency Handling
+### Dependency Handling
 
-`aalink` is imported with try/except in `sync/link_manager.py:25-31`. If missing:
+`aalink` is imported with try/except in `sync/link_manager.py:25-31`. If it fails to load:
 - `LINK_AVAILABLE = False`
-- Menu item shows informational dialog with install instructions
+- Menu item shows informational dialog
 - No errors or crashes
 
 ---

@@ -163,6 +163,13 @@ try:
 except ImportError:
     print("Note: syphon-python not installed, Syphon output will not be available in built app")
 
+# Try to include aalink if available (Ableton Link support)
+try:
+    import aalink
+    OPTIONS['packages'].append('aalink')
+except ImportError:
+    print("Note: aalink not installed, Ableton Link will not be available in built app")
+
 setup(
     name=APP_NAME,
     app=APP,

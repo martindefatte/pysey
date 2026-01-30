@@ -11,10 +11,7 @@ This module provides Link integration for the EYESY emulator, enabling:
 
 Dependencies:
     aalink - Python bindings for Ableton Link
-    Install with: pip install aalink
-
-Note: aalink requires the Ableton Link SDK to be installed on the system.
-On macOS, you may need to install it via Homebrew or build from source.
+    Bundled with the application.
 """
 import asyncio
 import threading
@@ -110,7 +107,7 @@ class LinkManager:
             True if Link was successfully enabled
         """
         if not LINK_AVAILABLE:
-            print("Ableton Link not available. Install aalink: pip install aalink")
+            print("Ableton Link not available: aalink library could not be loaded")
             return False
 
         if self._enabled:

@@ -5114,8 +5114,8 @@ class EyesyMainWindow(QMainWindow):
                 if not LINK_AVAILABLE:
                     QMessageBox.information(
                         self, "Ableton Link",
-                        "Ableton Link requires the 'aalink' library.\n"
-                        "Install with: pip install aalink"
+                        "Ableton Link is not available.\n\n"
+                        "The 'aalink' library could not be loaded."
                     )
                     self._link_action.setChecked(False)
                     return
@@ -5123,8 +5123,8 @@ class EyesyMainWindow(QMainWindow):
             except ImportError:
                 QMessageBox.information(
                     self, "Ableton Link",
-                    "Ableton Link requires the 'aalink' library.\n"
-                    "Install with: pip install aalink"
+                    "Ableton Link is not available.\n\n"
+                    "The 'aalink' library could not be loaded."
                 )
                 self._link_action.setChecked(False)
                 return
@@ -5167,8 +5167,8 @@ class EyesyMainWindow(QMainWindow):
         if not SYPHON_AVAILABLE:
             QMessageBox.warning(
                 self, "Syphon Unavailable",
-                "Syphon requires macOS 11+ and the syphon-python library.\n\n"
-                "Install with: pip install syphon-python"
+                "Syphon is not available.\n\n"
+                "The syphon-python library could not be loaded."
             )
             return
 

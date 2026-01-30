@@ -111,8 +111,6 @@ When enabled:
 - Tempo shown in OSD
 - Works across devices on the same network
 
-**Requires:** `pip install aalink`
-
 ---
 
 ## Hardware Matching

@@ -494,15 +494,10 @@ Route MIDI from Ableton Live to the emulator using the macOS IAC Driver (Inter-A
 
 ### Setup
 
-1. Install the `aalink` library (optional dependency):
-   ```bash
-   pip install aalink
-   ```
-
-2. Enable Link in the emulator:
+1. Enable Link in the emulator:
    - **Controllers > Enable Ableton Link**
 
-3. In Ableton Live (or another Link-enabled app):
+2. In Ableton Live (or another Link-enabled app):
    - Open **Preferences > Link, Tempo & MIDI**
    - Enable **Link**
    - Both apps should discover each other automatically on the same network
@@ -519,7 +514,6 @@ Press **Tab** to show the OSD — it displays Link status, peer count, and tempo
 
 ### Notes
 
-- Link is an **optional dependency**. If `aalink` is not installed, the menu item shows an install prompt
 - Link status persists across sessions (auto-re-enables on next launch if it was on)
 - Link works over WiFi or wired LAN — all devices must be on the same network
 - The emulator joins the Link session but does not set tempo — it follows the session tempo
@@ -713,15 +707,11 @@ mido>=1.3.0             # MIDI input
 python-rtmidi>=1.5.0    # MIDI backend
 ```
 
-### Optional: Ableton Link Support
+### Ableton Link Support
 
-To enable tempo sync with Ableton Live and other Link-enabled apps:
+Ableton Link is bundled for tempo sync with Ableton Live and other Link-enabled apps.
 
-```bash
-pip install aalink
-```
-
-Once installed, enable Link from the app menu: **Controllers > Enable Ableton Link**
+Enable from the app menu: **Controllers > Enable Ableton Link**
 
 ---
 

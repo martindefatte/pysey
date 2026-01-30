@@ -125,9 +125,9 @@ The BSD 3-Clause License requires this notice be included:
 - **License:** GNU General Public License v3.0 (GPL-3.0)
 - **Copyright:** Artem Popov
 - **Full License:** https://github.com/artfwo/aalink/blob/main/LICENSE
-- **Usage:** Ableton Link tempo sync (optional)
+- **Usage:** Ableton Link tempo sync
 
-**Note:** aalink is optional (commented out in requirements.txt). It wraps the Ableton Link C++ SDK, which is dual-licensed under GPL v2+ and a proprietary license.
+**Note:** aalink wraps the Ableton Link C++ SDK, which is dual-licensed under GPL v2+ and a proprietary license.
 
 ---
 

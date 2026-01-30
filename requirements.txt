@@ -10,8 +10,8 @@ PyQt6>=6.5.0
 # macOS native window features (aspect ratio constraint)
 pyobjc-framework-Cocoa>=10.0
 
-# Ableton Link support (optional)
-# aalink>=0.1.0
+# Ableton Link support
+aalink>=0.1.0
 
 # Hardware connection (SSH/SFTP)
 paramiko>=3.0.0

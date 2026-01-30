@@ -103,10 +103,9 @@ Customize mappings via **Controllers > MIDI CC Settings...**
 
 Sync visuals to the beat with Ableton Live or other Link-enabled apps:
 
-1. Install the aalink library: `pip install aalink` (in the app's Python environment)
-2. **Controllers > Enable Ableton Link**
-3. **Controllers > Trigger Source > Ableton Link**
-4. Start playback in your Link-enabled app — triggers fire once per beat
+1. **Controllers > Enable Ableton Link**
+2. **Controllers > Trigger Source > Ableton Link**
+3. Start playback in your Link-enabled app — triggers fire once per beat
 
 ## File Locations
 
