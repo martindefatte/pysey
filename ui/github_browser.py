@@ -289,7 +289,7 @@ class GitHubBrowserDialog(QDialog):
         layout.setSpacing(10)
 
         # Header
-        header = QLabel("Browse and download modes from Critter & Guitari's official library:")
+        header = QLabel("Browse and download modes from Critter & Guitari®'s official library:")
         header.setWordWrap(True)
         layout.addWidget(header)
 

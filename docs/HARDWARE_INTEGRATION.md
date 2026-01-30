@@ -216,7 +216,7 @@ Export creates Scenes.csv but doesn't package the mode folders. Hardware needs b
 
 ### Next Steps
 1. **Test SSH connectivity** — Verify `ssh music@eyesy.local` works
-2. **Review scene collection** — Identify modes referenced
+2. **Review setlist** — Identify modes referenced
 3. **Design export bundle** — Package Scenes.csv + mode folders
 4. **Implement safe push** — Non-destructive copy to hardware
 
@@ -394,8 +394,8 @@ class V2HardwareConnection(HardwareConnection):
 - Hardware Settings...
 
 **Push Workflow:**
-1. Validate collection OS version matches target hardware
-2. Identify all modes referenced in collection
+1. Validate setlist OS version matches target hardware
+2. Identify all modes referenced in setlist
 3. Check which modes already exist on hardware
 4. Show confirmation: "Push 5 scenes + 3 new modes?"
 5. Upload Scenes.csv (v2) or scene folders (v3)
@@ -875,18 +875,18 @@ def _test_hardware_connection(self, os_version: str):
         QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
 
 def _push_scenes_to_hardware(self, os_version: str):
-    """Push current scene collection to hardware."""
-    # Get active collection
+    """Push current setlist to hardware."""
+    # Get active setlist
     collection = self._scene_manager.active_collection
     if not collection:
-        QMessageBox.warning(self, "No Collection", "No scene collection is active.")
+        QMessageBox.warning(self, "No Setlist", "No setlist is active.")
         return
 
     # Validate OS version match
     if collection.os_version != os_version:
         QMessageBox.warning(
             self, "OS Mismatch",
-            f"Collection is {collection.os_version} but targeting {os_version} hardware."
+            f"Setlist is {collection.os_version} but targeting {os_version} hardware."
         )
         return
 
@@ -929,7 +929,7 @@ paramiko>=3.0.0
 4. Verify default values (eyesy.local, music, music)
 5. Click Hardware > EYESY v2 > Test Connection
 6. Should show success message with mode count
-7. Load a v2 scene collection
+7. Load a v2 setlist
 8. Click Hardware > EYESY v2 > Push Scenes to Hardware
 9. Verify Scenes.csv updated on hardware (via web interface or SSH)
 

@@ -179,7 +179,7 @@ Your controller's CC numbers don't match. Either:
 
 ## MIDI Program Change (Scene Recall)
 
-MIDI Program Change (PC) messages recall scenes from the active collection. Both v2 and v3 are supported, with different behavior matching their respective hardware.
+MIDI Program Change (PC) messages recall scenes from the active setlist. Both v2 and v3 are supported, with different behavior matching their respective hardware.
 
 ### v2 vs v3 Behavior
 
@@ -212,7 +212,7 @@ By default, PC messages map directly to scene positions:
 For v3, you can override implicit mappings with custom assignments:
 
 1. Open **Scenes > MIDI PC Mapping...**
-2. Select the scene collection to configure
+2. Select the setlist to configure
 3. Assign PC numbers (1-128) to scenes in the dropdown
 4. Click "Save" to confirm
 
@@ -220,7 +220,7 @@ Explicit mappings take priority. If you assign PC 5 to Scene #20, receiving PC 5
 
 **Clearing mappings:**
 - Set a scene's PC dropdown to "—" to remove its explicit mapping
-- Click "Clear All" to remove all explicit mappings from the collection
+- Click "Clear All" to remove all explicit mappings from the setlist
 
 ### Scene Manager Integration (v3)
 
@@ -244,7 +244,7 @@ Scenes with explicit PC mappings show an orange `[PC N]` badge in the Scene Mana
 
 - PC messages use numbers 0-127 (displayed as 1-128 in UI)
 - Only the first 128 scenes can be recalled implicitly
-- Collections with more than 128 scenes require explicit mappings (v3) for scenes 129+
+- Setlists with more than 128 scenes require explicit mappings (v3) for scenes 129+
 
 ---
 

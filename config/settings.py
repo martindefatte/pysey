@@ -58,9 +58,9 @@ DEFAULT_CONFIG = {
         "knob5": 0.5
     },
     "scenes": {
-        "active_collection": None,  # Name of active scene collection
-        "active_index": -1,         # Index of active scene within collection
-        "warn_version_mismatch": True  # Warn when adding v2 mode to v3 collection or vice versa
+        "active_collection": None,  # Name of active setlist
+        "active_index": -1,         # Index of active scene within setlist
+        "warn_version_mismatch": True  # Warn when adding v2 mode to v3 setlist or vice versa
     },
     "patchstorage_cache": {},  # Maps mode ID to detected OS version ("v2" or "v3")
     "hardware": {
@@ -361,17 +361,17 @@ class Settings:
 
     @property
     def active_scene_collection(self) -> Optional[str]:
-        """Get the name of the active scene collection."""
+        """Get the name of the active setlist."""
         return self.get("scenes.active_collection")
 
     @active_scene_collection.setter
     def active_scene_collection(self, value: Optional[str]) -> None:
-        """Set the active scene collection name."""
+        """Set the active setlist name."""
         self.set("scenes.active_collection", value)
 
     @property
     def active_scene_index(self) -> int:
-        """Get the index of the active scene within the collection."""
+        """Get the index of the active scene within the setlist."""
         return self.get("scenes.active_index", -1)
 
     @active_scene_index.setter
@@ -381,7 +381,7 @@ class Settings:
 
     @property
     def warn_version_mismatch(self) -> bool:
-        """Whether to warn when adding a mode to a collection with different OS version."""
+        """Whether to warn when adding a mode to a setlist with different OS version."""
         return self.get("scenes.warn_version_mismatch", True)
 
     @warn_version_mismatch.setter
@@ -448,7 +448,7 @@ class Settings:
     # Import settings
     @property
     def import_default_collection_name(self) -> str:
-        """Default name for imported scene collections."""
+        """Default name for imported setlists."""
         return self.get("import.default_collection_name", "Imported from Hardware")
 
     @import_default_collection_name.setter

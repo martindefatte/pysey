@@ -1,6 +1,6 @@
-# EYESY Video Synthesizer Emulator
+# EYESY™ Video Synthesizer Emulator
 
-A macOS desktop application that emulates the [Critter & Guitari EYESY](https://www.critterandguitari.com/eyesy) video synthesizer. Run official EYESY modes on your computer with audio-reactive visuals.
+A macOS desktop application that emulates the [Critter & Guitari® EYESY](https://www.critterandguitari.com/eyesy) video synthesizer. Run official EYESY modes on your computer with audio-reactive visuals.
 
 ![Platform](https://img.shields.io/badge/platform-macOS-blue)
 ![Python](https://img.shields.io/badge/python-3.9+-green)
@@ -320,8 +320,8 @@ Press **Cmd+R** to hot reload after editing.
 |-----|--------|
 | `←` | Previous mode |
 | `→` | Next mode |
-| `[` | Previous scene in collection |
-| `]` | Next scene in collection |
+| `[` | Previous scene in setlist |
+| `]` | Next scene in setlist |
 
 ### Knob Control
 
@@ -382,12 +382,12 @@ Scenes store complete visual state: mode + all 5 knobs + persist + palette (v3).
 
 | Key | Action |
 |-----|--------|
-| `[` | Previous scene in active collection |
-| `]` | Next scene in active collection |
-| `Shift+S` | Save current state as new scene (appends to collection) |
-| `Shift+D` | Delete current scene from collection |
+| `[` | Previous scene in active setlist |
+| `]` | Next scene in active setlist |
+| `Shift+S` | Save current state as new scene (appends to setlist) |
+| `Shift+D` | Delete current scene from setlist |
 
-**Scene Manager:** Access via Scenes menu (Cmd+L) to create collections, import/export scenes, edit scene settings, and manage scene data.
+**Scene Manager:** Access via Scenes menu (Cmd+L) to create setlists, import/export scenes, edit scene settings, and manage scene data.
 
 **OS Version and Scenes:** Scenes are tied to their OS version (v2 or v3). If you create scenes with v3 modes but later switch to v2 mode, those scenes will show "⚠ v3 mode" in the Scene Manager (yellow) indicating they can't be loaded until you switch back to v3. This is different from "⚠ Missing" (red), which means the mode doesn't exist and needs to be downloaded.
 
@@ -538,7 +538,7 @@ Includes:
 - Trigger threshold
 - MIDI device and channel
 - Window size
-- Active scene collection and index
+- Active setlist and index
 - Hardware connection credentials
 
 Settings persist across sessions.
@@ -551,7 +551,7 @@ Settings persist across sessions.
 | **Mode registry** | `~/Library/Application Support/EYESY Emulator/mode_registry.json` |
 | **Downloaded modes** | Inside `modes/V2/` and `modes/V3/` (bundled with app or in your modes folder) |
 | **Custom modes** | `modes/Custom/V2/` and `modes/Custom/V3/` |
-| **Scene collections** | `modes/Scenes/<collection-name>/scenes.json` |
+| **Setlists** | `modes/Scenes/<setlist-name>/scenes.json` |
 | **Custom palettes (v3)** | `modes/System/palettes.json` |
 
 **Note for packaged app users:** The app bundle contains a copy of all modes. To use your own modes folder, set the path via command line (`--modes-path`) or by editing config.json.
@@ -730,6 +730,8 @@ Once installed, enable Link from the app menu: **Controllers > Enable Ableton Li
 **GPL v3** - See [LICENSE](LICENSE) file for details.
 
 This project uses PyQt6 (GPL v3). See [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) for all dependency licenses and [NOTICE.md](NOTICE.md) for attributions.
+
+EYESY™ is a trademark of Critter & Guitari®. This project is not affiliated with or endorsed by Critter & Guitari.
 
 ## Acknowledgments
 

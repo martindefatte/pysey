@@ -346,7 +346,7 @@ class HardwareImportDialog(QDialog):
         # Step 2: Mode selection
         self._setup_selection_page()
 
-        # Step 3: Collection name
+        # Step 3: Setlist name
         self._setup_name_page()
 
         # Step 4: Import progress
@@ -497,13 +497,13 @@ class HardwareImportDialog(QDialog):
         self._stack.addWidget(page)
 
     def _setup_name_page(self):
-        """Step 3: Collection name input."""
+        """Step 3: Setlist name input."""
         page = QWidget()
         layout = QVBoxLayout(page)
 
         layout.addStretch()
 
-        label = QLabel("Enter a name for the imported scene collection:")
+        label = QLabel("Enter a name for the imported setlist:")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(label)
 
@@ -620,7 +620,7 @@ class HardwareImportDialog(QDialog):
                 if hasattr(scene, 'bg_palette'):
                     self._scene_palette_indices.add(scene.bg_palette)
 
-        # Set default collection name
+        # Set default setlist name
         self._name_input.setText(self._settings.import_default_collection_name)
 
         # Populate mode list
@@ -750,7 +750,7 @@ class HardwareImportDialog(QDialog):
         """Start importing selected modes."""
         name = self._name_input.text().strip()
         if not name:
-            QMessageBox.warning(self, "Name Required", "Please enter a collection name.")
+            QMessageBox.warning(self, "Name Required", "Please enter a setlist name.")
             return
 
         self._collection.name = name
@@ -784,13 +784,13 @@ class HardwareImportDialog(QDialog):
                 import traceback
                 traceback.print_exc()
 
-        # Save scene collection (save() both adds to manager and persists to disk)
+        # Save setlist (save() both adds to manager and persists to disk)
         self._scene_manager.save(self._collection)
 
         # Build summary
         summary_parts = [
             f"<h3>Import Complete!</h3>",
-            f"<p><b>Collection:</b> {self._collection.name} ({len(self._collection.scenes)} scenes)</p>",
+            f"<p><b>Setlist:</b> {self._collection.name} ({len(self._collection.scenes)} scenes)</p>",
             f"<p><b>Modes imported:</b></p>",
             f"<ul>",
         ]

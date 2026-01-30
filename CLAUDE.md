@@ -326,7 +326,7 @@ modes/
 ├── Custom/                  # User custom modes (scanned separately)
 │   ├── V2/
 │   └── V3/
-└── Scenes/                  # Scene collections (one folder per band/project)
+└── Scenes/                  # Setlists (one folder per band/project)
     ├── Band A/
     │   ├── scenes.json      # All scene data
     │   └── scene_001.jpg    # 320x240 thumbnails
@@ -445,7 +445,7 @@ When importing modes, the system compares content fingerprints (SHA256 of main.p
 4. Show selection list with status badges
 5. User selects which modes to import
 6. Download selected modes to appropriate locations
-7. Create scene collection in Scene Manager
+7. Create setlist in Scene Manager
 
 ### Files
 
@@ -577,7 +577,7 @@ With user priority:
 
 ## Scene System
 
-**Scenes** store complete visual state (mode + knobs + persist + palette). A **Scene Collection** is an ordered list of scenes, typically one per band or project.
+**Scenes** store complete visual state (mode + knobs + persist + palette). A **Setlist** is an ordered list of scenes, typically one per band or project.
 
 ### Scene Data Model
 ```python
@@ -609,16 +609,16 @@ modes/Scenes/
 |--------|----------|
 | **Load scene** | Fully restores: switches mode, sets all 5 knobs, sets persist state, sets palette (v3) |
 | **Save scene** | Captures current mode + all knobs + persist + palette |
-| **Navigate (`[` / `]`)** | Cycles through scenes in active collection, each scene fully loads |
+| **Navigate (`[` / `]`)** | Cycles through scenes in active setlist, each scene fully loads |
 
 ### Keyboard Shortcuts
 
 | Key | Action |
 |-----|--------|
-| `[` | Previous scene in active collection |
-| `]` | Next scene in active collection |
-| `Shift+S` | Save current state as new scene (appends to active collection) |
-| `Shift+D` | Delete current scene from active collection |
+| `[` | Previous scene in active setlist |
+| `]` | Next scene in active setlist |
+| `Shift+S` | Save current state as new scene (appends to active setlist) |
+| `Shift+D` | Delete current scene from active setlist |
 
 **Hardware-matching behavior:** Scene save appends to the list (like the floppy disk button on hardware), and delete removes the current scene. Navigation with `[` and `]` cycles through scenes sequentially.
 
@@ -635,17 +635,17 @@ modes/Scenes/
 
 ### v2/v3 Mode Separation
 
-Collections and scenes are labeled with their OS version to prevent accidentally mixing v2 modes into v3 collections (or vice versa) when exporting to hardware.
+Setlists and scenes are labeled with their OS version to prevent accidentally mixing v2 modes into v3 setlists (or vice versa) when exporting to hardware.
 
 **Visual Labels:**
-- Collections show OS badge: `Band A [v3] - 5 scenes`
+- Setlists show OS badge: `Band A [v3] - 5 scenes`
 - Each scene shows OS badge next to mode name: `S - Circle Grid [v3]`
 - Color coding matches GitHub/Patchstorage browsers:
   - v2 = sea green (`#2e8b57`)
   - v3 = royal blue (`#4169e1`)
 
 **Validation:**
-- When adding a scene with OS mismatch (e.g., v2 mode to v3 collection), a warning dialog appears
+- When adding a scene with OS mismatch (e.g., v2 mode to v3 setlist), a warning dialog appears
 - Warning explains that exported scenes won't find the mode on hardware
 - User can choose "Cancel" (safe) or "Yes" (add anyway)
 
@@ -654,7 +654,7 @@ Collections and scenes are labeled with their OS version to prevent accidentally
 - For software-only users who don't plan to export to hardware
 - Setting persists across sessions
 
-**Note:** Even with warnings disabled, scenes still show their correct OS version label. A v2 mode added to a v3 collection will display `[v2]` on that scene.
+**Note:** Even with warnings disabled, scenes still show their correct OS version label. A v2 mode added to a v3 setlist will display `[v2]` on that scene.
 
 ---
 
@@ -1219,7 +1219,7 @@ Improved Scene Manager to distinguish between modes that are truly missing vs mo
 Implemented MIDI Program Change (PC) messages for scene recall, matching EYESY v3 hardware behavior.
 
 **Features:**
-- PC messages (0-127) recall scenes from active collection
+- PC messages (0-127) recall scenes from active setlist
 - Implicit mapping: PC 0 → Scene 1, PC 1 → Scene 2, etc.
 - Explicit mapping: Configure custom PC-to-scene assignments
 - Configuration dialog: Scenes > MIDI PC Mapping... (Cmd+Shift+M)
@@ -1230,7 +1230,7 @@ Implemented MIDI Program Change (PC) messages for scene recall, matching EYESY v
 |------|---------|
 | `controllers/base.py` | Added `PROGRAM_CHANGE` event type, `program_number` field |
 | `controllers/generic_midi.py` | Handle `program_change` MIDI messages |
-| `ui/scene_manager.py` | Added `pc_map` to SceneCollection, helper methods |
+| `ui/scene_manager.py` | Added `pc_map` to SceneCollection (class name), helper methods |
 | `ui/qt_window.py` | PCMappingDialog, event handling, Scene Manager PC badges |
 | `hardware/v3_connection.py` | Push/import pc_map with scene sync |
 
@@ -1752,7 +1752,7 @@ Added visual warnings in Scene Manager when scenes reference modes that have bee
 **Features:**
 - **Banner warning** at top of dialog summarizing missing modes and affected scene count
 - **Individual scene indicators** - Mode name shown in red with "⚠ Missing" badge
-- **"Remove Missing" button** - Removes all scenes with missing modes from selected collection
+- **"Remove Missing" button** - Removes all scenes with missing modes from selected setlist
 - Only active when mode list is available (passed from mode_loader)
 
 **Styling:**
@@ -1762,24 +1762,24 @@ Added visual warnings in Scene Manager when scenes reference modes that have bee
 
 **Files modified:** `ui/qt_window.py`
 - Added `mode_names` parameter to `SceneManagerDialog`
-- Added `_check_missing_modes()` to scan all collections
+- Added `_check_missing_modes()` to scan all setlists
 - Added `_is_mode_missing()` helper
 - Added `_remove_missing_scenes()` to bulk remove broken scenes
 - Updated `_create_scene_widget()` to show missing indicator
 - Updated `_update_scene_buttons()` to enable Remove Missing button
 
-### Scene Manager Collection List Fix
+### Scene Manager Setlist List Fix
 
-Fixed selection highlight not covering full text when collection names wrap to multiple lines.
+Fixed selection highlight not covering full text when setlist names wrap to multiple lines.
 
-**Problem:** Collections with long names (e.g., "Imported from Hardware [v2] - 100 scenes") would wrap to two lines, but selection highlight only covered the first line.
+**Problem:** Setlists with long names (e.g., "Imported from Hardware [v2] - 100 scenes") would wrap to two lines, but selection highlight only covered the first line.
 
 **Solution:** Created `VariableHeightRichTextDelegate` that calculates item height based on actual text content instead of using fixed row height.
 
 **Files modified:** `ui/qt_window.py`
 - Added `VariableHeightRichTextDelegate` class
-- Updated collection list to use variable height delegate
-- Enabled word wrap on collection list
+- Updated setlist list to use variable height delegate
+- Enabled word wrap on setlist list
 
 ### SMPTE Color Bars Fallback Display
 
@@ -1853,7 +1853,7 @@ Added ability to import scenes and modes from EYESY v2.3 hardware into the emula
 4. Show selection wizard with status badges
 5. User cherry-picks which modes to import
 6. Download to appropriate locations (V2/ for official, Custom/V2/ for modified/custom)
-7. Create scene collection in Scene Manager
+7. Create setlist in Scene Manager
 
 **Files created:**
 - `core/mode_registry.py` - Mode tracking and fingerprint comparison
@@ -1962,7 +1962,7 @@ Refined the OSD color scheme and layout for visual hierarchy and consistency.
 | Element | Color |
 |---------|-------|
 | Labels | White `(255, 255, 255)` |
-| Navigation values (Mode, Collection, Scene) | Cyan `(100, 200, 255)` |
+| Navigation values (Mode, Setlist, Scene) | Cyan `(100, 200, 255)` |
 | Settings values (Input Gain, Tempo, OS, etc.) | Green `(0, 255, 0)` |
 | Inactive/OFF states | Dark grey `(100, 100, 100)` |
 
@@ -2037,18 +2037,18 @@ Switched from custom fullscreen toggle to native macOS fullscreen behavior.
 
 ### v2/v3 Mode Separation in Scene Manager
 
-Added clear labeling and validation to prevent mixing v2 modes into v3 collections (and vice versa).
+Added clear labeling and validation to prevent mixing v2 modes into v3 setlists (and vice versa).
 
 **New features:**
-1. **Collection labels** - Show OS version with color: `Band A [v3] - 5 scenes`
+1. **Setlist labels** - Show OS version with color: `Band A [v3] - 5 scenes`
 2. **Scene labels** - Each scene shows colored OS badge next to mode name
-3. **Mismatch validation** - Warning dialog when adding mode to mismatched collection
-4. **New collection dialog** - Now includes OS version picker (v2/v3)
+3. **Mismatch validation** - Warning dialog when adding mode to mismatched setlist
+4. **New setlist dialog** - Now includes OS version picker (v2/v3)
 5. **Warning toggle** - Menu option to disable mismatch warnings for software-only users
 
 **Files modified:**
 - `config/settings.py` - Added `scenes.warn_version_mismatch` setting
-- `ui/qt_window.py` - Collection/scene labels, validation dialogs, menu toggle
+- `ui/qt_window.py` - Setlist/scene labels, validation dialogs, menu toggle
 
 **Color scheme** (matches GitHub/Patchstorage browsers):
 - v2: `#2e8b57` (sea green)
@@ -2069,10 +2069,10 @@ Replaced the separate "Setlists" (mode names only) and "Scenes" (temp knob prese
 
 **New system:**
 - **Scene** = Complete visual state (mode + knobs + persist + palette)
-- **Scene Collection** = Ordered list of scenes (one per band/project)
+- **Setlist** = Ordered list of scenes (one per band/project)
 - Hardware-matching behavior: Shift+S saves (appends), Shift+D deletes
 - Navigate scenes with `[` and `]` (each loads full state)
-- Settings persistence for active collection and scene index
+- Settings persistence for active setlist and scene index
 
 **Files created:**
 - `ui/scene_manager.py` - Scene, SceneCollection, SceneManager classes
@@ -2334,12 +2334,12 @@ Settings are written to disk on normal app exit.
 
 **Test scenarios:**
 1. **Export from emulator → load on v2 hardware**
-   - Export collection as v2 CSV (Scenes.csv)
+   - Export setlist as v2 CSV (Scenes.csv)
    - Copy to EYESY USB drive
    - Verify scenes load and play correctly
 
 2. **Export from emulator → load on v3 hardware**
-   - Export collection as v3 folder structure
+   - Export setlist as v3 folder structure
    - Verify folder naming convention works (currently `scene-NNNN/`, may need `1/`, `2/`, `3/`)
    - Verify `scene.json` format is compatible
    - Check if `scene.jpg` thumbnails display (hardware may regenerate)
@@ -2460,5 +2460,5 @@ python main_qt.py --test-signal pulse  # Rhythmic pulse
 8. Test mode switching doesn't carry over persist effects (unless P key is pressed)
 9. If MIDI device connected, verify it appears in Controllers > MIDI Device menu
 10. Verify settings persist: change window size, restart app, confirm size restored
-11. Test Scenes menu: create collection, save current state as scene, navigate with `[` and `]`
+11. Test Scenes menu: create setlist, save current state as scene, navigate with `[` and `]`
 12. Test scene shortcuts: Shift+S to save new scene, Shift+D to delete current scene

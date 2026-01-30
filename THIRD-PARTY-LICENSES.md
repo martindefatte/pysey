@@ -131,7 +131,7 @@ The BSD 3-Clause License requires this notice be included:
 
 ---
 
-## EYESY OS (Critter & Guitari Firmware)
+## EYESY™ OS (Critter & Guitari® Firmware)
 
 - **License:** BSD 3-Clause License
 - **Copyright:** 2025 Owen Osborn, Critter & Guitari, Inc.

@@ -1,6 +1,6 @@
-# EYESY Emulator
+# EYESY™ Emulator
 
-A macOS desktop application that emulates the [Critter & Guitari EYESY](https://www.critterandguitari.com/eyesy) video synthesizer — a hardware device that generates real-time, audio-reactive visuals. This app runs the same visual "modes" (Python scripts) on your Mac, driven by audio input from a microphone, audio interface, or system audio.
+A macOS desktop application that emulates the [Critter & Guitari® EYESY](https://www.critterandguitari.com/eyesy) video synthesizer — a hardware device that generates real-time, audio-reactive visuals. This app runs the same visual "modes" (Python scripts) on your Mac, driven by audio input from a microphone, audio interface, or system audio.
 
 ## System Requirements
 
@@ -136,4 +136,4 @@ The included `ableton_live_resources` folder contains an Ableton Live project wi
 
 GPL v3 — See the LICENSE file for details.
 
-EYESY is a trademark of Critter & Guitari.
+EYESY™ is a trademark of Critter & Guitari®.

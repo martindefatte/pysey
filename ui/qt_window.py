@@ -75,7 +75,7 @@ def get_asset_path(relative_path: str) -> Path:
 # OS version colors (matches GitHub/Patchstorage browsers)
 OS_COLOR_V2 = "#2e8b57"  # Sea green
 OS_COLOR_V3 = "#4169e1"  # Royal blue
-OS_COLOR_MIXED = "#d4a017"  # Amber/gold - warning for mixed v2/v3 collections
+OS_COLOR_MIXED = "#d4a017"  # Amber/gold - warning for mixed v2/v3 setlists
 
 
 class VariableHeightRichTextDelegate(QStyledItemDelegate):
@@ -403,8 +403,8 @@ class AboutDialog(QDialog):
 
         # Description
         description = QLabel(
-            "A macOS desktop emulator for the Critter & Guitari\n"
-            "EYESY video synthesizer. Run official EYESY modes,\n"
+            "A macOS desktop emulator for the Critter & Guitari®\n"
+            "EYESY™ video synthesizer. Run official EYESY modes,\n"
             "create audio-reactive visuals, and develop your own.\n\n"
             "Supports OS v2.3 and v3.1 mode APIs."
         )
@@ -446,7 +446,7 @@ class AboutDialog(QDialog):
 
         # Trademark disclaimer
         trademark_label = QLabel(
-            "EYESY\u2122 is a trademark of Critter & Guitari.\n"
+            "EYESY\u2122 is a trademark of Critter & Guitari\u00ae.\n"
             "This project is not affiliated with or endorsed by\n"
             "Critter & Guitari."
         )
@@ -472,8 +472,8 @@ class AboutDialog(QDialog):
         """Show acknowledgments dialog."""
         ack_text = (
             "<b>Acknowledgments</b><br><br>"
-            "<b>Critter & Guitari</b><br>"
-            "Creator of the EYESY video synthesizer hardware and software.<br>"
+            "<b>Critter & Guitari\u00ae</b><br>"
+            "Creator of the EYESY\u2122 video synthesizer hardware and software.<br>"
             '<a href="https://www.critterandguitari.com/">critterandguitari.com</a><br><br>'
             "<b>JetBrains</b><br>"
             "JetBrains Mono font (SIL Open Font License).<br><br>"
@@ -1961,7 +1961,7 @@ class PCMappingDialog(QDialog):
             scene_items.append(f"{i + 1}. {scene.mode}")
 
         if not scene_items:
-            QMessageBox.warning(self, "No Scenes", "This collection has no scenes.")
+            QMessageBox.warning(self, "No Scenes", "This setlist has no scenes.")
             return
 
         scene_choice, ok = QInputDialog.getItem(
@@ -2056,7 +2056,7 @@ class PCMappingDialog(QDialog):
 
 
 class SceneManagerDialog(QDialog):
-    """Dialog for managing scene collections and scenes."""
+    """Dialog for managing scene setlists and scenes."""
 
     def __init__(self, scene_manager: SceneManager, os_version: str,
                  on_add_scene_callback: Callable[[], Scene],
@@ -2095,16 +2095,16 @@ class SceneManagerDialog(QDialog):
         # Check for missing modes and show banner
         self._check_missing_modes()
 
-        # Main splitter: collections on left, scenes on right
+        # Main splitter: setlists on left, scenes on right
         splitter = QSplitter(Qt.Orientation.Horizontal)
         layout.addWidget(splitter)
 
-        # Left panel: Collections
+        # Left panel: Setlists
         left_panel = QWidget()
         left_layout = QVBoxLayout(left_panel)
         left_layout.setContentsMargins(0, 0, 10, 0)
 
-        left_header = QLabel("Collections")
+        left_header = QLabel("Setlists")
         left_header.setStyleSheet("font-weight: bold; font-size: 14px;")
         left_layout.addWidget(left_header)
 
@@ -2144,7 +2144,7 @@ class SceneManagerDialog(QDialog):
         self._collection_list.currentRowChanged.connect(self._on_collection_selected)
         coll_container_layout.addWidget(self._collection_list)
 
-        # Collection buttons
+        # Setlist buttons
         coll_buttons = QHBoxLayout()
         new_coll_btn = QPushButton("New")
         new_coll_btn.clicked.connect(self._new_collection)
@@ -2161,7 +2161,7 @@ class SceneManagerDialog(QDialog):
 
         splitter.addWidget(left_panel)
 
-        # Right panel: Scenes in selected collection
+        # Right panel: Scenes in selected setlist
         right_panel = QWidget()
         right_layout = QVBoxLayout(right_panel)
         right_layout.setContentsMargins(10, 0, 0, 0)
@@ -2170,7 +2170,7 @@ class SceneManagerDialog(QDialog):
         self._scenes_header.setStyleSheet("font-weight: bold; font-size: 14px;")
         right_layout.addWidget(self._scenes_header)
 
-        # Container for scene list + buttons (visual grouping - matches collections panel)
+        # Container for scene list + buttons (visual grouping - matches setlists panel)
         scene_container = QFrame()
         scene_container.setObjectName("sceneContainer")
         scene_container.setStyleSheet("""
@@ -2218,7 +2218,7 @@ class SceneManagerDialog(QDialog):
         self._move_down_btn.clicked.connect(self._move_scene_down)
         self._move_down_btn.setEnabled(False)
         self._remove_missing_btn = QPushButton("Remove Missing")
-        self._remove_missing_btn.setToolTip("Remove all scenes that reference missing modes from this collection")
+        self._remove_missing_btn.setToolTip("Remove all scenes that reference missing modes from this setlist")
         self._remove_missing_btn.clicked.connect(self._remove_missing_scenes)
         self._remove_missing_btn.setEnabled(False)
         self._remove_missing_btn.setStyleSheet(
@@ -2248,21 +2248,21 @@ class SceneManagerDialog(QDialog):
         button_layout.addWidget(close_btn)
         layout.addLayout(button_layout)
 
-        # Load collections
+        # Load setlists
         self._refresh_collections()
 
     def _refresh_collections(self):
-        """Refresh the collection list."""
+        """Refresh the setlist list."""
         self._collection_list.clear()
 
         collections = self._scene_manager.all_collections
         if not collections:
-            # Show placeholder when no collections exist
-            item = QListWidgetItem("No collections yet")
+            # Show placeholder when no setlists exist
+            item = QListWidgetItem("No setlists yet")
             item.setFlags(Qt.ItemFlag.NoItemFlags)  # Not selectable
             item.setForeground(Qt.GlobalColor.gray)
             self._collection_list.addItem(item)
-            self._show_empty_scenes_message("Click 'New' to create a collection,\nthen add scenes from your current mode.")
+            self._show_empty_scenes_message("Click 'New' to create a setlist,\nthen add scenes from your current mode.")
             return
 
         for coll in collections:
@@ -2271,7 +2271,7 @@ class SceneManagerDialog(QDialog):
             scene_word = "scene" if scene_count == 1 else "scenes"
             os_color = OS_COLOR_V2 if coll.os_version == "v2" else OS_COLOR_V3
 
-            # Check if collection has mixed v2/v3 scenes
+            # Check if setlist has mixed v2/v3 scenes
             has_v2 = False
             has_v3 = False
             for scene in coll.scenes:
@@ -2285,7 +2285,7 @@ class SceneManagerDialog(QDialog):
 
             is_mixed = has_v2 and has_v3
             if is_mixed:
-                # Mixed collection: show scene count in amber with "(mixed)" suffix
+                # Mixed setlist: show scene count in amber with "(mixed)" suffix
                 html = (f'{coll.name} <span style="color: {os_color};">[{coll.os_version}]</span> - '
                        f'<span style="color: {OS_COLOR_MIXED};">{scene_count} {scene_word} (mixed)</span>')
             else:
@@ -2295,7 +2295,7 @@ class SceneManagerDialog(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, coll.name)
             self._collection_list.addItem(item)
 
-        # Select active collection if any
+        # Select active setlist if any
         active_name = self._scene_manager.active_collection_name
         if active_name:
             for i in range(self._collection_list.count()):
@@ -2427,10 +2427,10 @@ class SceneManagerDialog(QDialog):
             item = self._collection_list.item(current_row)
             current_coll_name = item.data(Qt.ItemDataRole.UserRole) if item else None
 
-        # Refresh collections list
+        # Refresh setlists list
         self._refresh_collections()
 
-        # Re-select the same collection to refresh scenes
+        # Re-select the same setlist to refresh scenes
         if current_coll_name:
             for i in range(self._collection_list.count()):
                 item = self._collection_list.item(i)
@@ -2439,10 +2439,10 @@ class SceneManagerDialog(QDialog):
                     break
 
     def _on_collection_selected(self, row: int):
-        """Handle collection selection."""
+        """Handle setlist selection."""
         if row < 0:
             self._scenes_header.setText("Scenes")
-            self._show_empty_scenes_message("Select a collection to view its scenes.")
+            self._show_empty_scenes_message("Select a setlist to view its scenes.")
             return
 
         item = self._collection_list.item(row)
@@ -2450,12 +2450,12 @@ class SceneManagerDialog(QDialog):
         if not coll_name:
             # Placeholder item selected
             self._scenes_header.setText("Scenes")
-            self._show_empty_scenes_message("Click 'New' to create a collection.")
+            self._show_empty_scenes_message("Click 'New' to create a setlist.")
             return
 
         collection = self._scene_manager.get(coll_name)
         if collection:
-            # Set as active collection so Shift+S and [ ] navigation work
+            # Set as active setlist so Shift+S and [ ] navigation work
             self._scene_manager.set_active(coll_name)
             self._scenes_header.setText(f"Scenes in {coll_name}")
             self._load_scenes(collection)
@@ -2483,7 +2483,7 @@ class SceneManagerDialog(QDialog):
         self._clear_scene_list()
 
         if not collection.scenes:
-            label = QLabel("No scenes in this collection.\nClick 'Add Current' to save the current state.")
+            label = QLabel("No scenes in this setlist.\nClick 'Add Current' to save the current state.")
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             label.setStyleSheet("color: #888; font-size: 13px; padding: 20px;")
             self._scene_grid.addWidget(label)
@@ -2665,7 +2665,7 @@ class SceneManagerDialog(QDialog):
         """Show context menu for scene item."""
         from PyQt6.QtWidgets import QMenu
 
-        # Get current collection
+        # Get current setlist
         coll_item = self._collection_list.currentItem()
         if not coll_item:
             return
@@ -2754,7 +2754,7 @@ class SceneManagerDialog(QDialog):
         """Update enabled state of scene buttons."""
         has_selection = self._selected_scene_index >= 0
 
-        # Get current collection to check bounds
+        # Get current setlist to check bounds
         coll_item = self._collection_list.currentItem()
         if coll_item:
             coll_name = coll_item.data(Qt.ItemDataRole.UserRole)
@@ -2778,11 +2778,11 @@ class SceneManagerDialog(QDialog):
         self._remove_missing_btn.setEnabled(False)
 
     def _new_collection(self):
-        """Create a new collection with OS version picker."""
+        """Create a new setlist with OS version picker."""
         from PyQt6.QtWidgets import QLineEdit, QRadioButton, QButtonGroup
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("New Collection")
+        dialog.setWindowTitle("New Setlist")
         dialog.setMinimumWidth(350)
 
         layout = QVBoxLayout(dialog)
@@ -2830,15 +2830,15 @@ class SceneManagerDialog(QDialog):
                 return
 
             if self._scene_manager.get(name):
-                QMessageBox.warning(self, "Error", f"Collection '{name}' already exists.")
+                QMessageBox.warning(self, "Error", f"Setlist '{name}' already exists.")
                 return
 
             os_version = "v2" if v2_radio.isChecked() else "v3"
             self._scene_manager.create(name, os_version)
-            # Set as active collection so Shift+S works immediately
+            # Set as active setlist so Shift+S works immediately
             self._scene_manager.set_active(name)
             self._refresh_collections()
-            # Select the new collection
+            # Select the new setlist
             for i in range(self._collection_list.count()):
                 item = self._collection_list.item(i)
                 if item.data(Qt.ItemDataRole.UserRole) == name:
@@ -2846,23 +2846,23 @@ class SceneManagerDialog(QDialog):
                     break
 
     def _rename_collection(self):
-        """Rename selected collection."""
+        """Rename selected setlist."""
         item = self._collection_list.currentItem()
         if not item:
             return
 
         old_name = item.data(Qt.ItemDataRole.UserRole)
-        new_name, ok = QInputDialog.getText(self, "Rename Collection", "New name:", text=old_name)
+        new_name, ok = QInputDialog.getText(self, "Rename Setlist", "New name:", text=old_name)
         if ok and new_name.strip() and new_name.strip() != old_name:
             new_name = new_name.strip()
             if self._scene_manager.get(new_name):
-                QMessageBox.warning(self, "Error", f"Collection '{new_name}' already exists.")
+                QMessageBox.warning(self, "Error", f"Setlist '{new_name}' already exists.")
                 return
             if self._scene_manager.rename(old_name, new_name):
                 self._refresh_collections()
 
     def _delete_collection(self):
-        """Delete selected collection."""
+        """Delete selected setlist."""
         item = self._collection_list.currentItem()
         if not item:
             return
@@ -2871,11 +2871,11 @@ class SceneManagerDialog(QDialog):
         coll = self._scene_manager.get(name)
         scene_count = len(coll.scenes) if coll else 0
 
-        msg = f"Delete collection '{name}'?"
+        msg = f"Delete setlist '{name}'?"
         if scene_count > 0:
             msg += f"\n\nThis will delete {scene_count} scene(s)."
 
-        reply = QMessageBox.question(self, "Delete Collection", msg,
+        reply = QMessageBox.question(self, "Delete Setlist", msg,
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
             self._scene_manager.delete(name)
@@ -2913,7 +2913,7 @@ class SceneManagerDialog(QDialog):
             mode_name = mode.name if mode else "Current mode"
             reply = QMessageBox.warning(
                 self, "OS Version Mismatch",
-                f'"{mode_name}" is a {mode_os} mode, but collection '
+                f'"{mode_name}" is a {mode_os} mode, but setlist '
                 f'"{collection.name}" is configured for {collection.os_version}.\n\n'
                 f"Scenes exported to {collection.os_version} hardware won't find this mode.",
                 QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
@@ -2928,7 +2928,7 @@ class SceneManagerDialog(QDialog):
         """Add current emulator state as a new scene."""
         item = self._collection_list.currentItem()
         if not item:
-            QMessageBox.information(self, "No Collection", "Please select or create a collection first.")
+            QMessageBox.information(self, "No Setlist", "Please select or create a setlist first.")
             return
 
         coll_name = item.data(Qt.ItemDataRole.UserRole)
@@ -2940,7 +2940,7 @@ class SceneManagerDialog(QDialog):
         if not self._check_os_mismatch(collection):
             return
 
-        # Set this collection as active so Shift+S works
+        # Set this setlist as active so Shift+S works
         self._scene_manager.set_active(coll_name)
 
         # Get scene from callback
@@ -2978,7 +2978,7 @@ class SceneManagerDialog(QDialog):
 
         scene = collection.scenes[self._selected_scene_index]
         try:
-            # Set this collection as active and update scene index
+            # Set this setlist as active and update scene index
             self._scene_manager.set_active(coll_name, self._selected_scene_index)
             # Load the scene via callback
             self._on_load_scene(scene)
@@ -3007,7 +3007,7 @@ class SceneManagerDialog(QDialog):
         dialog = EditSceneDialog(scene, collection.os_version, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             updated_scene = dialog.get_updated_scene()
-            # Update scene in collection
+            # Update scene in setlist
             if self._scene_manager.update_scene(coll_name, self._selected_scene_index, updated_scene):
                 # Refresh display to show updated values
                 self._on_collection_selected(self._collection_list.currentRow())
@@ -3044,7 +3044,7 @@ class SceneManagerDialog(QDialog):
             self._check_missing_modes()  # Refresh warning banner
 
     def _remove_missing_scenes(self):
-        """Remove all scenes that reference missing modes from the current collection."""
+        """Remove all scenes that reference missing modes from the current setlist."""
         item = self._collection_list.currentItem()
         if not item:
             return
@@ -3401,7 +3401,7 @@ class EyesyMainWindow(QMainWindow):
         # Scene manager (must be before _create_menus)
         scenes_path = Path(self.emulator.settings.modes_path) / "Scenes"
         self._scene_manager = SceneManager(scenes_path)
-        # Restore active collection from settings
+        # Restore active setlist from settings
         saved_collection = self.emulator.settings.active_scene_collection
         saved_index = self.emulator.settings.active_scene_index
         if saved_collection:
@@ -3743,8 +3743,8 @@ class EyesyMainWindow(QMainWindow):
 
         scenes_menu.addSeparator()
 
-        # Scene collection selection submenu (populated dynamically)
-        self._scenes_submenu = scenes_menu.addMenu("Active Collection")
+        # Scene setlist selection submenu (populated dynamically)
+        self._scenes_submenu = scenes_menu.addMenu("Active Setlist")
         self._update_scenes_menu()
 
         scenes_menu.addSeparator()
@@ -3895,7 +3895,7 @@ class EyesyMainWindow(QMainWindow):
         help_menu.addAction(keyboard_help_action)
 
     def _update_scenes_menu(self):
-        """Update the scene collection selection menu."""
+        """Update the scene setlist selection menu."""
         self._scenes_submenu.clear()
 
         os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
@@ -3910,7 +3910,7 @@ class EyesyMainWindow(QMainWindow):
 
         self._scenes_submenu.addSeparator()
 
-        # Add all collections with OS version labels
+        # Add all setlists with OS version labels
         for collection in self._scene_manager.all_collections:
             scene_count = len(collection.scenes)
             scene_word = "scene" if scene_count == 1 else "scenes"
@@ -3922,7 +3922,7 @@ class EyesyMainWindow(QMainWindow):
             self._scenes_submenu.addAction(action)
 
     def _select_scene_collection(self, name: Optional[str]):
-        """Select active scene collection."""
+        """Select active scene setlist."""
         self._scene_manager.set_active(name)
         self._update_scenes_menu()
         self._update_status()
@@ -3936,11 +3936,11 @@ class EyesyMainWindow(QMainWindow):
             collection = self._scene_manager.active_collection
             if collection and collection.scenes:
                 self._status_bar.showMessage(
-                    f"Collection '{name}' active - use [ and ] to navigate scenes",
+                    f"Setlist '{name}' active - use [ and ] to navigate scenes",
                     3000
                 )
         else:
-            self._status_bar.showMessage("Collection cleared - showing all modes", 2000)
+            self._status_bar.showMessage("Setlist cleared - showing all modes", 2000)
 
     def _update_palette_menus(self):
         """Update color palette menus (v3 only)."""
@@ -4673,7 +4673,7 @@ class EyesyMainWindow(QMainWindow):
         if self.emulator._os_version != "v3":
             QMessageBox.information(
                 self, "v3 Only",
-                "MIDI Program Change scene mapping is only available for OS v3 collections.\n\n"
+                "MIDI Program Change scene mapping is only available for OS v3 setlists.\n\n"
                 "Switch to OS v3 via Mode > OS Version menu."
             )
             return
@@ -4681,28 +4681,28 @@ class EyesyMainWindow(QMainWindow):
         collection = self._scene_manager.active_collection
         if not collection:
             QMessageBox.information(
-                self, "No Collection",
-                "Please select an active scene collection first.\n\n"
-                "Use Scenes > Active Collection to select one."
+                self, "No Setlist",
+                "Please select an active scene setlist first.\n\n"
+                "Use Scenes > Active Setlist to select one."
             )
             return
 
         if collection.os_version != "v3":
             QMessageBox.information(
-                self, "v3 Collection Required",
-                f"The active collection '{collection.name}' is v2.\n\n"
-                "MIDI PC mapping is only available for v3 collections."
+                self, "v3 Setlist Required",
+                f"The active setlist '{collection.name}' is v2.\n\n"
+                "MIDI PC mapping is only available for v3 setlists."
             )
             return
 
         dialog = PCMappingDialog(collection, self)
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.modified:
-            # Save the collection with updated pc_map
+            # Save the setlist with updated pc_map
             self._scene_manager.save(collection)
             self._status_bar.showMessage("PC mappings saved", 2000)
 
     def _on_active_collection_changed(self, name: str):
-        """Handle active scene collection change."""
+        """Handle active scene setlist change."""
         self._update_scenes_menu()
         self._update_status()
         # Save to settings
@@ -4711,7 +4711,7 @@ class EyesyMainWindow(QMainWindow):
         self.emulator.settings.save()
 
     def _scene_next(self):
-        """Navigate to next scene in active collection."""
+        """Navigate to next scene in active setlist."""
         scene = self._scene_manager.next_scene()
         if scene:
             self._load_scene_state(scene)
@@ -4722,7 +4722,7 @@ class EyesyMainWindow(QMainWindow):
         return False
 
     def _scene_prev(self):
-        """Navigate to previous scene in active collection."""
+        """Navigate to previous scene in active setlist."""
         scene = self._scene_manager.prev_scene()
         if scene:
             self._load_scene_state(scene)
@@ -4778,14 +4778,14 @@ class EyesyMainWindow(QMainWindow):
         return True
 
     def _save_current_as_scene(self):
-        """Save current state as a new scene in the active collection."""
+        """Save current state as a new scene in the active setlist."""
         collection = self._scene_manager.active_collection
         if not collection:
             QMessageBox.warning(
                 self,
-                "No Active Collection",
-                "Please select an active scene collection first.\n\n"
-                "Use Scenes > Active Collection to select or create one."
+                "No Active Setlist",
+                "Please select an active scene setlist first.\n\n"
+                "Use Scenes > Active Setlist to select or create one."
             )
             return
 
@@ -4808,7 +4808,7 @@ class EyesyMainWindow(QMainWindow):
             os_obj=self.emulator._os
         )
 
-        # Add to collection
+        # Add to setlist
         self._scene_manager.add_scene(collection.name, scene)
 
         # Save thumbnail
@@ -4860,13 +4860,13 @@ class EyesyMainWindow(QMainWindow):
         return self.emulator.settings.os_version  # Fallback to current OS
 
     def _save_scene_to_collection(self):
-        """Save current state as a new scene appended to the active collection.
+        """Save current state as a new scene appended to the active setlist.
 
         Matches EYESY hardware behavior: save button appends to scene list.
         """
         collection = self._scene_manager.active_collection
         if not collection:
-            self._status_bar.showMessage("No collection active - open Scene Manager", 2000)
+            self._status_bar.showMessage("No setlist active - open Scene Manager", 2000)
             return
 
         current_mode = self.emulator._current_mode
@@ -4880,7 +4880,7 @@ class EyesyMainWindow(QMainWindow):
             if mode_os != collection.os_version:
                 reply = QMessageBox.warning(
                     self, "OS Version Mismatch",
-                    f'"{current_mode.name}" is a {mode_os} mode, but collection '
+                    f'"{current_mode.name}" is a {mode_os} mode, but setlist '
                     f'"{collection.name}" is configured for {collection.os_version}.\n\n'
                     f"Scenes exported to {collection.os_version} hardware won't find this mode.",
                     QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
@@ -4902,7 +4902,7 @@ class EyesyMainWindow(QMainWindow):
             os_obj=self.emulator._os
         )
 
-        # Add to collection
+        # Add to setlist
         self._scene_manager.add_scene(collection.name, scene)
 
         # Save thumbnail
@@ -4926,13 +4926,13 @@ class EyesyMainWindow(QMainWindow):
             self._scene_manager_dialog.refresh(mode_names)
 
     def _delete_scene_from_collection(self):
-        """Delete the current scene from the active collection.
+        """Delete the current scene from the active setlist.
 
         Matches EYESY hardware behavior: delete removes current scene.
         """
         collection = self._scene_manager.active_collection
         if not collection:
-            self._status_bar.showMessage("No collection active", 2000)
+            self._status_bar.showMessage("No setlist active", 2000)
             return
 
         scene_index = self._scene_manager.active_scene_index
@@ -4954,7 +4954,7 @@ class EyesyMainWindow(QMainWindow):
             )
         else:
             self._status_bar.showMessage(
-                f"Deleted scene {scene_num} (collection empty)", 2000
+                f"Deleted scene {scene_num} (setlist empty)", 2000
             )
 
         # Refresh Scene Manager dialog if open
@@ -5071,8 +5071,8 @@ class EyesyMainWindow(QMainWindow):
 
         collection = self._scene_manager.active_collection
         if not collection:
-            # No active collection - ignore PC
-            print("PC Handler: No active collection")
+            # No active setlist - ignore PC
+            print("PC Handler: No active setlist")
             return
 
         if self.emulator._os_version == "v3":
@@ -5617,7 +5617,7 @@ class EyesyMainWindow(QMainWindow):
 
         # OSD color scheme
         color_label = (255, 255, 255)      # White for labels
-        color_nav = (100, 200, 255)        # Cyan/blue for navigation values (Mode, Collection, Scene)
+        color_nav = (100, 200, 255)        # Cyan/blue for navigation values (Mode, Setlist, Scene)
         color_value = (0, 255, 0)          # Green for active settings values
         color_inactive = (100, 100, 100)   # Dark grey for OFF/NO/None states
 
@@ -5639,11 +5639,11 @@ class EyesyMainWindow(QMainWindow):
             overlay.blit(value, (70, y))
         y += line_height
 
-        # Scene collection info (if active)
+        # Scene setlist info (if active)
         active_collection = self._scene_manager.active_collection
         if active_collection and active_collection.scenes:
             scene_idx = self._scene_manager.active_scene_index + 1
-            label = self._osd_font.render("Collection: ", True, color_label)
+            label = self._osd_font.render("Setlist: ", True, color_label)
             overlay.blit(label, (10, y))
             value_text = f"{active_collection.name} ({scene_idx}/{len(active_collection.scenes)})"
             value = self._osd_font.render(value_text, True, color_nav)
@@ -6331,8 +6331,8 @@ class EyesyMainWindow(QMainWindow):
             return
 
         # Scene shortcuts (matches EYESY hardware behavior)
-        # Shift+S: Save current state as new scene (append to collection)
-        # Shift+D: Delete current scene from collection
+        # Shift+S: Save current state as new scene (append to setlist)
+        # Shift+D: Delete current scene from setlist
         if key == Qt.Key.Key_S and modifiers & Qt.KeyboardModifier.ShiftModifier:
             self._save_scene_to_collection()
             return
@@ -6558,14 +6558,14 @@ class EyesyMainWindow(QMainWindow):
             self._status_bar.showMessage("Connection failed", 2000)
 
     def _push_scenes_to_hardware(self, os_version: str):
-        """Push current scene collection to hardware."""
-        # Check for active collection
+        """Push current scene setlist to hardware."""
+        # Check for active setlist
         collection = self._scene_manager.active_collection
         if not collection:
             QMessageBox.warning(
-                self, "No Collection",
-                "No scene collection is active.\n\n"
-                "Select a collection from Scenes > Active Collection first."
+                self, "No Setlist",
+                "No scene setlist is active.\n\n"
+                "Select a setlist from Scenes > Active Setlist first."
             )
             return
 
@@ -6573,7 +6573,7 @@ class EyesyMainWindow(QMainWindow):
         if collection.os_version != os_version:
             QMessageBox.warning(
                 self, "OS Mismatch",
-                f"Collection '{collection.name}' is for {collection.os_version} "
+                f"Setlist '{collection.name}' is for {collection.os_version} "
                 f"but you're targeting {os_version} hardware.\n\n"
                 f"Use Hardware > EYESY {collection.os_version} instead."
             )
@@ -6630,7 +6630,7 @@ class EyesyMainWindow(QMainWindow):
             scene_ids.append(scene.id)
 
         if not scenes_data:
-            QMessageBox.warning(self, "No Scenes", "Collection has no valid scenes to push.")
+            QMessageBox.warning(self, "No Scenes", "Setlist has no valid scenes to push.")
             return
 
         # For v2, use simple confirmation dialog
@@ -6748,7 +6748,7 @@ class EyesyMainWindow(QMainWindow):
                 result = connection.push_scenes(scenes_data, mode=push_mode, scene_ids=scene_ids)
 
                 if result['success']:
-                    # Push MIDI PC mapping if collection has any
+                    # Push MIDI PC mapping if setlist has any
                     pc_map_pushed = 0
                     if collection.pc_map and result.get('scene_id_to_number'):
                         self._status_bar.showMessage("Pushing MIDI PC mappings...", 0)
@@ -6804,13 +6804,13 @@ class EyesyMainWindow(QMainWindow):
 
     def _push_all_to_hardware(self, os_version: str):
         """Push scenes and required modes to hardware."""
-        # Check for active collection
+        # Check for active setlist
         collection = self._scene_manager.active_collection
         if not collection:
             QMessageBox.warning(
-                self, "No Collection",
-                "No scene collection is active.\n\n"
-                "Select a collection from Scenes > Active Collection first."
+                self, "No Setlist",
+                "No scene setlist is active.\n\n"
+                "Select a setlist from Scenes > Active Setlist first."
             )
             return
 
@@ -6818,7 +6818,7 @@ class EyesyMainWindow(QMainWindow):
         if collection.os_version != os_version:
             QMessageBox.warning(
                 self, "OS Mismatch",
-                f"Collection is {collection.os_version} but targeting {os_version} hardware."
+                f"Setlist is {collection.os_version} but targeting {os_version} hardware."
             )
             return
 
@@ -6829,7 +6829,7 @@ class EyesyMainWindow(QMainWindow):
                 unique_modes.add(scene.mode)
 
         if not unique_modes:
-            QMessageBox.warning(self, "No Modes", "Collection has no scenes with modes.")
+            QMessageBox.warning(self, "No Modes", "Setlist has no scenes with modes.")
             return
 
         # Connect to check which modes exist
@@ -7022,7 +7022,7 @@ class EyesyMainWindow(QMainWindow):
                 )
 
                 if result['success']:
-                    # Push MIDI PC mapping if collection has any
+                    # Push MIDI PC mapping if setlist has any
                     pc_map_pushed = 0
                     if collection.pc_map and result.get('scene_id_to_number'):
                         self._status_bar.showMessage("Pushing MIDI PC mappings...", 0)
@@ -7226,7 +7226,7 @@ class EyesyMainWindow(QMainWindow):
             connection.disconnect()
 
     def _import_scenes_from_hardware(self, os_version: str):
-        """Import scenes from hardware into a new collection."""
+        """Import scenes from hardware into a new setlist."""
         try:
             from hardware.base import ConnectionConfig
             from hardware.v2_connection import V2HardwareConnection
@@ -7328,12 +7328,12 @@ class EyesyMainWindow(QMainWindow):
             missing_modes = referenced_modes - available_modes
             found_modes = referenced_modes & available_modes
 
-            # Prompt for collection name
+            # Prompt for setlist name
             name, ok = QInputDialog.getText(
                 self, "Import Scenes",
                 f"Found {len(collection.scenes)} scenes using {len(referenced_modes)} modes.\n"
                 f"{len(found_modes)} modes available locally, {len(missing_modes)} missing.\n\n"
-                "Enter a name for this collection:",
+                "Enter a name for this setlist:",
                 QLineEdit.EchoMode.Normal,
                 default_name
             )
@@ -7357,7 +7357,7 @@ class EyesyMainWindow(QMainWindow):
                     "Download them from GitHub or Patchstorage."
                 )
 
-            # Save collection (save() both adds to manager and persists to disk)
+            # Save setlist (save() both adds to manager and persists to disk)
             self._scene_manager.save(collection)
 
             # Update UI

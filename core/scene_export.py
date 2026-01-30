@@ -1,6 +1,6 @@
 """Scene export/import functions for EYESY hardware compatibility.
 
-Exports scene collections to:
+Exports setlists to:
 - v2 format: Single Scenes.csv file
 - v3 format: Folder structure with scene-NNNN/scene.json + scene.jpg
 
@@ -18,13 +18,13 @@ from ui.scene_manager import Scene, SceneCollection
 
 
 def export_v2_csv(collection: SceneCollection, output_path: Path) -> bool:
-    """Export a scene collection to v2 Scenes.csv format.
+    """Export a setlist to v2 Scenes.csv format.
 
     Format (no header):
         Mode Name,Knob1,Knob2,Knob3,Knob4,Knob5,Persist
 
     Args:
-        collection: The SceneCollection to export
+        collection: The setlist to export
         output_path: Path to write the Scenes.csv file
 
     Returns:
@@ -63,7 +63,7 @@ def export_v2_csv(collection: SceneCollection, output_path: Path) -> bool:
 
 def export_v3_folder(collection: SceneCollection, output_path: Path,
                      thumbnails_path: Optional[Path] = None) -> bool:
-    """Export a scene collection to v3 folder format.
+    """Export a setlist to v3 folder format.
 
     Creates:
         output_path/
@@ -74,7 +74,7 @@ def export_v3_folder(collection: SceneCollection, output_path: Path,
         │   └── ...
 
     Args:
-        collection: The SceneCollection to export
+        collection: The setlist to export
         output_path: Directory to create the scene folders in
         thumbnails_path: Optional path to folder containing thumbnails
                         (named {scene_id}.jpg)
@@ -140,10 +140,10 @@ def import_v2_csv(csv_path: Path, collection_name: str = "Imported") -> Optional
 
     Args:
         csv_path: Path to the Scenes.csv file
-        collection_name: Name for the imported collection
+        collection_name: Name for the imported setlist
 
     Returns:
-        SceneCollection with imported scenes, or None on error
+        Setlist with imported scenes, or None on error
     """
     try:
         if not csv_path.exists():
@@ -211,10 +211,10 @@ def import_v3_folder(folder_path: Path, collection_name: str = "Imported") -> Op
 
     Args:
         folder_path: Path to the Scenes folder
-        collection_name: Name for the imported collection
+        collection_name: Name for the imported setlist
 
     Returns:
-        SceneCollection with imported scenes, or None on error
+        Setlist with imported scenes, or None on error
     """
     try:
         if not folder_path.exists():

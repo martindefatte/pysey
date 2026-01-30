@@ -1,7 +1,7 @@
 """Scene manager for organizing EYESY visual states for live performances.
 
 A Scene stores the complete visual state: mode + knobs + persist + palette.
-A SceneCollection is an ordered list of scenes (one per band/project).
+A SceneCollection (setlist) is an ordered list of scenes (one per band/project).
 
 This replaces the old setlist system which only stored mode names.
 """
@@ -93,7 +93,7 @@ class Scene:
 
 @dataclass
 class SceneCollection:
-    """A collection of scenes (one per band/project)."""
+    """A setlist of scenes (one per band/project)."""
     name: str
     os_version: str                  # "v2" or "v3"
     scenes: List[Scene] = field(default_factory=list)
@@ -237,9 +237,9 @@ class SceneCollection:
 
 
 class SceneManager:
-    """Manages scene collections storage and retrieval.
+    """Manages scene setlists storage and retrieval.
 
-    Scene collections are stored in folders under modes/Scenes/:
+    Setlists are stored in folders under modes/Scenes/:
         modes/Scenes/Band A/scenes.json
         modes/Scenes/Band A/scene_001.jpg
         modes/Scenes/Band B/scenes.json
@@ -254,10 +254,10 @@ class SceneManager:
         self._load_all()
 
     def _load_all(self):
-        """Load all scene collections from disk."""
+        """Load all setlists from disk."""
         self._collections = {}
 
-        # Each subdirectory is a collection
+        # Each subdirectory is a setlist
         for folder in self._path.iterdir():
             if not folder.is_dir():
                 continue
@@ -273,10 +273,10 @@ class SceneManager:
                 collection.name = folder.name
                 self._collections[collection.name] = collection
             except Exception as e:
-                print(f"Error loading scene collection {folder}: {e}")
+                print(f"Error loading setlist {folder}: {e}")
 
     def save(self, collection: SceneCollection):
-        """Save a scene collection to disk."""
+        """Save a setlist to disk."""
         folder_name = self._safe_filename(collection.name)
         folder_path = self._path / folder_name
         folder_path.mkdir(parents=True, exist_ok=True)
@@ -286,7 +286,7 @@ class SceneManager:
         self._collections[collection.name] = collection
 
     def delete(self, name: str) -> bool:
-        """Delete a scene collection and all its files."""
+        """Delete a setlist and all its files."""
         if name not in self._collections:
             return False
 
@@ -308,7 +308,7 @@ class SceneManager:
         return True
 
     def rename(self, old_name: str, new_name: str) -> bool:
-        """Rename a scene collection."""
+        """Rename a setlist."""
         if old_name not in self._collections:
             return False
         if new_name in self._collections:
@@ -338,30 +338,30 @@ class SceneManager:
         return True
 
     def get(self, name: str) -> Optional[SceneCollection]:
-        """Get a collection by name."""
+        """Get a setlist by name."""
         return self._collections.get(name)
 
     def create(self, name: str, os_version: str) -> SceneCollection:
-        """Create a new empty scene collection."""
+        """Create a new empty setlist."""
         collection = SceneCollection(name=name, os_version=os_version)
         self.save(collection)
         return collection
 
     @property
     def all_collections(self) -> List[SceneCollection]:
-        """Get all scene collections."""
+        """Get all setlists."""
         return list(self._collections.values())
 
     @property
     def active_collection(self) -> Optional[SceneCollection]:
-        """Get the active collection."""
+        """Get the active setlist."""
         if self._active_collection:
             return self._collections.get(self._active_collection)
         return None
 
     @property
     def active_collection_name(self) -> Optional[str]:
-        """Get the active collection name."""
+        """Get the active setlist name."""
         return self._active_collection
 
     @property
@@ -378,7 +378,7 @@ class SceneManager:
         return None
 
     def set_active(self, name: Optional[str], scene_index: int = 0):
-        """Set the active collection and scene index."""
+        """Set the active setlist and scene index."""
         if name is None:
             self._active_collection = None
             self._active_scene_index = -1
@@ -391,13 +391,13 @@ class SceneManager:
                 self._active_scene_index = -1
 
     def set_active_scene_index(self, index: int):
-        """Set the active scene index within the current collection."""
+        """Set the active scene index within the current setlist."""
         collection = self.active_collection
         if collection and collection.scenes:
             self._active_scene_index = max(0, min(index, len(collection.scenes) - 1))
 
     def next_scene(self) -> Optional[Scene]:
-        """Move to the next scene in the active collection. Wraps around."""
+        """Move to the next scene in the active setlist. Wraps around."""
         collection = self.active_collection
         if not collection or not collection.scenes:
             return None
@@ -406,7 +406,7 @@ class SceneManager:
         return collection.scenes[self._active_scene_index]
 
     def prev_scene(self) -> Optional[Scene]:
-        """Move to the previous scene in the active collection. Wraps around."""
+        """Move to the previous scene in the active setlist. Wraps around."""
         collection = self.active_collection
         if not collection or not collection.scenes:
             return None
@@ -415,7 +415,7 @@ class SceneManager:
         return collection.scenes[self._active_scene_index]
 
     def add_scene(self, collection_name: str, scene: Scene) -> bool:
-        """Add a scene to a collection."""
+        """Add a scene to a setlist."""
         collection = self._collections.get(collection_name)
         if not collection:
             return False
@@ -425,7 +425,7 @@ class SceneManager:
         return True
 
     def remove_scene(self, collection_name: str, scene_index: int) -> bool:
-        """Remove a scene from a collection."""
+        """Remove a scene from a setlist."""
         collection = self._collections.get(collection_name)
         if not collection or scene_index < 0 or scene_index >= len(collection.scenes):
             return False
@@ -449,7 +449,7 @@ class SceneManager:
         return True
 
     def update_scene(self, collection_name: str, scene_index: int, scene: Scene) -> bool:
-        """Update a scene in a collection."""
+        """Update a scene in a setlist."""
         collection = self._collections.get(collection_name)
         if not collection or scene_index < 0 or scene_index >= len(collection.scenes):
             return False
@@ -459,7 +459,7 @@ class SceneManager:
         return True
 
     def move_scene(self, collection_name: str, from_index: int, to_index: int) -> bool:
-        """Move a scene within a collection."""
+        """Move a scene within a setlist."""
         collection = self._collections.get(collection_name)
         if not collection:
             return False
@@ -472,7 +472,7 @@ class SceneManager:
         collection.scenes.insert(to_index, scene)
         self.save(collection)
 
-        # Adjust active index if in this collection
+        # Adjust active index if in this setlist
         if self._active_collection == collection_name:
             if self._active_scene_index == from_index:
                 self._active_scene_index = to_index
@@ -493,7 +493,7 @@ class SceneManager:
         """Save a thumbnail for a scene.
 
         Args:
-            collection_name: Name of the collection
+            collection_name: Name of the setlist
             scene_id: ID of the scene
             pygame_surface: The pygame surface to save (scaled to 320x180, 16:9)
 
@@ -516,5 +516,5 @@ class SceneManager:
             return False
 
     def _safe_filename(self, name: str) -> str:
-        """Convert collection name to safe folder name."""
+        """Convert setlist name to safe folder name."""
         return "".join(c if c.isalnum() or c in " -_" else "_" for c in name)
