@@ -131,7 +131,7 @@ xattr -rd com.apple.quarantine "/Applications/EYESY Emulator.app"
 **Pending tasks:**
 - [ ] Get Apple Developer account
 - [ ] Choose final app name (currently "EYESY Emulator")
-- [ ] Create app icon (see `docs/app-icon.md` for requirements)
+- [x] Create app icon (added 2026-01-30, see `docs/app-icon.md`)
 - [ ] Sign with Developer ID and notarize
 
 ### Why DMG Instead of ZIP?
@@ -183,7 +183,7 @@ The final DMG should include:
 
 ---
 
-## Current State (2026-01-27)
+## Current State (2026-01-30)
 
 ### What Works
 - Core emulator loop at 30 FPS
@@ -229,7 +229,7 @@ The final DMG should include:
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
-- Ableton Link tempo sync (requires `pip install aalink`, see README)
+- Ableton Link tempo sync (fully implemented, optional — requires `pip install aalink`, see README and Ableton Link section below)
 
 ### Hardware Connection Status
 - **v2 hardware** - Fully working (SSH enabled by default on device)
@@ -744,6 +744,113 @@ Stored in config.json under `controller.link_enabled`. Auto-restores on startup 
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-01-30) - Documentation, App Icon & First-Run UX
+
+### Ableton Link Documentation
+
+Link was fully implemented but poorly documented. Added comprehensive documentation to both README and CLAUDE.md.
+
+**README.md changes:**
+- Added full "Ableton Link" section (after MIDI/Ableton Live section) covering:
+  - What Link is and what it does in this app (tempo display, beat-synced triggers, peer count)
+  - Setup steps (install aalink, enable in menu, connect with other apps)
+  - How to use Link triggers for beat-synced visuals
+  - Notes on optional dependency, persistence, networking
+- Fixed wrong menu path: "Audio → Ableton Link → Enable" → "Controllers > Enable Ableton Link"
+
+**CLAUDE.md changes:**
+- Added dedicated "Ableton Link" section (after Architecture, before Settings) with:
+  - Key files table with line numbers (sync/link_manager.py, ui/qt_window.py, config/settings.py)
+  - Full feature implementation status table
+  - Menu path, settings persistence, optional dependency handling
+
+### App Icon
+
+Added app icon to the project. Icon source: `assets/AppIcon-source.png` (1024x1024).
+
+**What was done:**
+1. Generated all 10 required macOS icon sizes (16x16 through 1024x1024) using `sips`
+2. Created `assets/AppIcon.iconset/` with properly named PNGs
+3. Converted to `assets/AppIcon.icns` (2.3MB) using `iconutil`
+4. Updated `setup.py:153` — changed `'iconfile': None` to `'iconfile': 'assets/AppIcon.icns'`
+
+**Files created:**
+- `assets/AppIcon-source.png` — master 1024x1024 PNG (user-provided)
+- `assets/AppIcon.iconset/` — folder with all 10 required sizes
+- `assets/AppIcon.icns` — final macOS icon container
+
+**File modified:**
+- `setup.py` — `iconfile` now points to `assets/AppIcon.icns`
+
+### Beta Tester README (Moved to docs/)
+
+The `dist/README.md` (simplified README for beta testers) was lost when `rm -rf dist` ran during rebuild — it was never committed to git since `dist/` is build output.
+
+**Fix:**
+- Created `docs/beta-readme.md` as the canonical location (survives rebuilds)
+- Updated build steps in `CLAUDE.md` and `docs/building.md` to include `cp docs/beta-readme.md dist/README.md`
+- Updated documentation sync note in CLAUDE.md Core Constraints to reference `docs/beta-readme.md`
+
+### First-Run Help Overlay
+
+Help overlay (`?` key) now shows automatically on the very first app launch, then never again.
+
+**Implementation:**
+- Added `display.help_shown_on_first_run` setting (default: `false`) to `config/settings.py`
+- Added property getter/setter following existing pattern (like `syphon_enabled`)
+- In `qt_window.py` `start()` method: checks flag → sets `_help_visible = True` → sets flag to `true`
+
+**Files modified:**
+- `config/settings.py` — Added `help_shown_on_first_run` to DEFAULT_CONFIG and property accessors
+- `ui/qt_window.py` — Added first-run check in `start()` method
+
+**To test:** Delete `~/Library/Application Support/EYESY Emulator/config.json`, launch app — help overlay should appear. Quit, relaunch — it should not.
+
+### About Window Icon
+
+Added 128x128 app icon to the top of the About dialog (`ui/qt_window.py:AboutDialog`). Uses `get_asset_path()` to resolve `assets/AppIcon.iconset/icon_128x128.png` in both dev and packaged modes. Gracefully skips if file not found.
+
+### App Rebuild
+
+Rebuilt the app with all changes:
+- App icon now appears in Dock and Finder
+- DMG includes: signed app, README, Ableton Live resources
+- Output: `dist/EYESY Emulator 1.0.0.dmg` (161MB)
+- Distribution still blocked on Apple Developer account (ad-hoc signing only)
+
+### EYESY Hardware Flashing (from prior session, not yet documented)
+
+Added "Flashing EYESY Hardware" section to README.md with:
+- OS v3.1 and v2.3 disk image download links (DigitalOcean CDN)
+- Balena Etcher instructions for flashing microSD cards
+- Links to official C&G manuals
+
+### Files Modified This Session
+
+| File | Changes |
+|------|---------|
+| `README.md` | Added Ableton Link section, fixed menu path, added hardware flashing section |
+| `CLAUDE.md` | Added Ableton Link section, updated build docs with README copy step, updated doc sync note |
+| `docs/building.md` | Added README copy step to build commands |
+| `docs/beta-readme.md` | NEW — Beta tester README (canonical location) |
+| `docs/app-icon.md` | Created in prior session — macOS icon requirements |
+| `assets/AppIcon-source.png` | NEW — 1024x1024 master icon |
+| `assets/AppIcon.icns` | NEW — macOS icon container |
+| `assets/AppIcon.iconset/` | NEW — 10 icon sizes |
+| `setup.py` | Updated iconfile path |
+| `config/settings.py` | Added help_shown_on_first_run setting |
+| `ui/qt_window.py` | Added first-run help overlay check, app icon in About dialog |
+
+### Pending Tasks (Updated)
+
+- [ ] Get Apple Developer account ($99/year)
+- [ ] Choose final app name (currently "EYESY Emulator")
+- [x] Create app icon (see `docs/app-icon.md`)
+- [ ] Sign with Developer ID and notarize
+- [ ] Test first-run help overlay in packaged app
 
 ---
 
@@ -2280,7 +2387,6 @@ python main_qt.py --test-signal pulse  # Rhythmic pulse
 - Mobile support
 - Video output/recording (future consideration)
 - Network streaming
-- Code signing for distribution
 
 ---
 

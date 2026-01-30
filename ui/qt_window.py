@@ -379,6 +379,15 @@ class AboutDialog(QDialog):
         layout.setSpacing(12)
         layout.setContentsMargins(30, 24, 30, 24)
 
+        # App icon (128x128)
+        icon_path = get_asset_path("assets/AppIcon.iconset/icon_128x128.png")
+        if icon_path.exists():
+            icon_label = QLabel()
+            icon_label.setPixmap(QPixmap(str(icon_path)))
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(icon_label)
+            layout.addSpacing(8)
+
         # App name and version (centered)
         name_label = QLabel("EYESY Emulator")
         name_label.setStyleSheet("font-size: 20px; font-weight: bold;")
