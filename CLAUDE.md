@@ -812,6 +812,72 @@ If Link shows 0 peers after a fresh install, the fix is: **System Settings > Pri
 
 ---
 
+## Recent Changes (Session 2026-01-31) - Domain Update, Dead Code Removal & Performance Audit
+
+### Domain & Bundle ID Update
+
+Updated all references from `guerrilladigital.cc` to `pysey-synth.com` and bundle identifier from `cc.guerrilladigital.pysey` to `com.pysey-synth.pysey`.
+
+**Files modified:**
+
+| File | Change |
+|------|--------|
+| `ui/qt_window.py:422` | About window URL: `guerrilladigital.cc` → `pysey-synth.com` (UTM params preserved) |
+| `setup.py:106` | CFBundleIdentifier: `cc.guerrilladigital.pysey` → `com.pysey-synth.pysey` |
+| `docs/building.md:68` | Bundle ID documentation updated |
+| `CLAUDE.md` | Website reference updated |
+
+### Dead Code Removal (~1,607 lines)
+
+Removed 5 files from a superseded build/entry system. All functionality exists in the current codebase:
+
+| File Removed | What It Was | Replaced By |
+|-------------|-------------|-------------|
+| `EYESY Emulator.spec` | Old PyInstaller spec (bundle ID `com.eyesy.emulator`) | `setup.py` (py2app config) |
+| `build_app.py` | PyInstaller build script using deprecated `main.py` | `setup.py` + build docs |
+| `setup_qt.py` | Incomplete py2app config (missing paramiko, syphon, aalink, icon) | `setup.py` (complete config) |
+| `main.py` | Deprecated pygame fullscreen entry point | `main_qt.py` (Qt-based) |
+| `core/emulator.py` | Legacy pygame main loop (only used by deprecated `main.py`) | `ui/qt_window.py` render loop |
+
+**Fix required:** `core/__init__.py` imported `Emulator` from deleted `core/emulator.py`. Removed the import and export — `Emulator` was not used by any active code.
+
+**Verified:** No dangling imports or references to deleted files in the active codebase.
+
+### Performance Audit Results
+
+Full audit of render loop, audio callback, MIDI handling, and memory patterns. **No new issues found.** Prior cleanup sessions addressed all critical performance problems:
+
+| Prior Issue | Severity | Status |
+|-------------|----------|--------|
+| Memory allocation in audio callback | CRITICAL | Fixed (pre-allocated buffers in `audio/microphone.py`) |
+| OSD surface recreated every frame (~0.93 MB) | HIGH | Fixed (persistent `_osd_surface`) |
+| `inspect.signature()` called every frame | MEDIUM | Fixed (cached in `_mode_draw_needs_screen`) |
+| Double-toggle key handlers (P, Tab) | MEDIUM | Fixed (removed duplicate handlers) |
+
+**Current state:** All hot paths (audio callback, render loop, MIDI polling) are clean. No blocking calls in render path. Lock-free ring buffer for audio. Pre-allocation pattern used throughout.
+
+### Files Modified This Session
+
+| File | Changes |
+|------|---------|
+| `ui/qt_window.py` | About window URL updated to pysey-synth.com |
+| `setup.py` | Bundle identifier updated to com.pysey-synth.pysey |
+| `docs/building.md` | Bundle ID documentation updated |
+| `core/__init__.py` | Removed `Emulator` import/export (referenced deleted `core/emulator.py`) |
+| `CLAUDE.md` | Domain reference updated, session changes documented |
+
+### Files Deleted This Session
+
+| File | Reason |
+|------|--------|
+| `EYESY Emulator.spec` | Superseded by setup.py (py2app) |
+| `build_app.py` | Superseded by setup.py + build docs |
+| `setup_qt.py` | Superseded by setup.py (complete config) |
+| `main.py` | Superseded by main_qt.py |
+| `core/emulator.py` | Superseded by ui/qt_window.py render loop |
+
+---
+
 ## Recent Changes (Session 2026-01-30) - Documentation, App Icon & First-Run UX
 
 ### Ableton Link Documentation
@@ -931,7 +997,7 @@ Added standard macOS About window accessible from the application menu.
 - App name: Pysey
 - Version: 1.0.0 (centralized in `version.py`)
 - Author: Martin Defatte
-- Website: guerrilladigital.cc (with UTM tracking)
+- Website: pysey-synth.com (with UTM tracking)
 - License: GPL v3
 - Trademark disclaimer: EYESY™ is a trademark of Critter & Guitari
 - Acknowledgments button

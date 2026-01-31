@@ -419,7 +419,7 @@ class AboutDialog(QDialog):
         author_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(author_label)
 
-        website_label = QLabel('<a href="https://guerrilladigital.cc?utm_source=pysey&utm_medium=desktop-app&utm_campaign=about-window" style="color: #4a9eff;">guerrilladigital.cc</a>')
+        website_label = QLabel('<a href="https://pysey-synth.com?utm_source=pysey&utm_medium=desktop-app&utm_campaign=about-window" style="color: #4a9eff;">pysey-synth.com</a>')
         website_label.setStyleSheet("font-size: 12px;")
         website_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         website_label.setOpenExternalLinks(True)

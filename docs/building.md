@@ -65,7 +65,7 @@ Configured in `setup.py`:
 
 | Field | Value |
 |-------|-------|
-| Bundle ID | `cc.guerrilladigital.pysey` |
+| Bundle ID | `com.pysey-synth.pysey` |
 | Version | `1.0.0` (from `version.py`) |
 | Min macOS | 11.0 (Big Sur) |
 | Category | Music |

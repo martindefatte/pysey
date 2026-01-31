@@ -103,7 +103,7 @@ OPTIONS = {
     'plist': {
         'CFBundleName': APP_NAME,
         'CFBundleDisplayName': APP_NAME,
-        'CFBundleIdentifier': 'cc.guerrilladigital.pysey',
+        'CFBundleIdentifier': 'com.pysey-synth.pysey',
         'CFBundleVersion': __version__,
         'CFBundleShortVersionString': __version__,
         'NSHumanReadableCopyright': '© 2026 Martin Defatte. Licensed under GPL v3.',
