@@ -354,6 +354,8 @@ Triggers are momentary signals that modes can react to - spawning particles, cha
 
 **Space key** is a manual trigger override that works regardless of which trigger source is selected - useful for testing modes or forcing a trigger on demand.
 
+**Trigger Threshold** (default 10%) controls how loud the audio must be to fire an audio-level trigger. Adjust via Audio Settings (Cmd+I) or by dragging the "Trig Thresh" value in the OSD. The threshold is only active when the trigger source is set to "Audio Level" — it appears greyed out in the OSD and is not interactive when using MIDI or Link triggers, since those sources don't use an audio threshold.
+
 **Input Gain** uses an exponential curve for hardware-like feel: 0-200% display maps to 0-4x actual gain. Adjust via Audio Settings (Cmd+I) with live preview.
 
 ### Visual Control

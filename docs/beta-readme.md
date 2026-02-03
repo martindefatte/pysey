@@ -99,6 +99,17 @@ Default knob mappings:
 
 Customize mappings via **Controllers > MIDI CC Settings...**
 
+## Triggers
+
+Triggers are momentary signals that modes react to — spawning particles, changing colors, advancing animations. Press **Space** to fire a manual trigger at any time.
+
+**Trigger Sources** (set via Controllers menu):
+- **Audio Level** — fires when audio input exceeds the trigger threshold
+- **MIDI Note** — fires on any MIDI note-on message
+- **Ableton Link** — fires once per beat when synced to Link
+
+**Trigger Threshold** controls sensitivity for audio-level triggers. Adjust via Audio Settings (Cmd+I) or by dragging the "Trig Thresh" value in the OSD overlay. The threshold only applies when the trigger source is "Audio Level" — it appears greyed out and is not adjustable when using MIDI or Link triggers.
+
 ## Ableton Link
 
 Sync visuals to the beat with Ableton Live or other Link-enabled apps:
