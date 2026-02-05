@@ -16,6 +16,10 @@ class EventType(Enum):
     PALETTE_NEXT = "palette_next"
     PALETTE_PREV = "palette_prev"
     PROGRAM_CHANGE = "program_change"  # MIDI PC for scene recall (v3)
+    MIDI_CLOCK = "midi_clock"          # MIDI Clock tick (0xF8)
+    MIDI_START = "midi_start"          # MIDI Start (0xFA)
+    MIDI_STOP = "midi_stop"            # MIDI Stop (0xFC)
+    MIDI_CONTINUE = "midi_continue"    # MIDI Continue (0xFB)
 
 
 @dataclass

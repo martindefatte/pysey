@@ -166,6 +166,19 @@ class GenericMIDIController(ControllerInput):
                     program_number=msg.program  # 0-127
                 ))
 
+            # System real-time messages (no channel, skip channel filter)
+            elif msg.type == 'clock':
+                events.append(ControllerEvent(type=EventType.MIDI_CLOCK))
+
+            elif msg.type == 'start':
+                events.append(ControllerEvent(type=EventType.MIDI_START))
+
+            elif msg.type == 'stop':
+                events.append(ControllerEvent(type=EventType.MIDI_STOP))
+
+            elif msg.type == 'continue':
+                events.append(ControllerEvent(type=EventType.MIDI_CONTINUE))
+
         return events
 
     def set_cc_mapping(self, cc_number: int, knob_index: int) -> None:

@@ -43,7 +43,15 @@ class ETC(EyesyOS):
         self._midi_note: int = 0
         self._midi_velocity: int = 0
         self._midi_ch: int = 0
-        self._midi_clk: bool = False
+        self._midi_clk: int = 0
+        self._midi_notes: list = [False] * 128
+
+        # Audio peak
+        self._audio_peak: float = 0.0
+
+        # Screenshot surfaces
+        self._lastgrab = None        # pygame.Surface or None
+        self._lastgrab_thumb = None  # pygame.Surface or None (128x72)
 
         # Foot switch
         self._foot_pressed: bool = False
@@ -87,13 +95,22 @@ class ETC(EyesyOS):
         self._midi_ch = value
 
     @property
-    def midi_clk(self) -> bool:
-        """True when MIDI clock tick received."""
+    def midi_clk(self) -> int:
+        """MIDI clock tick count (1-24 per quarter note)."""
         return self._midi_clk
 
     @midi_clk.setter
-    def midi_clk(self, value: bool) -> None:
+    def midi_clk(self, value: int) -> None:
         self._midi_clk = value
+
+    def midi_clk_tick(self) -> None:
+        """Increment MIDI clock (wraps 1-24 per quarter note)."""
+        self._midi_clk = (self._midi_clk % 24) + 1
+
+    @property
+    def midi_notes(self) -> list:
+        """MIDI note states (128 bools, True if note held)."""
+        return self._midi_notes
 
     @property
     def foot_pressed(self) -> bool:
@@ -113,6 +130,27 @@ class ETC(EyesyOS):
         Official C&G modes expect this scale and divide by ~90 to get screen coordinates.
         """
         return self._audio_in
+
+    @property
+    def audio_peak(self) -> float:
+        """Peak amplitude of current audio buffer (0.0-1.0)."""
+        return self._audio_peak
+
+    @property
+    def lastgrab(self):
+        """Last screenshot surface (1280x720), or None."""
+        return self._lastgrab
+
+    @property
+    def lastgrab_thumb(self):
+        """Last screenshot thumbnail (128x72), or None."""
+        return self._lastgrab_thumb
+
+    def set_lastgrab(self, surface) -> None:
+        """Store screenshot surface and create thumbnail."""
+        import pygame
+        self._lastgrab = surface.copy()
+        self._lastgrab_thumb = pygame.transform.smoothscale(surface, (128, 72))
 
     def update_audio(self, samples: np.ndarray) -> None:
         """Update audio buffer with new samples.
@@ -138,6 +176,9 @@ class ETC(EyesyOS):
             self._audio_in[:] = scaled[:100]
         else:
             self._audio_in[:len(scaled)] = scaled
+
+        # Compute peak amplitude (normalize int16 to 0.0-1.0)
+        self._audio_peak = float(min(1.0, np.abs(self._audio_in).max() / 32767.0))
 
     @property
     def audio_trig(self) -> bool:

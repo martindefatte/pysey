@@ -51,8 +51,16 @@ class Eyesy(EyesyOS):
         self._fg_palette_index: int = 0  # Foreground palette (knob 4)
         self._bg_palette_index: int = 0  # Background palette (knob 5)
 
-        # MIDI clock
+        # MIDI clock and notes
         self._midi_clk: int = 0
+        self._midi_notes: list = [False] * 128
+
+        # Audio peaks
+        self._audio_peak: float = 0.0
+        self._audio_peak_r: float = 0.0
+
+        # Screenshot surface
+        self._lastgrab = None  # pygame.Surface or None
 
         # Knob sequencer (v3 feature)
         self._knob_seq: List[List[float]] = [[0.5] * 16 for _ in range(5)]
@@ -95,6 +103,20 @@ class Eyesy(EyesyOS):
                 n = samples.shape[0]
                 self._audio_in[:n] = samples[:, 0]
                 self._audio_in_r[:n] = samples[:, 1]
+
+        # Compute peak amplitudes (v3 audio is float -1 to 1)
+        self._audio_peak = float(min(1.0, np.abs(self._audio_in).max()))
+        self._audio_peak_r = float(min(1.0, np.abs(self._audio_in_r).max()))
+
+    @property
+    def audio_peak(self) -> float:
+        """Peak amplitude of left channel (0.0-1.0)."""
+        return self._audio_peak
+
+    @property
+    def audio_peak_r(self) -> float:
+        """Peak amplitude of right channel (0.0-1.0)."""
+        return self._audio_peak_r
 
     @property
     def trig(self) -> bool:
@@ -302,8 +324,22 @@ class Eyesy(EyesyOS):
         self._midi_clk = value
 
     def midi_clk_tick(self) -> None:
-        """Increment MIDI clock."""
-        self._midi_clk += 1
+        """Increment MIDI clock (wraps 1-24 per quarter note)."""
+        self._midi_clk = (self._midi_clk % 24) + 1
+
+    @property
+    def midi_notes(self) -> list:
+        """MIDI note states (128 bools, True if note held)."""
+        return self._midi_notes
+
+    @property
+    def lastgrab(self):
+        """Last screenshot surface (1280x720), or None."""
+        return self._lastgrab
+
+    def set_lastgrab(self, surface) -> None:
+        """Store screenshot surface."""
+        self._lastgrab = surface.copy()
 
     @property
     def knob_seq(self) -> List[List[float]]:

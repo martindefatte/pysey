@@ -308,6 +308,30 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - **Custom OS** - Removed from menus (was stubbed only, not functional). File `os_layer/os_custom.py` deleted in cleanup session. Will revisit after v2/v3 are solid.
 - **MouseController** - Removed from ControllerManager initialization. UI was already removed; controller was unreachable. File `controllers/mouse.py` retained but not imported.
 
+### API Gaps vs. Real EYESY Hardware (Resolved 2026-02)
+
+All documented API gaps have been resolved. Properties now match real EYESY hardware behavior.
+
+| Property | OS | Status | Implementation |
+|----------|----|--------|----------------|
+| `midi_clk` | v2/v3 | **Fixed** | v2: changed from `bool` to `int`, added `midi_clk_tick()`. v3: fixed wrap (1-24). Both increment on MIDI Clock (0xF8). |
+| `midi_notes` | v2/v3 | **Fixed** | `list[128]` of bools, updated on note_on/note_off in OS layer |
+| `audio_peak` | v2/v3 | **Fixed** | Computed in `update_audio()`. v2: normalized from int16. v3: direct from float buffer. |
+| `audio_peak_r` | v3 | **Fixed** | Right channel peak, computed alongside `audio_peak` |
+| `lastgrab` | v2/v3 | **Fixed** | `surface.copy()` on S key (screenshot). Stored as pygame.Surface. |
+| `lastgrab_thumb` | v2 | **Fixed** | 128x72 thumbnail via `pygame.transform.smoothscale()` |
+
+**MIDI system real-time messages (resolved):**
+
+| MIDI Message | Status | Implementation |
+|-------------|--------|----------------|
+| Clock (0xF8) | **Fixed** | Increments `midi_clk` 1-24. Fires trigger every 24 ticks when MIDI transport playing + trigger_source is "midi". |
+| Start (0xFA) | **Fixed** | Sets transport playing, resets `midi_clk` to 0 and beat counter |
+| Stop (0xFC) | **Fixed** | Sets transport stopped, clock-based triggers cease |
+| Continue (0xFB) | **Fixed** | Resumes transport without resetting clock |
+
+**Note:** `audio_peak` exists on both v2 and v3 (originally documented as v3-only, corrected after verifying EYESY API docs).
+
 ---
 
 ## Mode Folder Structure

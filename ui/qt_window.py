@@ -3455,6 +3455,10 @@ class PyseyMainWindow(QMainWindow):
         # MIDI notes tracking (for visualization)
         self._midi_notes = [False] * 128  # Track which notes are on
 
+        # MIDI transport state (for clock-based triggering)
+        self._midi_transport_playing: bool = False
+        self._midi_clock_beat_count: int = 0
+
         # Link manager
         self._link_manager = None
         try:
@@ -4205,11 +4209,13 @@ class PyseyMainWindow(QMainWindow):
             self._status_bar.showMessage("No mode to reload", 2000)
 
     def _capture_screen(self):
-        """Save current frame as screenshot."""
+        """Save current frame as screenshot and update OS lastgrab."""
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         filename = f"grab_{timestamp}.png"
         path = self._grabs_folder / filename
-        pygame.image.save(self._pygame_widget.surface, str(path))
+        surface = self._pygame_widget.surface
+        pygame.image.save(surface, str(path))
+        self.emulator._os.set_lastgrab(surface)
         self._status_bar.showMessage(f"Screenshot saved: {filename}", 3000)
         print(f"Screenshot saved: {path}")
 
@@ -5032,18 +5038,20 @@ class PyseyMainWindow(QMainWindow):
 
         for event in events:
             if event.type == EventType.TRIGGER:
-                # Note on - update display
+                # Note on - update display and OS midi_notes
                 if event.note_number is not None:
                     self._midi_notes[event.note_number] = True
+                    self.emulator._os.midi_notes[event.note_number] = True
 
                 # Fire trigger if MIDI trigger source selected
                 if self._trigger_source == "midi":
                     self.emulator._os.trigger = True
 
             elif event.type == EventType.NOTE_OFF:
-                # Note off - update display
+                # Note off - update display and OS midi_notes
                 if event.note_number is not None:
                     self._midi_notes[event.note_number] = False
+                    self.emulator._os.midi_notes[event.note_number] = False
 
             elif event.type == EventType.KNOB_CHANGE:
                 # CC message - update knob (user input takes priority)
@@ -5056,6 +5064,28 @@ class PyseyMainWindow(QMainWindow):
                 # Program Change - scene recall (v3 only)
                 if event.program_number is not None:
                     self._handle_program_change(event.program_number)
+
+            elif event.type == EventType.MIDI_CLOCK:
+                # MIDI Clock tick — always increment OS midi_clk
+                self.emulator._os.midi_clk_tick()
+                # Fire trigger on beat boundaries when transport is playing
+                if self._midi_transport_playing:
+                    self._midi_clock_beat_count += 1
+                    if self._midi_clock_beat_count >= 24:
+                        self._midi_clock_beat_count = 0
+                        if self._trigger_source == "midi":
+                            self.emulator._os.trigger = True
+
+            elif event.type == EventType.MIDI_START:
+                self._midi_transport_playing = True
+                self._midi_clock_beat_count = 0
+                self.emulator._os.midi_clk = 0
+
+            elif event.type == EventType.MIDI_STOP:
+                self._midi_transport_playing = False
+
+            elif event.type == EventType.MIDI_CONTINUE:
+                self._midi_transport_playing = True
 
     def _handle_program_change(self, program_number: int) -> None:
         """Handle MIDI Program Change for scene recall.
