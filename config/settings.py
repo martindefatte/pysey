@@ -70,7 +70,7 @@ DEFAULT_CONFIG = {
             "password": "music"
         },
         "v3": {
-            "host": "eyesy.local",
+            "host": "",
             "username": "music",
             "password": "music"
         }
@@ -252,8 +252,17 @@ class Settings:
 
     @property
     def trigger_source(self) -> str:
-        """Trigger source: 'audio', 'midi', or 'link'."""
-        return self.get("controller.trigger_source", "audio")
+        """Trigger source: 'audio', 'link_quarter', 'link_eighth',
+        'midi_clock_quarter', 'midi_clock_eighth', or 'midi_notes'."""
+        value = self.get("controller.trigger_source", "audio")
+        # Migrate old config values
+        if value == "midi":
+            value = "midi_notes"
+            self.set("controller.trigger_source", value)
+        elif value == "link":
+            value = "link_quarter"
+            self.set("controller.trigger_source", value)
+        return value
 
     @trigger_source.setter
     def trigger_source(self, value: str) -> None:

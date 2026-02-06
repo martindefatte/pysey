@@ -46,6 +46,11 @@ class EyesyOS(ABC):
         self._knob5: float = 0.5
 
         # Audio buffer - 100 samples matching EYESY format
+        # IMPORTANT: Internal buffer is numpy.float32 for efficient peak computation,
+        # but subclass audio_in properties MUST return .tolist() (Python list of float).
+        # pygame 2.6+ rejects numpy.float32 in draw coordinates, and real EYESY
+        # hardware returns Python lists from ctypes shared memory. See CLAUDE.md
+        # "Mode Compatibility Layer" section.
         self._audio_in: np.ndarray = np.zeros(100, dtype=np.float32)
 
         # Trigger state

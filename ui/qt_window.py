@@ -998,7 +998,7 @@ class StockModesInstallerDialog(QDialog):
         self._registry = registry
         self._worker = None
 
-        self.setWindowTitle("Install Stock Modes")
+        self.setWindowTitle("Install All Official Modes")
         self.setMinimumSize(450, 280)
         self.resize(500, 320)
 
@@ -3522,7 +3522,7 @@ class PyseyMainWindow(QMainWindow):
 
         file_menu.addSeparator()
 
-        download_modes_action = QAction("Download Official Modes...", self)
+        download_modes_action = QAction("Browse Official Modes...", self)
         download_modes_action.setShortcut(QKeySequence("Ctrl+D"))
         download_modes_action.triggered.connect(self._show_github_browser)
         file_menu.addAction(download_modes_action)
@@ -3532,13 +3532,9 @@ class PyseyMainWindow(QMainWindow):
         patchstorage_action.triggered.connect(self._show_patchstorage_browser)
         file_menu.addAction(patchstorage_action)
 
-        sync_db_action = QAction("Sync Mode Database...", self)
-        sync_db_action.triggered.connect(self._show_sync_official_db_dialog)
-        file_menu.addAction(sync_db_action)
-
         file_menu.addSeparator()
 
-        install_stock_action = QAction("Install Stock Modes...", self)
+        install_stock_action = QAction("Install All Official Modes...", self)
         install_stock_action.triggered.connect(self._show_stock_modes_installer)
         file_menu.addAction(install_stock_action)
 
@@ -3590,8 +3586,11 @@ class PyseyMainWindow(QMainWindow):
         audio_settings_action.triggered.connect(self._show_audio_settings)
         audio_menu.addAction(audio_settings_action)
 
-        # OS Version menu
-        os_menu = menubar.addMenu("OS Version")
+        # View menu
+        view_menu = menubar.addMenu("View")
+
+        # OS Version submenu (at top of View menu)
+        os_menu = view_menu.addMenu("OS Version")
         self._os_actions = {}
         current_os = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
         for os_id, display in [("v3", "EYESY OS v3.1"), ("v2", "EYESY OS v2.3")]:
@@ -3602,8 +3601,7 @@ class PyseyMainWindow(QMainWindow):
             os_menu.addAction(action)
             self._os_actions[os_id] = action
 
-        # View menu
-        view_menu = menubar.addMenu("View")
+        view_menu.addSeparator()
 
         osd_action = QAction("Toggle OSD Overlay (Tab)", self)
         # Tab shortcut handled in event() to bypass Qt's focus system
@@ -3657,11 +3655,8 @@ class PyseyMainWindow(QMainWindow):
 
         # Note: Fullscreen is handled natively by macOS (⌃⌘F, green button, fn+F)
 
-        # Video menu (Syphon output for VJ apps)
-        video_menu = menubar.addMenu("Video")
-
-        # Syphon Output submenu
-        self._syphon_menu = video_menu.addMenu("Syphon Output")
+        # Video Output submenu (under View menu - Syphon for VJ apps)
+        self._syphon_menu = view_menu.addMenu("Video Output")
         self._syphon_actions = {}
 
         # Disabled option
@@ -3672,8 +3667,8 @@ class PyseyMainWindow(QMainWindow):
         self._syphon_menu.addAction(disabled_action)
         self._syphon_actions["disabled"] = disabled_action
 
-        # Enabled option
-        enabled_action = QAction("Enabled (Pysey)", self)
+        # Syphon output option
+        enabled_action = QAction("Syphon Enabled (Pysey)", self)
         enabled_action.setCheckable(True)
         enabled_action.setChecked(False)
         enabled_action.triggered.connect(lambda: self._toggle_syphon(True))
@@ -3683,7 +3678,7 @@ class PyseyMainWindow(QMainWindow):
         # Show availability status if Syphon not available
         if not SYPHON_AVAILABLE:
             self._syphon_menu.setEnabled(False)
-            self._syphon_menu.setTitle("Syphon Output (not installed)")
+            self._syphon_menu.setTitle("Video Output (Syphon not installed)")
 
         # Controllers menu
         ctrl_menu = menubar.addMenu("Controllers")
@@ -3712,7 +3707,14 @@ class PyseyMainWindow(QMainWindow):
         # Trigger Source submenu
         self._trigger_menu = ctrl_menu.addMenu("Trigger Source")
         self._trigger_actions = {}
-        for src_id, display in [("audio", "Audio Level"), ("midi", "MIDI Note"), ("link", "Ableton Link")]:
+        for src_id, display in [
+            ("audio", "Audio"),
+            ("link_quarter", "LINK Quarter Note"),
+            ("link_eighth", "LINK Eighth Note"),
+            ("midi_clock_quarter", "Midi Clock Quarter Note"),
+            ("midi_clock_eighth", "Midi Clock Eighth Note"),
+            ("midi_notes", "Midi Notes"),
+        ]:
             action = QAction(display, self)
             action.setCheckable(True)
             action.setChecked(src_id == self._trigger_source)
@@ -3759,16 +3761,9 @@ class PyseyMainWindow(QMainWindow):
 
         scenes_menu.addSeparator()
 
-        # Navigation hint
-        self._scenes_nav_action = QAction("Navigate: [ previous ] next", self)
-        self._scenes_nav_action.setEnabled(False)
-        scenes_menu.addAction(self._scenes_nav_action)
-
-        scenes_menu.addSeparator()
-
         # MIDI PC Mapping (v3 only)
         self._pc_mapping_action = QAction("MIDI PC Mapping...", self)
-        self._pc_mapping_action.setShortcut(QKeySequence("Ctrl+Shift+M"))
+        self._pc_mapping_action.setShortcut(QKeySequence("Ctrl+Shift+N"))
         self._pc_mapping_action.triggered.connect(self._show_pc_mapping_dialog)
         scenes_menu.addAction(self._pc_mapping_action)
 
@@ -3781,107 +3776,67 @@ class PyseyMainWindow(QMainWindow):
         self._warn_mismatch_action.triggered.connect(self._toggle_warn_mismatch)
         scenes_menu.addAction(self._warn_mismatch_action)
 
-        # Hardware menu
+        # Hardware menu (flat — actions use current OS version)
         hardware_menu = menubar.addMenu("Hardware")
 
-        # v2 Hardware submenu
-        self._v2_hw_menu = hardware_menu.addMenu("EYESY OS v2.3")
+        # Target label (disabled, informational — updates on OS switch)
+        os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
+        os_label = "EYESY OS v3.1" if os_version == "v3" else "EYESY OS v2.3"
+        self._hw_target_action = QAction(f"Target: {os_label}", self)
+        self._hw_target_action.setEnabled(False)
+        hardware_menu.addAction(self._hw_target_action)
 
-        v2_settings_action = QAction("Connection Settings...", self)
-        v2_settings_action.triggered.connect(lambda: self._show_hardware_settings("v2"))
-        self._v2_hw_menu.addAction(v2_settings_action)
+        hardware_menu.addSeparator()
 
-        v2_test_action = QAction("Test Connection", self)
-        v2_test_action.triggered.connect(lambda: self._test_hardware_connection("v2"))
-        self._v2_hw_menu.addAction(v2_test_action)
+        hw_settings_action = QAction("Connection Settings...", self)
+        hw_settings_action.triggered.connect(lambda: self._show_hardware_settings(self._get_hw_os()))
+        hardware_menu.addAction(hw_settings_action)
 
-        self._v2_hw_menu.addSeparator()
+        hw_test_action = QAction("Test Connection", self)
+        hw_test_action.triggered.connect(lambda: self._test_hardware_connection(self._get_hw_os()))
+        hardware_menu.addAction(hw_test_action)
 
-        v2_push_scenes_action = QAction("Push Scenes to Hardware", self)
-        v2_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware("v2"))
-        self._v2_hw_menu.addAction(v2_push_scenes_action)
+        hardware_menu.addSeparator()
 
-        v2_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
-        v2_push_all_action.triggered.connect(lambda: self._push_all_to_hardware("v2"))
-        self._v2_hw_menu.addAction(v2_push_all_action)
+        hw_push_scenes_action = QAction("Push Scenes to Hardware", self)
+        hw_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware(self._get_hw_os()))
+        hardware_menu.addAction(hw_push_scenes_action)
 
-        self._v2_hw_menu.addSeparator()
+        hw_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
+        hw_push_all_action.triggered.connect(lambda: self._push_all_to_hardware(self._get_hw_os()))
+        hardware_menu.addAction(hw_push_all_action)
 
-        v2_backup_action = QAction("Backup Scenes from Hardware", self)
-        v2_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware("v2"))
-        self._v2_hw_menu.addAction(v2_backup_action)
+        hardware_menu.addSeparator()
 
-        v2_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
-        v2_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v2"))
-        self._v2_hw_menu.addAction(v2_backup_all_action)
+        hw_backup_action = QAction("Backup Scenes from Hardware", self)
+        hw_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware(self._get_hw_os()))
+        hardware_menu.addAction(hw_backup_action)
 
-        self._v2_hw_menu.addSeparator()
+        hw_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
+        hw_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware(self._get_hw_os()))
+        hardware_menu.addAction(hw_backup_all_action)
 
-        v2_import_scenes_action = QAction("Import Scenes from Hardware...", self)
-        v2_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware("v2"))
-        self._v2_hw_menu.addAction(v2_import_scenes_action)
+        hardware_menu.addSeparator()
 
-        v2_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
-        v2_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v2"))
-        self._v2_hw_menu.addAction(v2_import_all_action)
+        hw_import_scenes_action = QAction("Import Scenes from Hardware...", self)
+        hw_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware(self._get_hw_os()))
+        hardware_menu.addAction(hw_import_scenes_action)
 
-        self._v2_hw_menu.addSeparator()
+        hw_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
+        hw_import_all_action.triggered.connect(lambda: self._import_all_from_hardware(self._get_hw_os()))
+        hardware_menu.addAction(hw_import_all_action)
 
-        v2_open_web_action = QAction("Open Web Interface", self)
-        v2_open_web_action.triggered.connect(lambda: self._open_hardware_web("v2"))
-        self._v2_hw_menu.addAction(v2_open_web_action)
+        hardware_menu.addSeparator()
 
-        # v3 Hardware submenu
-        self._v3_hw_menu = hardware_menu.addMenu("EYESY OS v3.1")
+        hw_open_web_action = QAction("Open Web Interface", self)
+        hw_open_web_action.triggered.connect(lambda: self._open_hardware_web(self._get_hw_os()))
+        hardware_menu.addAction(hw_open_web_action)
 
-        v3_settings_action = QAction("Connection Settings...", self)
-        v3_settings_action.triggered.connect(lambda: self._show_hardware_settings("v3"))
-        self._v3_hw_menu.addAction(v3_settings_action)
+        hardware_menu.addSeparator()
 
-        v3_test_action = QAction("Test Connection", self)
-        v3_test_action.triggered.connect(lambda: self._test_hardware_connection("v3"))
-        self._v3_hw_menu.addAction(v3_test_action)
-
-        self._v3_hw_menu.addSeparator()
-
-        v3_push_scenes_action = QAction("Push Scenes to Hardware", self)
-        v3_push_scenes_action.triggered.connect(lambda: self._push_scenes_to_hardware("v3"))
-        self._v3_hw_menu.addAction(v3_push_scenes_action)
-
-        v3_push_all_action = QAction("Push Scenes + Modes to Hardware", self)
-        v3_push_all_action.triggered.connect(lambda: self._push_all_to_hardware("v3"))
-        self._v3_hw_menu.addAction(v3_push_all_action)
-
-        self._v3_hw_menu.addSeparator()
-
-        v3_backup_action = QAction("Backup Scenes from Hardware", self)
-        v3_backup_action.triggered.connect(lambda: self._backup_scenes_from_hardware("v3"))
-        self._v3_hw_menu.addAction(v3_backup_action)
-
-        v3_backup_all_action = QAction("Backup Scenes + Modes from Hardware", self)
-        v3_backup_all_action.triggered.connect(lambda: self._backup_all_from_hardware("v3"))
-        self._v3_hw_menu.addAction(v3_backup_all_action)
-
-        self._v3_hw_menu.addSeparator()
-
-        v3_import_scenes_action = QAction("Import Scenes from Hardware...", self)
-        v3_import_scenes_action.triggered.connect(lambda: self._import_scenes_from_hardware("v3"))
-        self._v3_hw_menu.addAction(v3_import_scenes_action)
-
-        v3_import_all_action = QAction("Import Scenes + Modes from Hardware...", self)
-        v3_import_all_action.triggered.connect(lambda: self._import_all_from_hardware("v3"))
-        self._v3_hw_menu.addAction(v3_import_all_action)
-
-        self._v3_hw_menu.addSeparator()
-
-        v3_open_web_action = QAction("Open Web Interface", self)
-        v3_open_web_action.triggered.connect(lambda: self._open_hardware_web("v3"))
-        self._v3_hw_menu.addAction(v3_open_web_action)
-
-        # Set initial hardware menu visibility based on current OS
-        is_v3 = self.emulator.settings.os_version == "v3"
-        self._v2_hw_menu.menuAction().setVisible(not is_v3)
-        self._v3_hw_menu.menuAction().setVisible(is_v3)
+        sync_db_action = QAction("Sync Mode Database...", self)
+        sync_db_action.triggered.connect(self._show_sync_official_db_dialog)
+        hardware_menu.addAction(sync_db_action)
 
         # Help menu (macOS convention: last menu)
         help_menu = menubar.addMenu("Help")
@@ -3960,12 +3915,10 @@ class PyseyMainWindow(QMainWindow):
         if hasattr(self, '_pc_mapping_action'):
             self._pc_mapping_action.setVisible(is_v3)
 
-        # Show/hide hardware menus based on current OS version
-        # (only if they've been created - they're created later in _create_menus)
-        if hasattr(self, '_v2_hw_menu'):
-            self._v2_hw_menu.menuAction().setVisible(not is_v3)
-        if hasattr(self, '_v3_hw_menu'):
-            self._v3_hw_menu.menuAction().setVisible(is_v3)
+        # Update hardware target label based on current OS version
+        if hasattr(self, '_hw_target_action'):
+            os_label = "EYESY OS v3.1" if is_v3 else "EYESY OS v2.3"
+            self._hw_target_action.setText(f"Target: {os_label}")
 
         # Clear existing actions
         self._fg_palette_menu.clear()
@@ -4313,6 +4266,10 @@ class PyseyMainWindow(QMainWindow):
             # Save to settings (live preview already applied the changes)
             self.emulator.settings.audio_gain = values['gain']
             self.emulator.settings.trigger_threshold = values['threshold']
+
+    def _get_hw_os(self) -> str:
+        """Get the current OS version for hardware operations."""
+        return getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
 
     def _select_os(self, version: str):
         """Select OS version."""
@@ -5030,6 +4987,8 @@ class PyseyMainWindow(QMainWindow):
             action.setChecked(src_id == source)
         self._trigger_source = source
         self.emulator.settings.trigger_source = source
+        self._link_last_beat = -1  # Reset Link tracking on source switch
+        self._midi_clock_beat_count = 0  # Reset MIDI clock tracking
         print(f"Trigger source: {source}")
 
     def _process_midi_events(self, events):
@@ -5043,8 +5002,8 @@ class PyseyMainWindow(QMainWindow):
                     self._midi_notes[event.note_number] = True
                     self.emulator._os.midi_notes[event.note_number] = True
 
-                # Fire trigger if MIDI trigger source selected
-                if self._trigger_source == "midi":
+                # Fire trigger if MIDI Notes trigger source selected
+                if self._trigger_source == "midi_notes":
                     self.emulator._os.trigger = True
 
             elif event.type == EventType.NOTE_OFF:
@@ -5068,13 +5027,15 @@ class PyseyMainWindow(QMainWindow):
             elif event.type == EventType.MIDI_CLOCK:
                 # MIDI Clock tick — always increment OS midi_clk
                 self.emulator._os.midi_clk_tick()
-                # Fire trigger on beat boundaries when transport is playing
+                # Fire trigger on beat/eighth boundaries when transport is playing
                 if self._midi_transport_playing:
                     self._midi_clock_beat_count += 1
-                    if self._midi_clock_beat_count >= 24:
+                    if self._trigger_source == "midi_clock_quarter" and self._midi_clock_beat_count >= 24:
                         self._midi_clock_beat_count = 0
-                        if self._trigger_source == "midi":
-                            self.emulator._os.trigger = True
+                        self.emulator._os.trigger = True
+                    elif self._trigger_source == "midi_clock_eighth" and self._midi_clock_beat_count >= 12:
+                        self._midi_clock_beat_count -= 12  # Subtract to maintain quarter alignment
+                        self.emulator._os.trigger = True
 
             elif event.type == EventType.MIDI_START:
                 self._midi_transport_playing = True
@@ -5444,9 +5405,9 @@ class PyseyMainWindow(QMainWindow):
             ("", None, None),
             (f"To get started with EYESY OS {os_name} modes:", (180, 180, 180), self._osd_font_small),
             ("", None, None),
-            ("File > Install Stock Modes...", (100, 200, 255), self._osd_font),
+            ("File > Install All Official Modes...", (100, 200, 255), self._osd_font),
             ("", None, None),
-            ("(or Cmd+D to download individual modes)", (120, 120, 120), self._osd_font_small),
+            ("(or Cmd+D to browse individual modes)", (120, 120, 120), self._osd_font_small),
         ]
 
         y = box_y + 20
@@ -5480,13 +5441,19 @@ class PyseyMainWindow(QMainWindow):
                 if self.emulator.audio_manager.trigger:
                     self.emulator._os.trigger = True
             # Note: MIDI triggers are handled in _process_midi_events()
-            elif self._trigger_source == "link":
-                # Link trigger - fires once per beat
+            elif self._trigger_source in ("link_quarter", "link_eighth"):
+                # Link trigger - fires on beat or eighth note boundaries
                 if self._link_manager and self._link_enabled:
-                    current_beat = int(self._link_manager.beat)
-                    if current_beat != self._link_last_beat:
+                    current_beat = self._link_manager.beat  # float
+                    if self._trigger_source == "link_quarter":
+                        # Fire on integer beat changes (0, 1, 2, 3...)
+                        current_unit = int(current_beat)
+                    else:
+                        # Fire on half-beat changes (0, 0.5, 1, 1.5, 2, 2.5...)
+                        current_unit = int(current_beat * 2)
+                    if current_unit != self._link_last_beat:
                         self.emulator._os.trigger = True
-                        self._link_last_beat = current_beat
+                        self._link_last_beat = current_unit
 
             # Run mode
             if self.emulator._current_mode and self.emulator._current_mode.is_valid:
@@ -5806,7 +5773,14 @@ class PyseyMainWindow(QMainWindow):
         y += line_height
 
         # Trigger Source
-        src_names = {"audio": "Audio Level", "midi": "MIDI Note", "link": "Ableton Link"}
+        src_names = {
+            "audio": "Audio",
+            "link_quarter": "LINK Quarter",
+            "link_eighth": "LINK Eighth",
+            "midi_clock_quarter": "MIDI Clk Quarter",
+            "midi_clock_eighth": "MIDI Clk Eighth",
+            "midi_notes": "MIDI Notes",
+        }
         src_name = src_names.get(self._trigger_source, self._trigger_source)
         label = self._osd_font.render("Trigger Src: ", True, color_label)
         overlay.blit(label, (10, y))
@@ -5983,7 +5957,7 @@ class PyseyMainWindow(QMainWindow):
 
         # Two-column layout for keyboard shortcuts
         overlay_width = 620
-        overlay_height = 320
+        overlay_height = 380
         overlay = pygame.Surface((overlay_width, overlay_height), pygame.SRCALPHA)
 
         # Position: centered on screen
@@ -6022,6 +5996,7 @@ class PyseyMainWindow(QMainWindow):
         left_sections = [
             ("NAVIGATION", [
                 ("\u2190 \u2192", "Mode prev/next"),
+                ("Cmd + B", "Mode Manager"),
             ]),
             ("KNOBS", [
                 ("1-5", "Select knob"),
@@ -6035,11 +6010,11 @@ class PyseyMainWindow(QMainWindow):
             ]),
         ]
 
-        # Right column: Audio & Visual, Scenes
+        # Right column: Audio & Visual, Scenes, Palettes (v3 only)
         right_sections = [
             ("AUDIO & VISUAL", [
                 ("Space", "Trigger"),
-                ("+ -", "Gain"),
+                ("+ -", "Gain up/down"),
                 ("P", "Persist/trails"),
                 ("S", "Screenshot"),
             ]),
@@ -6049,6 +6024,13 @@ class PyseyMainWindow(QMainWindow):
                 ("Shift + D", "Delete scene"),
             ]),
         ]
+
+        os_version = getattr(self.emulator, '_os_version', self.emulator.settings.os_version)
+        if os_version == "v3":
+            right_sections.append(("PALETTES", [
+                ("Shift + 4", "Next fg palette"),
+                ("Shift + 5", "Next bg palette"),
+            ]))
 
         # Render left column
         left_y = y

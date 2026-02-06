@@ -151,6 +151,7 @@ OPTIONS = {
         'IPython',
         'jupyter',
         'notebook',
+        'setuptools',
     ],
     'iconfile': 'assets/AppIcon.icns',
     'resources': [],

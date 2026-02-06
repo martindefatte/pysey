@@ -46,7 +46,7 @@ def draw(eyesy):
 
     # Get audio data
     audio = eyesy.audio_in
-    audio_level = abs(audio).mean() if len(audio) > 0 else 0
+    audio_level = sum(abs(s) for s in audio) / len(audio) if len(audio) > 0 else 0
 
     # Draw circles
     for row in range(grid_size):

@@ -5,8 +5,8 @@ This document covers building the standalone macOS app bundle for distribution.
 ## Prerequisites
 
 - macOS 11+ (Big Sur or later)
-- Python 3.9+
-- Virtual environment with all dependencies installed
+- Python 3.12 (universal2 from [python.org](https://www.python.org/downloads/))
+- Virtual environment with all dependencies installed as universal2
 
 ## Quick Build
 
@@ -42,8 +42,8 @@ hdiutil create -volname "Pysey" \
 - Use **DMG**, not ZIP - ad-hoc code signatures don't survive zip extraction on other machines
 
 **Output:**
-- `dist/Pysey.app` (~350MB)
-- `dist/Pysey 1.0.0.zip` (~120MB)
+- `dist/Pysey.app` (~660MB, universal2)
+- `dist/Pysey 1.0.0.dmg`
 
 ## What Gets Bundled
 
@@ -121,33 +121,64 @@ xcrun notarytool submit "dist/Pysey 1.0.0.zip" --apple-id "you@example.com" --te
 
 ## Architecture
 
-**Current build: ARM64 only (Apple Silicon)**
+**Current build: Universal2 (Apple Silicon + Intel)**
 
-The app currently requires an Apple Silicon Mac (M1/M2/M3/M4/M5). This is because the Python packages in the venv are ARM64-only.
+The app runs natively on both Apple Silicon (M1/M2/M3/M4/M5) and Intel Macs. The venv uses Python 3.12 from python.org's universal2 installer, and all compiled packages (.so/.dylib) contain both arm64 and x86_64 architectures.
 
-### Building Universal (Intel + Apple Silicon)
+### Recreating the Universal2 Venv
 
-To support Intel Macs, you need Universal Python packages:
+If you need to recreate the venv from scratch:
 
-1. Download the **universal2 installer** from [python.org](https://www.python.org/downloads/)
-2. Create a new venv using that Python
-3. Reinstall all packages
-4. Rebuild with py2app
+1. Install python.org universal2 Python 3.12:
+   ```bash
+   curl -O https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg
+   sudo installer -pkg python-3.12.10-macos11.pkg -target /
+   ```
 
-```bash
-# After installing Universal Python from python.org:
-rm -rf venv
-/Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-pip install py2app
-python setup.py py2app
-codesign --force --deep --sign - "dist/Pysey.app"
+   **Important:** After installing, run the certificate installer so HTTPS works in dev mode:
+   ```bash
+   "/Applications/Python 3.12/Install Certificates.command"
+   ```
+   This installs `certifi` into the system Python and symlinks the CA bundle. The packaged app handles certificates separately (see step 4).
 
-# Verify it's Universal:
-file "dist/Pysey.app/Contents/MacOS/Pysey"
-# Should show: "Mach-O universal binary with 2 architectures"
-```
+2. Create venv and install delocate:
+   ```bash
+   rm -rf venv
+   /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -m venv venv
+   source venv/bin/activate
+   pip install --upgrade pip
+   pip install delocate
+   ```
+
+3. For packages with separate arm64/x86_64 wheels (pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi), download both architecture wheels and fuse them:
+   ```bash
+   pip download --platform macosx_11_0_arm64 --only-binary :all: --python-version 3.12 <pkg>==<version>
+   pip download --platform macosx_11_0_x86_64 --platform macosx_10_13_x86_64 --platform macosx_10_9_x86_64 --only-binary :all: --python-version 3.12 <pkg>==<version>
+   delocate-merge arm64.whl x86_64.whl -w fused/
+   pip install fused/<pkg>.whl
+   ```
+
+4. Install remaining packages normally (already universal2 or pure Python):
+   ```bash
+   pip install PyQt6 sounddevice mido pyobjc-framework-Cocoa paramiko syphon-python certifi
+   pip install setuptools py2app
+   ```
+   **Note:** `certifi` is required for HTTPS in the packaged app. python.org's Python uses its own OpenSSL (not the macOS keychain), and the hardcoded cert path doesn't exist inside the app bundle. The app sets `SSL_CERT_FILE` at startup to point to the bundled certifi CA bundle.
+
+5. Verify all .so files are universal2:
+   ```bash
+   find venv/lib -name "*.so" -exec file {} \; | grep -v "universal"
+   # Should return empty
+   ```
+
+6. Build:
+   ```bash
+   rm -rf build dist
+   python setup.py py2app
+   codesign --force --deep --sign - "dist/Pysey.app"
+   file "dist/Pysey.app/Contents/MacOS/Pysey"
+   # Should show: "Mach-O universal binary with 2 architectures"
+   ```
 
 ## Troubleshooting
 

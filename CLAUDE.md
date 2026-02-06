@@ -71,15 +71,28 @@ The following "think-like" skills are **strict constraints** for all work on thi
 **Primary entry point:** `main_qt.py` (Qt-based window with native menus)
 **Legacy entry point:** `main.py` (pygame fullscreen, less maintained)
 
+### System Requirements
+
+| Requirement | Details |
+|-------------|---------|
+| **OS** | macOS 11+ (Big Sur or later) |
+| **Architecture** | Apple Silicon (M1/M2/M3/M4/M5) or Intel — universal2 binary, runs natively on both |
+| **Display** | Any resolution — window is resizable with 16:9 aspect ratio, modes render at 1280x720 internally |
+| **Audio** | Built-in microphone, USB audio interface, or virtual audio device (Loopback, BlackHole) |
+| **MIDI** (optional) | Any class-compliant USB/Bluetooth MIDI controller |
+| **Ableton Link** (optional) | Any Link-enabled app on the same network |
+| **Syphon** (optional) | macOS 11+ for video output to VJ apps |
+| **Git** (optional) | Required for "Install All Official Modes" (included with Xcode Command Line Tools) |
+
 ---
 
 ## Building & Distribution
 
-### Current Build: ARM64 Only (Apple Silicon)
+### Current Build: Universal2 (Apple Silicon + Intel)
 
-The packaged app requires Apple Silicon (M1/M2/M3/M4/M5). Intel Macs are not currently supported because the Python packages in the venv are ARM64-only.
+The app runs natively on both Apple Silicon (M1/M2/M3/M4/M5) and Intel Macs. Built with Python 3.12 from python.org's universal2 installer. All compiled packages (.so/.dylib) contain both arm64 and x86_64 architectures.
 
-**To support Intel Macs:** See "Universal Build" section in `docs/building.md`.
+**To recreate the universal2 venv:** See `docs/building.md`.
 
 ### Code Signing (REQUIRED for macOS 15.x)
 
@@ -150,20 +163,18 @@ The final DMG should include:
 - `README.md` - Beta tester documentation
 - `ableton_live_resources/` - Ableton Live project with CC/PC test patterns
 
-### Architecture Decision: ARM64 Only (Apple Silicon)
+### Architecture: Universal2 (Apple Silicon + Intel)
 
-**Decision (2026-01-30):** Stay ARM64-only. Do not build universal binaries.
+**Updated (2026-02-06):** Switched from ARM64-only to universal2 build.
 
-**Rationale:**
-- macOS 27 (2026) drops Intel support entirely; Rosetta 2 removal begins 2027
-- Target audience (musicians, visual artists with EYESY hardware) skews toward current hardware
-- Simpler build environment (Homebrew Python works, no special setup)
-- Smaller app bundle (single architecture)
-- Apple Silicon represents ~60%+ of active Macs as of late 2025
+**Build environment:**
+- Python 3.12.10 from python.org universal2 installer (`/Library/Frameworks/Python.framework/Versions/3.12/`)
+- Packages requiring wheel fusing (via `delocate-merge`): pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi
+- One arm64-only dylib: `libmodplug.1.dylib` (MOD music format — no x86_64 version exists upstream, not used by Pysey)
 
-**Finder shows "Application (Universal)":** This is cosmetic. py2app creates a universal Mach-O launcher stub regardless of package architecture. The bundled Python packages are ARM64-only, so the app crashes on Intel at runtime. This cannot be changed without patching py2app's stub generation. It's a non-issue.
+**App bundle size:** ~660MB (up from ~350MB due to dual architecture)
 
-**Reversible:** The codebase has zero architecture-specific code. To go universal later: install python.org universal2 Python → recreate venv → reinstall deps → rebuild. See `docs/building.md:122-150`.
+See `docs/building.md` for full venv recreation instructions.
 
 ---
 
@@ -258,7 +269,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
   - Configurable CC assignments via Controllers > MIDI CC Settings
   - **MIDI Program Change** - Scene recall via PC messages (v2: implicit only, v3: implicit + explicit mapping)
 - Native macOS menu bar (Qt-based)
-- **Install Stock Modes** - One-click install of official C&G firmware modes (File > Install Stock Modes)
+- **Install All Official Modes** - One-click install of official C&G firmware modes (File > Install All Official Modes)
   - Uses `git clone` for bulk downloads (no GitHub API rate limiting)
   - Gets all files including images, fonts, and subdirectories
   - Empty state prompt guides first-time users when no modes are loaded
@@ -284,7 +295,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`), stereo input meters in OSD
 - **Video Resolution** - 5 configurable resolutions (both OS versions)
 - **Syphon Video Output** - Stream to VJ apps (EBOsuite, VideoSync 2, Resolume, VDMX, MadMapper)
-  - Menu: Video > Syphon Output > Enabled
+  - Menu: View > Video Output > Syphon Enabled (Pysey)
   - Requires: `pip install syphon-python` (macOS 11+ only, MIT licensed)
   - Server name: "Pysey" (visible in all Syphon clients)
 
@@ -300,9 +311,6 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 
 ### Known Issues
 - User config may have stale `modes_path` pointing to old compiled app location
-
-### Future Considerations
-- **Hardware menu structure** - Currently shows "EYESY OS v2.3" or "EYESY OS v3.1" submenu (only one visible based on loaded OS). Could potentially flatten this since the OS version is already known - remove the submenu and show actions directly under Hardware menu. Current structure provides clarity about which hardware you're targeting, but adds an extra click. Revisit if UX feels cumbersome.
 
 ### Removed Features
 - **Custom OS** - Removed from menus (was stubbed only, not functional). File `os_layer/os_custom.py` deleted in cleanup session. Will revisit after v2/v3 are solid.
@@ -325,7 +333,7 @@ All documented API gaps have been resolved. Properties now match real EYESY hard
 
 | MIDI Message | Status | Implementation |
 |-------------|--------|----------------|
-| Clock (0xF8) | **Fixed** | Increments `midi_clk` 1-24. Fires trigger every 24 ticks when MIDI transport playing + trigger_source is "midi". |
+| Clock (0xF8) | **Fixed** | Increments `midi_clk` 1-24. Fires trigger every 24 ticks (quarter) or 12 ticks (eighth) when MIDI transport playing + trigger_source is `midi_clock_quarter` or `midi_clock_eighth`. |
 | Start (0xFA) | **Fixed** | Sets transport playing, resets `midi_clk` to 0 and beat counter |
 | Stop (0xFC) | **Fixed** | Sets transport stopped, clock-based triggers cease |
 | Continue (0xFB) | **Fixed** | Resumes transport without resetting clock |
@@ -750,6 +758,98 @@ Qt paints pygame surface to window
 
 **Key insight:** OSD renders AFTER mode.draw() but modes with `auto_clear=False` can cause previous OSD frames to linger. Solution: OSD uses opaque background and clears its area when hidden.
 
+### Mode Compatibility Layer (Critical)
+
+Modes written for real EYESY hardware expect specific Python types from the API. The emulator must match these types exactly or modes crash with subtle type errors.
+
+**`audio_in` must return Python lists, NOT numpy arrays:**
+
+On real EYESY hardware, `audio_in` is a Python list populated from `ctypes.c_float` shared memory. Arithmetic with `list[i]` produces Python `float`. The emulator stores audio internally as `numpy.float32` arrays (efficient for peak computation), but the `audio_in` property MUST call `.tolist()` to convert to a Python list before returning to modes.
+
+**Why:** `pygame.draw.*` functions (pygame 2.6+) reject `numpy.float32` values in coordinate arguments. They accept Python `float` (float64) and `numpy.float64`, but NOT `numpy.float32`. When modes do `etc.audio_in[i] / 90` and pass the result as a coordinate, `numpy.float32 / int` produces `numpy.float32` which pygame rejects with `TypeError: invalid end_pos argument`.
+
+**Affected files:**
+- `os_layer/os_v2.py` — `audio_in` property returns `self._audio_in.tolist()`
+- `os_layer/os_v3.py` — `audio_in` and `audio_in_r` properties return `.tolist()`
+- `os_layer/base.py` — Internal `_audio_in` stays as `numpy.float32` (used for peak computation)
+
+**Other compatibility layers:**
+- `core/mode_loader.py:patch_pygame_gfxdraw()` — Wraps gfxdraw functions to auto-convert float→int (Python 3 `/` division)
+- `core/mode_loader.py` — Injects Python 2 builtins (`unichr`, `xrange`, `long`) into mode namespace
+
+**When writing new modes for the emulator:** Do NOT use numpy operations on `audio_in` (e.g., `abs(audio_in)`, `np.array(audio_in).mean()`). Use list comprehensions instead: `sum(abs(s) for s in audio_in) / len(audio_in)`. This ensures compatibility with both the emulator and real hardware.
+
+### Audio Trigger (Hardware-Matching)
+
+The audio trigger matches real EYESY v3 hardware behavior: simple threshold check each frame, no debounce.
+
+**Hardware behavior** (from EYESY_OS source `main.py:268`):
+```python
+if (eyesy.audio_peak > 20000 or eyesy.audio_peak_r > 20000): eyesy.trig = True
+```
+Then `clear_flags()` resets `trig = False` after each frame. No cooldown, no hysteresis.
+
+**Emulator implementation** (`audio/manager.py:_update_trigger()`):
+- Each frame: if `peak > threshold`, set `trigger = True`
+- After mode draws: `reset_trigger()` sets it back to `False`
+- Max trigger rate: 30/s (every frame if above threshold)
+
+---
+
+## Installed Modes (User Collection)
+
+Modes in `~/Documents/Pysey Modes/` (the active modes directory). The repo's `modes/` is only used in dev mode. Users install official C&G modes via File > Install Stock Modes.
+
+Sources are tracked in `~/Library/Application Support/Pysey/mode_registry.json`.
+
+### V2 Modes
+
+| Mode | Source | Author/Notes |
+|------|--------|-------|
+| Randumbizer LFO SWEEP O+-TR | Custom (Martin) | Meta-mode; from eyesy-modes-exploration repo |
+| Randumbizer VCR O+-TR | Custom (Martin) | Meta-mode with VCR overlay; from eyesy-modes-exploration repo |
+| S - Arcway Black | C&G Official / Hardware | Stock v2 mode |
+| S - Audio Waveform | Custom (Martin) | Emulator test/example mode |
+| S - Binary Star | C&G Official | Stock v2 mode |
+| S - Bouncing Bars LFO | Patchstorage #165388 | |
+| S - Chladni Resonance | Custom (Martin) | Physics-based Chladni patterns |
+| S - Connected Scope | Patchstorage #165395 | |
+| S - Gradient Vortex | Patchstorage #165404 | |
+| S - Horizontal + 2xLFO Trails | Patchstorage #179464 | |
+| S - Horizontal + LFO Trails | Patchstorage #179461 | |
+| S - Lissajous Weaver | Custom (Martin) | Harmonic Lissajous curves |
+| S - Strange Attractor | Custom (Martin) | Strange attractor visualization |
+| T - Branded Backdrop | Custom (Martin) | Text + logo overlay template |
+| T - Flow Field Drift | Custom (Martin) | Particle flow fields |
+| T - Fonts Grid | Patchstorage #167658 | |
+| T - Reaction Diffusion | Custom (Martin) | Reaction-diffusion pattern |
+| T - SMPTE Standby | Custom (Martin) | Pre-show test pattern |
+| T - Words | Custom | Text-based mode with fonts |
+| T- Trigon Traveller | C&G Official / Hardware | Stock v2 mode (folder has typo "T-" not "T -") |
+
+### V3 Modes
+
+| Mode | Source | Author/Notes |
+|------|--------|-------|
+| AudioSpiralScope | Patchstorage #190889 | By TRC |
+| C4MOUFL4G3 | Patchstorage #186961 | By TRC; Perlin noise camo with custom palettes |
+| ColorThing | Patchstorage #191004 | By TRC |
+| MetaBlobs | Hardware import | |
+| OscilloFlow | Patchstorage #190907 | By TRC |
+| S - AA Selector | C&G GitHub | Official stock v3 mode |
+| S - Amp Color | C&G GitHub | Official stock v3 mode |
+| S - Audio Waveform | Custom (Martin) | Emulator test/example mode |
+| S - Circle Grid | Custom (Martin) | Emulator test mode |
+| S - Cymbal Cymatics | Custom (Martin) | Stereo cymatic plate patterns |
+| S - Dual Attractor Garden | Custom (Martin) | Stereo strange attractors |
+| S - Stereo Interference | Custom (Martin) | Stereo interference patterns |
+| S - Whitney Fans | Custom (Wavefiler) | wavefiler.bandcamp.com; cross-version compatible |
+| T - Barnsley Fern | Custom (Martin) | IFS fractal fern growth |
+| T - Living Voronoi | Custom (Martin) | Voronoi mosaic visualization |
+| T - Trigon Traveller | C&G GitHub | Official stock v3 mode |
+
+**Official C&G modes:** Users install the full collection (65 v2 + 108 v3) via File > Install Stock Modes. These are cloned from GitHub, not bundled in the repo.
+
 ---
 
 ## Ableton Link
@@ -821,7 +921,7 @@ If Link shows 0 peers after a fresh install, the fix is: **System Settings > Pri
     "controller": {
         "midi_device": "LPK25",   // Auto-reconnects on startup
         "midi_channel": -1,       // -1 = omni (all channels), 0-15 = specific
-        "trigger_source": "audio", // "audio", "midi", or "link"
+        "trigger_source": "audio", // "audio", "link_quarter", "link_eighth", "midi_clock_quarter", "midi_clock_eighth", "midi_notes"
         "link_enabled": false
     },
     "knobs": {
@@ -833,6 +933,106 @@ If Link shows 0 peers after a fresh install, the fix is: **System Settings > Pri
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-02-06) - Universal2 Build, Audio Trigger Fix, Mode Compatibility, Trigger Sources, Menu UX
+
+### Universal2 Build (Python 3.12)
+
+Upgraded from ARM64-only (Python 3.9) to universal2 (Python 3.12). App now runs natively on both Apple Silicon and Intel Macs. See `docs/building.md` for full build instructions.
+
+**Key changes:**
+- New venv with python.org universal2 Python 3.12
+- Packages fused via `delocate-merge`: pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi
+- Added `certifi` to venv + `SSL_CERT_FILE` env var in `main_qt.py` (python.org Python uses its own OpenSSL, not macOS keychain — without this, HTTPS fails in packaged app)
+- Added `'setuptools'` to excludes in `setup.py` (fixes py2app build conflict)
+- App bundle: ~660MB universal2
+
+### Audio Trigger (Hardware-Matching)
+
+Replaced broken hysteresis-based trigger with hardware-matching behavior.
+
+**Old (broken):** Level-based hysteresis required audio to drop to `threshold * 0.5` to re-arm. With continuous music, the level never dropped low enough — trigger fired once then got permanently stuck.
+
+**New (matches hardware):** Simple threshold check each frame. If `peak > threshold`, fire. Reset after frame. No cooldown, no hysteresis. Max 30 triggers/s.
+
+**Files:** `audio/manager.py` — `_update_trigger()` simplified, removed `TRIGGER_COOLDOWN_FRAMES` and `_trigger_cooldown` state.
+
+### numpy.float32 / pygame 2.6 Incompatibility (Critical Fix)
+
+**Problem:** `pygame.draw.*` functions in pygame 2.6+ reject `numpy.float32` values in coordinates. Stock EYESY modes do arithmetic with `audio_in[i]` (e.g., `etc.audio_in[i] / 90`) and pass results as draw coordinates. When `audio_in` returned a numpy array, these operations produced `numpy.float32` which pygame rejected with `TypeError: invalid end_pos argument`.
+
+**Root cause:** On numpy 1.x (old venv), arithmetic sometimes promoted to float64. On numpy 2.x, `float32` arithmetic stays `float32`.
+
+**Fix:** Changed `audio_in` property to return `self._audio_in.tolist()` (Python list of float). Matches real EYESY hardware (Python list from ctypes shared memory). Internal numpy buffer preserved for peak computation.
+
+**Tested:** All 35 installed modes pass (20 V2 + 15 V3).
+
+**Files modified:**
+- `os_layer/os_v2.py` — `audio_in` returns `.tolist()`
+- `os_layer/os_v3.py` — `audio_in` and `audio_in_r` return `.tolist()`
+- `modes/V3/S - Circle Grid/main.py` — Fixed `abs(audio_in)` (numpy-specific) to list comprehension
+
+### SSL Certificates for Packaged App
+
+**Problem:** python.org Python 3.12 uses its own OpenSSL with hardcoded cert path (`/Library/Frameworks/Python.framework/...`). This path doesn't exist on other users' machines or inside the app bundle.
+
+**Fix:** Install `certifi` in venv (gets bundled by py2app). Set `SSL_CERT_FILE` env var at startup in `main_qt.py` to point to the bundled CA bundle.
+
+**Files:** `main_qt.py` — Added `certifi` import + `os.environ.setdefault('SSL_CERT_FILE', certifi.where())`
+
+### Trigger Source Expansion (Hardware-Matching)
+
+Expanded trigger source options from 3 to 6, matching EYESY v2.3 hardware. Available for both v2 and v3 OS modes in the emulator.
+
+| Config string | Menu label | Behavior |
+|--------------|------------|----------|
+| `audio` | Audio | Fires when audio peak > threshold (unchanged) |
+| `link_quarter` | LINK Quarter Note | Fires on integer beat changes via Ableton Link |
+| `link_eighth` | LINK Eighth Note | Fires on half-beat changes (0, 0.5, 1, 1.5...) |
+| `midi_clock_quarter` | Midi Clock Quarter Note | Fires every 24 MIDI clock ticks |
+| `midi_clock_eighth` | Midi Clock Eighth Note | Fires every 12 MIDI clock ticks |
+| `midi_notes` | Midi Notes | Fires on MIDI note-on events |
+
+**Migration:** Old config values `"midi"` auto-migrate to `"midi_notes"`, `"link"` to `"link_quarter"` in `config/settings.py` getter.
+
+**Key implementation detail:** MIDI clock eighth note uses `count -= 12` (not `count = 0`) to maintain alignment with quarter note boundaries. Link eighth note uses `int(beat * 2)` to detect half-beat crossings.
+
+**Files modified:**
+- `config/settings.py` — Updated `trigger_source` property with migration logic
+- `ui/qt_window.py` — Menu items (6 options), MIDI note/clock trigger split, Link quarter/eighth modes, OSD display names, tracking resets on source switch
+
+### Menu Bar & UX Improvements
+
+Comprehensive UX audit and menu bar restructuring.
+
+**Menu bar consolidated from 9 to 7 top-level menus:**
+
+| Before | After |
+|--------|-------|
+| File, Audio, **OS Version**, View, **Video**, Controllers, Scenes, Hardware, Help | File, Audio, View, Controllers, Scenes, Hardware, Help |
+
+- **OS Version** moved into View menu as a submenu (infrequent 2-item radio selection)
+- **Video** (Syphon only) merged into View menu as "Video Output" submenu
+- **Hardware** flattened — removed v2/v3 submenus, actions use current OS version via `_get_hw_os()`. Disabled "Target: EYESY OS vX.X" label at top updates on OS switch.
+
+**Bug fix:** Ctrl+Shift+M shortcut collision between Palette Manager and MIDI PC Mapping (both v3-only). MIDI PC Mapping changed to Ctrl+Shift+N.
+
+**Naming improvements:**
+- "Download Official Modes..." → "Browse Official Modes..." (GitHub browser)
+- "Install Stock Modes..." → "Install All Official Modes..." (bulk git clone)
+- "Sync Mode Database..." moved from File to Hardware menu
+
+**Scenes menu:** Removed disabled "Navigate: [ previous ] next" hint action.
+
+**Help overlay (? key):** Added Cmd+B (Mode Manager) to NAVIGATION section. Added PALETTES section (v3 only) with Shift+4/5. Overlay height increased to 380px. Palettes section conditionally shown based on OS version.
+
+**Video Output menu items:** "Disabled" and "Syphon Enabled (Pysey)" — generic menu name allows future output methods.
+
+**Files modified:**
+- `ui/qt_window.py` — All menu changes, help overlay, `_get_hw_os()` helper
+- `docs/beta-readme.md` — Updated menu names, trigger source names, fullscreen shortcut
 
 ---
 
@@ -2227,7 +2427,7 @@ All controller settings now persist across app restarts:
 |---------|----------|
 | MIDI Device | Saved on selection, auto-reconnects on startup |
 | MIDI Channel | Saved on selection, restored on startup |
-| Trigger Source | Saved on selection (audio/midi/link) |
+| Trigger Source | Saved on selection (audio/link_quarter/link_eighth/midi_clock_quarter/midi_clock_eighth/midi_notes) |
 | Link Enabled | Saved on toggle, re-enables Link on startup |
 | Window Size | Saved on resize, restored on startup |
 

@@ -22,6 +22,15 @@ from typing import Optional
 # Note: We only set video driver to dummy. Audio uses sounddevice/PortAudio, not SDL.
 os.environ['SDL_VIDEODRIVER'] = 'dummy'
 
+# Ensure SSL certificates are available (python.org Python uses its own OpenSSL,
+# not the macOS system keychain). Without this, HTTPS requests fail in the
+# packaged app where the hardcoded cert path doesn't exist.
+try:
+    import certifi
+    os.environ.setdefault('SSL_CERT_FILE', certifi.where())
+except ImportError:
+    pass  # Fall back to system certs if certifi not available
+
 
 def get_app_path() -> Path:
     """Get the application base path, handling both development and bundled app.

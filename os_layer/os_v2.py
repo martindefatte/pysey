@@ -123,13 +123,16 @@ class ETC(EyesyOS):
         return self._foot_released
 
     @property
-    def audio_in(self) -> np.ndarray:
+    def audio_in(self) -> list:
         """Mono audio input buffer (100 samples).
 
-        Values are in int16 scale (-32768 to 32767) to match real hardware.
-        Official C&G modes expect this scale and divide by ~90 to get screen coordinates.
+        Returns a Python list of floats (int16-scaled, -32768 to 32767) to match
+        real EYESY hardware. On hardware, audio_in is a Python list populated from
+        ctypes c_float shared memory. Returning a list (not numpy array) ensures
+        arithmetic produces Python floats, which pygame.draw accepts as coordinates.
+        numpy.float32 values are rejected by pygame 2.6+ draw functions.
         """
-        return self._audio_in
+        return self._audio_in.tolist()
 
     @property
     def audio_peak(self) -> float:

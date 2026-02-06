@@ -46,7 +46,6 @@ class AudioManager:
         self._audio_buffer = np.zeros((100, channels), dtype=np.float32)
 
         # Trigger state
-        self._trigger_armed = True  # Ready to trigger
         self._trigger_fired = False
 
         # Peak level for metering
@@ -180,19 +179,16 @@ class AudioManager:
         return self._audio_buffer
 
     def _update_trigger(self) -> None:
-        """Update trigger state based on audio level."""
-        peak = np.abs(self._audio_buffer).max()
+        """Update trigger state based on audio level.
 
-        if self._trigger_armed and peak > self.trigger_threshold:
-            # Trigger!
+        Matches EYESY hardware behavior: fires every frame where peak
+        audio exceeds threshold. No cooldown or hysteresis — the caller
+        resets trig to False via reset_trigger() after each frame, so
+        the trigger is a one-shot per frame just like real hardware.
+        """
+        peak = float(np.abs(self._audio_buffer).max())
+        if peak > self.trigger_threshold:
             self._trigger_fired = True
-            self._trigger_armed = False
-        elif not self._trigger_armed and peak < self.trigger_threshold * 0.5:
-            # Re-arm when level drops below hysteresis threshold
-            self._trigger_armed = True
-            self._trigger_fired = False
-        else:
-            self._trigger_fired = False
 
     @property
     def trigger(self) -> bool:

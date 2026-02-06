@@ -5,7 +5,11 @@ A macOS desktop application for real-time, audio-reactive visuals. Pysey is comp
 ## System Requirements
 
 - **macOS 11+** (Big Sur or later)
-- **Apple Silicon Mac** (M1/M2/M3/M4 or later) — Intel Macs are not currently supported
+- **Apple Silicon or Intel Mac** (universal2 binary — runs natively on both architectures)
+- **Audio input** — built-in microphone, USB audio interface, or virtual audio device (Loopback, BlackHole)
+- **MIDI controller** (optional) — any class-compliant USB or Bluetooth MIDI device
+- **Ableton Link** (optional) — sync triggers to the beat with any Link-enabled app
+- **Git** (optional) — required for bulk mode install (included with Xcode Command Line Tools)
 
 ## Getting Started
 
@@ -22,7 +26,7 @@ Since the app is not notarized with Apple, macOS will block it on first launch:
 On first launch, the app creates a writable modes folder at `~/Documents/Pysey Modes/` and copies the bundled visual modes there.
 
 To install the full set of official modes:
-1. **File > Install Stock Modes...**
+1. **File > Install All Official Modes...**
 2. Click **Install All** and wait for the download to complete
 3. Press **Cmd+B** to browse your installed modes
 
@@ -80,12 +84,12 @@ Pysey faithfully recreates that experience on your Mac.
 | Key | Action |
 |-----|--------|
 | `Cmd+B` | Mode Manager |
-| `Cmd+D` | Download official modes |
+| `Cmd+D` | Browse official modes |
 | `Cmd+Shift+D` | Browse Patchstorage community modes |
 | `Cmd+R` | Reload current mode |
 | `Cmd+I` | Audio input settings |
 | `Cmd+L` | Scene Manager |
-| `Cmd+F` | Toggle fullscreen |
+| `fn+F` | Toggle fullscreen |
 
 ## MIDI Setup
 
@@ -103,20 +107,23 @@ Customize mappings via **Controllers > MIDI CC Settings...**
 
 Triggers are momentary signals that modes react to — spawning particles, changing colors, advancing animations. Press **Space** to fire a manual trigger at any time.
 
-**Trigger Sources** (set via Controllers menu):
-- **Audio Level** — fires when audio input exceeds the trigger threshold
-- **MIDI Note** — fires on any MIDI note-on message
-- **Ableton Link** — fires once per beat when synced to Link
+**Trigger Sources** (set via Controllers > Trigger Source):
+- **Audio** — fires when audio input exceeds the trigger threshold
+- **LINK Quarter Note** — fires once per beat via Ableton Link
+- **LINK Eighth Note** — fires twice per beat via Ableton Link
+- **Midi Clock Quarter Note** — fires once per beat via MIDI clock
+- **Midi Clock Eighth Note** — fires twice per beat via MIDI clock
+- **Midi Notes** — fires on any MIDI note-on message
 
-**Trigger Threshold** controls sensitivity for audio-level triggers. Adjust via Audio Settings (Cmd+I) or by dragging the "Trig Thresh" value in the OSD overlay. The threshold only applies when the trigger source is "Audio Level" — it appears greyed out and is not adjustable when using MIDI or Link triggers.
+**Trigger Threshold** controls sensitivity for audio triggers. Adjust via Audio Settings (Cmd+I) or by dragging the "Trig Thresh" value in the OSD overlay. The threshold only applies when the trigger source is "Audio" — it appears greyed out for other trigger sources.
 
 ## Ableton Link
 
 Sync visuals to the beat with Ableton Live or other Link-enabled apps:
 
 1. **Controllers > Enable Ableton Link**
-2. **Controllers > Trigger Source > Ableton Link**
-3. Start playback in your Link-enabled app — triggers fire once per beat
+2. **Controllers > Trigger Source > LINK Quarter Note** (or Eighth Note)
+3. Start playback in your Link-enabled app — triggers fire on the beat
 
 ## File Locations
 
@@ -132,7 +139,7 @@ Sync visuals to the beat with Ableton Live or other Link-enabled apps:
 
 **No audio reactivity:** Check Audio > Audio Input Settings (Cmd+I). Make sure the correct device is selected and the input level bar is moving.
 
-**No modes loaded:** File > Install Stock Modes to download official modes. Or press Cmd+B to check the Mode Manager.
+**No modes loaded:** File > Install All Official Modes to download official modes. Or press Cmd+B to check the Mode Manager.
 
 **MIDI not responding:** Check Controllers > MIDI Device is set to your controller, and the channel matches (or use Omni).
 

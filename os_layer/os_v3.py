@@ -71,14 +71,22 @@ class Eyesy(EyesyOS):
         self._color_lfo_inc: float = 0.0
 
     @property
-    def audio_in(self) -> np.ndarray:
-        """Left channel audio input buffer (100 samples)."""
-        return self._audio_in
+    def audio_in(self) -> list:
+        """Left channel audio input buffer (100 samples).
+
+        Returns a Python list of floats to match real EYESY v3 hardware.
+        On hardware, audio_in is a Python list from ctypes shared memory.
+        numpy.float32 values are rejected by pygame 2.6+ draw functions.
+        """
+        return self._audio_in.tolist()
 
     @property
-    def audio_in_r(self) -> np.ndarray:
-        """Right channel audio input buffer (100 samples, v3 only)."""
-        return self._audio_in_r
+    def audio_in_r(self) -> list:
+        """Right channel audio input buffer (100 samples, v3 only).
+
+        Returns a Python list of floats to match real EYESY v3 hardware.
+        """
+        return self._audio_in_r.tolist()
 
     def update_audio(self, samples: np.ndarray) -> None:
         """Update audio buffers with new samples.

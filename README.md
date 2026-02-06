@@ -2,9 +2,18 @@
 
 A macOS desktop application for real-time, audio-reactive visuals. Pysey is compatible with EYESY™ and ETC visual modes by [Critter & Guitari®](https://www.critterandguitari.com/eyesy) — Python scripts that generate live visuals driven by audio input.
 
-![Platform](https://img.shields.io/badge/platform-macOS-blue)
-![Python](https://img.shields.io/badge/python-3.9+-green)
+![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%2B%20Intel)-blue)
+![Python](https://img.shields.io/badge/python-3.12+-green)
 ![License](https://img.shields.io/badge/license-GPL%20v3-blue)
+
+## System Requirements
+
+- **macOS 11+** (Big Sur or later)
+- **Apple Silicon or Intel Mac** (universal2 binary — runs natively on both architectures)
+- **Audio input** — built-in microphone, USB audio interface, or virtual audio device ([Loopback](https://rogueamoeba.com/loopback/), [BlackHole](https://existential.audio/blackhole/))
+- **MIDI controller** (optional) — any class-compliant USB or Bluetooth MIDI device
+- **Ableton Link** (optional) — sync triggers to the beat with any Link-enabled app
+- **Git** (optional) — required for bulk mode install (included with Xcode Command Line Tools)
 
 ## Features
 
