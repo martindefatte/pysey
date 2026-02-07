@@ -5355,9 +5355,10 @@ class PyseyMainWindow(QMainWindow):
             import pygame.surfarray
 
             # Convert pygame surface to numpy array
+            # surfarray returns (W,H,3) in column-major order
             rgb = pygame.surfarray.array3d(surface)
             rgb = np.transpose(rgb, (1, 0, 2))  # (W,H,3) -> (H,W,3)
-            rgb = np.flipud(rgb)  # Flip for bottom-left origin
+            # NDI uses top-left origin (same as pygame), no flip needed
 
             height, width = rgb.shape[:2]
 
