@@ -83,7 +83,7 @@ The following "think-like" skills are **strict constraints** for all work on thi
 | **Ableton Link** (optional) | Any Link-enabled app on the same network |
 | **Syphon** (optional) | macOS 11+ for video output to VJ apps |
 | **NDI** (optional) | Network video output via `cyndilib` (OBS, Resolume, broadcast) |
-| **Virtual Camera** (optional) | System webcam via `pyvirtualcam` (requires OBS 30+) |
+| **Virtual Camera** (optional) | OBS Virtual Camera via `pyvirtualcam` (requires OBS 30+). Shared resource — only one app writes at a time. |
 | **Git** (optional) | Required for "Install All Official Modes" (included with Xcode Command Line Tools) |
 
 ---
@@ -301,8 +301,8 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - **Video Output** - Multiple output methods (mutually exclusive, one at a time)
   - **Syphon** - GPU texture sharing for VJ apps (EBOsuite, Resolume, VDMX, MadMapper)
   - **NDI** - Network video for OBS, Resolume, broadcast hardware (requires `cyndilib`)
-  - **Virtual Camera** - System webcam for Zoom, OBS, streaming (requires `pyvirtualcam` + OBS 30+)
-  - Menu: View > Video Output > Disabled / Syphon / NDI / Virtual Camera
+  - **OBS Virtual Camera** - Appears as "OBS Virtual Camera" in Zoom, Teams, Meet, FaceTime, Discord (requires `pyvirtualcam` + OBS 30+). Shared resource: only one app can write to it at a time. Disabling in Pysey releases it back to OBS.
+  - Menu: View > Video Output > Disabled / Syphon (Pysey) / NDI (Pysey) / OBS Virtual Camera (Pysey)
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -734,7 +734,7 @@ View
 ├── Palette Manager...                Cmd+Shift+M (v3 only)
 ├── ─────────────────────
 ├── Video Resolution                >
-└── Video Output                    > Disabled / Syphon (Pysey) / NDI (Pysey) / Virtual Camera
+└── Video Output                    > Disabled / Syphon (Pysey) / NDI (Pysey) / OBS Virtual Camera (Pysey)
 
 Controllers
 ├── MIDI Device                     >
@@ -1118,7 +1118,7 @@ Comprehensive UX audit and menu bar restructuring.
 
 **Help overlay (? key):** Added Cmd+B (Mode Manager) to NAVIGATION section. Added PALETTES section (v3 only) with Shift+4/5. Overlay height increased to 380px. Palettes section conditionally shown based on OS version.
 
-**Video Output menu items:** "Disabled", "Syphon (Pysey)", "NDI (Pysey)", and "Virtual Camera" — radio selection, one active at a time.
+**Video Output menu items:** "Disabled", "Syphon (Pysey)", "NDI (Pysey)", and "OBS Virtual Camera (Pysey)" — radio selection, one active at a time. The OBS Virtual Camera is a shared macOS resource backed by the OBS Camera Extension driver. Only one app can write to it at a time. When Pysey disables it, the device is released for OBS or other apps to use.
 
 **Files modified:**
 - `ui/qt_window.py` — All menu changes, help overlay, `_get_hw_os()` helper

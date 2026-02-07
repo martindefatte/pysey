@@ -54,7 +54,7 @@ Pysey faithfully recreates that experience on your Mac.
 - **Scene system** — save and recall complete visual states (mode + knobs + settings)
 - **Color palettes** — 12 built-in palettes + custom palette editor (OS v3.1)
 - **Ableton Link** — sync triggers to the beat with Ableton Live and 300+ other apps
-- **Video output** — Syphon (VJ apps), NDI (network broadcast), Virtual Camera (Zoom, OBS)
+- **Video output** — Syphon (VJ apps), NDI (network broadcast), OBS Virtual Camera (Zoom, Teams, Meet)
 - **Hot reload** — edit mode scripts and reload without restarting (Cmd+R)
 
 ## Keyboard Controls
@@ -124,6 +124,22 @@ Sync visuals to the beat with Ableton Live or other Link-enabled apps:
 1. **Controllers > Enable Ableton Link**
 2. **Controllers > Trigger Source > LINK Quarter Note** (or Eighth Note)
 3. Start playback in your Link-enabled app — triggers fire on the beat
+
+## Video Output
+
+Send Pysey's visuals to other applications. Only one output can be active at a time.
+
+**Menu:** View > Video Output
+
+| Method | Use Case | Device Name in Receiving App |
+|--------|----------|------------------------------|
+| **Syphon (Pysey)** | VJ apps (Resolume, VDMX, EBOsuite) | "Pysey" |
+| **NDI (Pysey)** | OBS (with NDI plugin), broadcast | "Pysey" |
+| **OBS Virtual Camera (Pysey)** | Zoom, Google Meet, Teams, Discord | "OBS Virtual Camera" |
+
+**OBS Virtual Camera setup:** Requires [OBS Studio](https://obsproject.com/) 30+ installed. First time only: launch OBS, click Start Virtual Camera, then Stop Virtual Camera, then quit OBS. After that, enable in Pysey and select "OBS Virtual Camera" as your camera in Zoom/Meet/Teams.
+
+**Note:** The OBS Virtual Camera is a shared resource. When enabled in Pysey, Pysey owns the output. When disabled, OBS can use it normally again. No permanent changes are made.
 
 ## File Locations
 

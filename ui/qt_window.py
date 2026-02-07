@@ -3715,7 +3715,7 @@ class PyseyMainWindow(QMainWindow):
         self._video_output_actions["ndi"] = ndi_action
 
         # Virtual Camera output option
-        vcam_action = QAction("Virtual Camera", self)
+        vcam_action = QAction("OBS Virtual Camera (Pysey)", self)
         vcam_action.setCheckable(True)
         vcam_action.setChecked(False)
         vcam_action.triggered.connect(lambda: self._set_video_output("virtualcam"))

@@ -623,11 +623,29 @@ See the official manuals for full details: [OS v3 Manual](https://critterandguit
 
 ---
 
-## Syphon Video Output
+## Video Output
 
-Stream Pysey visuals to professional VJ applications via Syphon (macOS only).
+Pysey can send its visual output to other applications via three methods. Only one can be active at a time.
 
-### Supported Apps
+**Menu:** View > Video Output
+
+| Method | Best For | Appears As |
+|--------|----------|------------|
+| **Syphon (Pysey)** | VJ apps (Resolume, VDMX, EBOsuite, MadMapper) | "Pysey" Syphon source |
+| **NDI (Pysey)** | OBS (with NDI plugin), Resolume, broadcast hardware | "Pysey" NDI source |
+| **OBS Virtual Camera (Pysey)** | Zoom, Google Meet, Teams, FaceTime, Discord | "OBS Virtual Camera" device |
+
+All three methods send clean mode video without the OSD overlay. Resolution matches Pysey's current Video Resolution setting. The selected output persists across sessions.
+
+### Syphon
+
+GPU texture sharing for macOS VJ applications.
+
+**Setup:**
+1. Enable via **View > Video Output > Syphon (Pysey)**
+2. In your VJ app, select "Pysey" as the Syphon source
+
+**Requires:** `pip install syphon-python` (MIT licensed)
 
 | Application | How to Connect |
 |-------------|----------------|
@@ -638,29 +656,39 @@ Stream Pysey visuals to professional VJ applications via Syphon (macOS only).
 | **MadMapper** | Add Syphon input, select "Pysey" |
 | **Simple Syphon Client** | Free test app - [download here](https://github.com/Syphon/Simple-Server/releases) |
 
-### Setup
+### NDI
 
-1. Install the syphon-python library:
-   ```bash
-   pip install syphon-python
-   ```
+Network video output for OBS, Resolume, and broadcast hardware. Works over the local network.
 
-2. Run Pysey and enable Syphon:
-   - **Video > Syphon Output > Enabled (Pysey)**
+**Setup:**
+1. Enable via **View > Video Output > NDI (Pysey)**
+2. In OBS: add a **NDI Source**, select "Pysey"
+3. In Resolume: Sources > NDI > Pysey
 
-3. In your VJ app, select "Pysey" as the Syphon source
+**Requires:** `pip install cyndilib` (MIT licensed) and [NDI Tools](https://ndi.video/tools/) installed on the receiving machine.
 
-### Requirements
+### OBS Virtual Camera
 
-- macOS 11+ (Big Sur or later)
-- syphon-python library (MIT licensed)
-- A Syphon-compatible application
+Exposes Pysey's output as a system webcam, usable by any app that accepts a camera input (Zoom, Google Meet, Teams, FaceTime, Discord, Photo Booth, etc.).
 
-### Notes
+**How it works:** This uses OBS's virtual camera driver as a shared pipe. Pysey writes frames to the "OBS Virtual Camera" device, and any app that accepts a webcam can receive them. The device always appears as **"OBS Virtual Camera"** in receiving apps — this is the name of the driver, not a connection to OBS itself.
 
-- The Syphon output sends the clean mode video without the OSD overlay
-- Resolution matches Pysey's current Video Resolution setting
-- Syphon state persists across sessions (auto-enables on next launch if it was on)
+**First-time setup:**
+1. Install [OBS Studio](https://obsproject.com/) 30+ (provides the virtual camera driver)
+2. Launch OBS once, click **Start Virtual Camera**, then **Stop Virtual Camera**, then quit OBS
+3. This registers the driver with macOS — you only need to do this once
+
+**Usage:**
+1. Enable via **View > Video Output > OBS Virtual Camera (Pysey)**
+2. In Zoom/Meet/Teams: select **"OBS Virtual Camera"** as your camera
+
+**Important — shared resource:**
+- Only one app can write to the OBS Virtual Camera at a time
+- When Pysey's virtual camera is enabled, Pysey owns the output
+- When disabled, OBS (or any other app using `pyvirtualcam`) can write to it again
+- Disabling in Pysey fully releases the device — no permanent changes are made
+
+**Requires:** `pip install pyvirtualcam` (MIT licensed) and OBS 30+ installed
 
 ---
 
