@@ -269,7 +269,7 @@ class PygameWidget(QWidget):
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
 
-            # Draw scaled image to fill widget (window is constrained to 16:9 by macOS)
+            # Draw scaled image to fill widget (window is constrained to resolution aspect ratio by macOS)
             target_rect = QRect(0, 0, self.width(), self.height())
             painter.drawImage(target_rect, self._image)
 
@@ -3383,7 +3383,7 @@ class PyseyMainWindow(QMainWindow):
         )
         self.setCentralWidget(self._pygame_widget)
 
-        # Set minimum window size (half of native 1280x720 + room for status bar)
+        # Set minimum window size (updated by resolution change below)
         self.setMinimumSize(640, 390)
 
         # Restore saved window size
@@ -3392,13 +3392,19 @@ class PyseyMainWindow(QMainWindow):
         # Initialize emulator with our surface
         emulator.init(self._pygame_widget.surface)
 
-        # Apply saved video resolution
+        # Apply saved video resolution (window aspect ratio only, surfaces stay at default)
         from os_layer.base import EyesyOS
         res_index = emulator.settings.video_resolution_index
         if 0 <= res_index < len(EyesyOS.SUPPORTED_RESOLUTIONS):
             width, height, _ = EyesyOS.SUPPORTED_RESOLUTIONS[res_index]
             emulator._os.set_resolution(width, height)
-            self._pygame_widget.set_native_resolution(width, height)
+
+            # Update minimum sizes for saved resolution's aspect ratio
+            aspect_ratio = width / height
+            min_w = 640
+            min_h = int(min_w / aspect_ratio)
+            self._pygame_widget.setMinimumSize(min_w, min_h)
+            self.setMinimumSize(min_w, min_h + 30)
 
         # Status bar
         self._status_bar = QStatusBar()
@@ -4045,7 +4051,13 @@ class PyseyMainWindow(QMainWindow):
             self._resolution_actions[i] = action
 
     def _select_resolution(self, index: int):
-        """Select video resolution."""
+        """Select video resolution.
+
+        Changes the window aspect ratio to match the selected resolution.
+        The internal rendering surface stays at 1280x720 — modes always fill
+        the window. xres/yres are updated so well-written modes can adapt
+        their coordinate layout if they choose to.
+        """
         from os_layer.base import EyesyOS
 
         if index < 0 or index >= len(EyesyOS.SUPPORTED_RESOLUTIONS):
@@ -4057,15 +4069,11 @@ class PyseyMainWindow(QMainWindow):
         self.emulator.settings.video_resolution_index = index
         self.emulator.settings.save()
 
-        # Update OS layer resolution
+        # Update OS layer resolution (xres/yres for modes that read them)
         self.emulator._os.set_resolution(width, height)
 
-        # Recreate pygame surfaces at new resolution
-        self._pygame_widget.set_native_resolution(width, height)
-
-        # Reload current mode to use new resolution
-        if self.emulator._current_mode:
-            self.emulator._mode_initialized = False
+        # Adapt window aspect ratio and size (surfaces stay at current size)
+        self._apply_resolution_to_window(width, height)
 
         # Update checkmarks
         for i, action in self._resolution_actions.items():
@@ -6396,38 +6404,88 @@ class PyseyMainWindow(QMainWindow):
     def showEvent(self, event):
         """Set up native macOS aspect ratio constraint when window is shown."""
         super().showEvent(event)
-        self._setup_macos_aspect_ratio()
+        # Use saved resolution for aspect ratio (surfaces stay at default 1280x720)
+        from os_layer.base import EyesyOS
+        res_index = self.emulator.settings.video_resolution_index
+        if 0 <= res_index < len(EyesyOS.SUPPORTED_RESOLUTIONS):
+            width, height, _ = EyesyOS.SUPPORTED_RESOLUTIONS[res_index]
+        else:
+            width, height = 1280, 720
+        self._update_macos_aspect_ratio(width, height)
 
-    def _setup_macos_aspect_ratio(self):
-        """Use macOS native API to constrain window to 16:9 aspect ratio."""
+    def _apply_resolution_to_window(self, width: int, height: int):
+        """Adapt window constraints and size for a new video resolution.
+
+        Updates minimum sizes, NSWindow aspect ratio constraint, and resizes
+        the window proportionally (keeping width, adjusting height).
+
+        Args:
+            width: Native resolution width
+            height: Native resolution height
+        """
+        aspect_ratio = width / height
+
+        # Update minimum sizes to match new aspect ratio
+        min_widget_width = 640
+        min_widget_height = int(min_widget_width / aspect_ratio)
+        self._pygame_widget.setMinimumSize(min_widget_width, min_widget_height)
+
+        STATUS_BAR_HEIGHT = 30
+        self.setMinimumSize(min_widget_width, min_widget_height + STATUS_BAR_HEIGHT)
+
+        # Update NSWindow aspect ratio constraint
+        self._update_macos_aspect_ratio(width, height)
+
+        # Resize window: keep current width, adjust height to match new ratio
+        current_width = self.width()
+        new_height = int(current_width / aspect_ratio)
+
+        # Clamp to screen bounds
+        screen = self.screen()
+        if screen:
+            available = screen.availableGeometry()
+            if new_height > available.height():
+                new_height = available.height()
+                current_width = int(new_height * aspect_ratio)
+
+        self.resize(current_width, new_height)
+
+    def _update_macos_aspect_ratio(self, width: int, height: int):
+        """Use macOS native API to constrain window aspect ratio.
+
+        Args:
+            width: Native resolution width (e.g., 1280, 640)
+            height: Native resolution height (e.g., 720, 480)
+        """
         try:
             from AppKit import NSSize
             from Cocoa import NSApplication
-            import objc
+            from math import gcd
 
-            # Get native window ID from Qt
-            win_id = int(self.winId())
+            # Cache NSWindow reference on first call
+            if not hasattr(self, '_ns_window') or self._ns_window is None:
+                win_id = int(self.winId())
+                ns_app = NSApplication.sharedApplication()
+                self._ns_window = None
 
-            # Find the NSWindow corresponding to this Qt window
-            ns_app = NSApplication.sharedApplication()
-            ns_window = None
-
-            for window in ns_app.windows():
-                if window.windowNumber() == win_id:
-                    ns_window = window
-                    break
-
-            # Fallback: try to find by title if windowNumber didn't work
-            if ns_window is None:
                 for window in ns_app.windows():
-                    if window.title() == self.windowTitle():
-                        ns_window = window
+                    if window.windowNumber() == win_id:
+                        self._ns_window = window
                         break
 
-            if ns_window:
-                # Set content aspect ratio to 16:9
-                ns_window.setContentAspectRatio_(NSSize(16, 9))
-                print("macOS native 16:9 aspect ratio constraint enabled")
+                # Fallback: try to find by title if windowNumber didn't work
+                if self._ns_window is None:
+                    for window in ns_app.windows():
+                        if window.title() == self.windowTitle():
+                            self._ns_window = window
+                            break
+
+            if self._ns_window:
+                g = gcd(width, height)
+                ratio_w = width // g
+                ratio_h = height // g
+                self._ns_window.setContentAspectRatio_(NSSize(ratio_w, ratio_h))
+                print(f"macOS aspect ratio constraint: {ratio_w}:{ratio_h}")
             else:
                 print("Could not find native window for aspect ratio constraint")
 

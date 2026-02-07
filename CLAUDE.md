@@ -77,7 +77,7 @@ The following "think-like" skills are **strict constraints** for all work on thi
 |-------------|---------|
 | **OS** | macOS 11+ (Big Sur or later) |
 | **Architecture** | Apple Silicon (M1/M2/M3/M4/M5) or Intel — universal2 binary, runs natively on both |
-| **Display** | Any resolution — window is resizable with 16:9 aspect ratio, modes render at 1280x720 internally |
+| **Display** | Any resolution — window is resizable, aspect ratio adapts to selected video resolution (16:9, 4:3, 3:2). Modes render at 1280x720 internally, scaled to fill window. |
 | **Audio** | Built-in microphone, USB audio interface, or virtual audio device (Loopback, BlackHole) |
 | **MIDI** (optional) | Any class-compliant USB/Bluetooth MIDI controller |
 | **Ableton Link** (optional) | Any Link-enabled app on the same network |
@@ -297,7 +297,7 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - **Palette Editor (v3)** - Visual tool for creating custom palettes (Cmd+Shift+P)
 - **Palette Manager (v3)** - Manage palette collection: add, rename, delete, import/export (Cmd+Shift+M)
 - **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`), stereo input meters in OSD
-- **Video Resolution** - 5 configurable resolutions (both OS versions)
+- **Video Resolution** - 5 configurable resolutions (both OS versions). Window aspect ratio adapts automatically (16:9, 4:3, 3:2).
 - **Video Output** - Multiple output methods (mutually exclusive, one at a time)
   - **Syphon** - GPU texture sharing for VJ apps (EBOsuite, Resolume, VDMX, MadMapper)
   - **NDI** - Network video for OBS, Resolume, broadcast hardware (requires `cyndilib`)
@@ -802,7 +802,7 @@ main_qt.py
 | Component | File | Purpose |
 |-----------|------|---------|
 | Qt Window | `ui/qt_window.py` | Main window, menus, keyboard handling |
-| Pygame Widget | `ui/qt_window.py:30-98` | Resizable display with 16:9 aspect ratio |
+| Pygame Widget | `ui/qt_window.py:30-98` | Resizable display, aspect ratio matches video resolution |
 | Mode Loader | `core/mode_loader.py` | Dynamic Python module loading |
 | OS v2.3 | `os_layer/os_v2.py` | ETC class (mono audio, `audio_trig`) |
 | OS v3.1 | `os_layer/os_v3.py` | Eyesy class (stereo, `trig`, palettes) |
@@ -814,9 +814,9 @@ main_qt.py
 | Constant | Value | Location |
 |----------|-------|----------|
 | Native resolution | 1280x720 | `PygameWidget.NATIVE_WIDTH/HEIGHT` |
-| Aspect ratio | 16:9 | `PygameWidget.ASPECT_RATIO` |
+| Aspect ratio | Matches video resolution (16:9, 4:3, 3:2) | `_update_macos_aspect_ratio()` |
 | Frame rate | 30 FPS | `EYESY_FPS` in `config/settings.py` |
-| Minimum window | 640x390 | `PyseyMainWindow.setMinimumSize()` |
+| Minimum window | 640 x (640/aspect) + 30 | `_apply_resolution_to_window()` |
 
 ### Data Flow
 ```
@@ -1023,6 +1023,39 @@ If Link shows 0 peers after a fresh install, the fix is: **System Settings > Pri
 **Startup validation:** If saved `modes_path` doesn't have V2/V3 subfolders, falls back to bundled modes.
 
 **Startup restoration:** MIDI device auto-connects, MIDI channel is set, Link is re-enabled if it was on.
+
+---
+
+## Recent Changes (Session 2026-02-07) - Video Output Testing, NDI Fix, Adaptive Window Aspect Ratio
+
+### Video Output Documentation & Menu Rename
+
+Tested all three video output methods (Syphon, NDI, OBS Virtual Camera). Documented behavior in README.md, docs/beta-readme.md, and CLAUDE.md. Renamed "Virtual Camera" menu item to "OBS Virtual Camera (Pysey)" to reduce user confusion — the device always appears as "OBS Virtual Camera" in receiving apps regardless of which app writes to it.
+
+### NDI Orientation Fix
+
+Fixed NDI output being upside down and mirrored. Root cause: `np.flipud(rgb)` was copied from Syphon code path. Syphon uses Metal (bottom-left origin, needs vertical flip). NDI uses top-left origin (same as pygame, no flip needed). Removed the `flipud` call.
+
+### Adaptive Window Aspect Ratio
+
+Window aspect ratio now adapts when changing Video Resolution. Previously hardcoded to 16:9; non-16:9 resolutions (640x480, 720x480, 800x600) caused content clipping.
+
+**Design:** Video Resolution changes window shape only — internal rendering surfaces stay at 1280x720. `paintEvent` scales content to fill the window. `xres`/`yres` updated in OS layer for modes that read them.
+
+**Implementation:**
+- `_update_macos_aspect_ratio(width, height)` — parameterized version of old `_setup_macos_aspect_ratio()`, uses `math.gcd` to compute clean ratio, caches NSWindow reference
+- `_apply_resolution_to_window(width, height)` — updates minimum sizes, aspect ratio constraint, and resizes window (clamped to screen bounds)
+- `_select_resolution()` — no longer recreates pygame surfaces, only updates OS layer and window
+- `showEvent()` — reads saved resolution index for correct aspect ratio on startup
+- Minimum sizes adapt: 640xN where N = 640/aspect_ratio (e.g., 640x480 for 4:3, 640x390 for 16:9)
+
+**Files modified:**
+| File | Changes |
+|------|---------|
+| `ui/qt_window.py` | Menu rename, NDI fix, aspect ratio system (`_update_macos_aspect_ratio`, `_apply_resolution_to_window`, revised `_select_resolution`, `showEvent`) |
+| `README.md` | Video Output section (Syphon, NDI, OBS Virtual Camera) |
+| `docs/beta-readme.md` | Video Output section with comparison table |
+| `CLAUDE.md` | Updated references throughout (system requirements, menu, specs, resolution docs) |
 
 ---
 
@@ -1900,10 +1933,12 @@ Documented v3 hardware SSH requirements.
 Added configurable video resolution for both OS versions.
 
 **Features:**
-- 5 resolution options: 640x480, 720x480, 800x600, 1280x720 (default), 1920x1080
+- 5 resolution options: 640x480 (4:3), 720x480 (3:2), 800x600 (4:3), 1280x720 (16:9, default), 1920x1080 (16:9)
 - Menu: View > Video Resolution
 - Resolution persists across sessions and OS switches
 - `eyesy.xres` and `eyesy.yres` reflect current resolution
+- Window aspect ratio adapts automatically via `NSWindow.setContentAspectRatio_()`
+- Internal rendering surfaces stay at 1280x720; `paintEvent` scales to fill window
 
 **Files modified:**
 - `os_layer/base.py` - `SUPPORTED_RESOLUTIONS` constant
@@ -2693,9 +2728,9 @@ Settings are written to disk on normal app exit.
 ## Recent Changes (Session 2026-01-22)
 
 ### Window and Display
-1. **Resizable window with constrained 16:9 aspect ratio** - Window can be resized but is constrained to valid 16:9 sizes using macOS native API (`NSWindow.setContentAspectRatio_()`). This provides smooth resize behavior with no letterboxing or distortion. Requires `pyobjc-framework-Cocoa` (`ui/qt_window.py:1372-1400`).
-2. **Native resolution rendering** - Modes always render at 1280x720, then scaled to window size (`ui/qt_window.py:30-75`).
-3. **Minimum window size** - 640x390 (half of native + status bar) to prevent unusably small windows.
+1. **Resizable window with adaptive aspect ratio** - Window aspect ratio matches the selected video resolution (16:9, 4:3, or 3:2) using macOS native API (`NSWindow.setContentAspectRatio_()`). Adapts automatically when resolution is changed via View > Video Resolution. Requires `pyobjc-framework-Cocoa`.
+2. **Native resolution rendering** - Modes always render at 1280x720, then scaled to fill window (`ui/qt_window.py:30-75`). Video Resolution setting changes window shape only, not rendering surface.
+3. **Minimum window size** - Adapts to aspect ratio: 640px wide, height computed from ratio + status bar (e.g., 640x510 for 4:3, 640x390 for 16:9).
 4. **Locked FPS to 30** - FPS is now a constant `EYESY_FPS = 30` matching EYESY hardware, not configurable (`config/settings.py:9`, `163-165`). Note: Measured FPS may vary slightly (~31) due to Qt timer precision.
 5. **PyObjC dependency** - Added `pyobjc-framework-Cocoa>=10.0` to requirements.txt for macOS native window features.
 
