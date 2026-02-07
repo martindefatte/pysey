@@ -201,7 +201,7 @@ class ETC(EyesyOS):
     def trigger(self, value: bool) -> None:
         self._audio_trig = value
 
-    def color_picker(self, value: float) -> Tuple[int, int, int]:
+    def color_picker(self, value: float = None) -> Tuple[int, int, int]:
         """Color picker matching real EYESY v2.3 hardware behavior.
 
         The color picker has multiple stages based on the input value:
@@ -213,7 +213,7 @@ class ETC(EyesyOS):
         - 0.98-1.00: Random primary colors
 
         Args:
-            value: Color position (0.0 to 1.0)
+            value: Color position (0.0 to 1.0). Defaults to knob4 if not provided.
 
         Returns:
             RGB tuple
@@ -221,6 +221,9 @@ class ETC(EyesyOS):
         import random
         import math
 
+        # Default to knob4 if no value provided (some Patchstorage modes call color_picker())
+        if value is None:
+            value = self._knob4
         c = float(value)
 
         # All the way down: random black/white

@@ -54,7 +54,7 @@ Pysey faithfully recreates that experience on your Mac.
 - **Scene system** — save and recall complete visual states (mode + knobs + settings)
 - **Color palettes** — 12 built-in palettes + custom palette editor (OS v3.1)
 - **Ableton Link** — sync triggers to the beat with Ableton Live and 300+ other apps
-- **Syphon output** — stream visuals to VJ apps (EBOsuite, Resolume, VDMX, etc.)
+- **Video output** — Syphon (VJ apps), NDI (network broadcast), Virtual Camera (Zoom, OBS)
 - **Hot reload** — edit mode scripts and reload without restarting (Cmd+R)
 
 ## Keyboard Controls

@@ -180,6 +180,130 @@ def patch_pygame_gfxdraw():
     print("Patched pygame.gfxdraw for Python 2 float compatibility")
 
 
+_random_patched = False
+_pygame_draw_patched = False
+
+
+def patch_pygame_draw():
+    """Patch pygame.draw functions to auto-convert float width/radius to int.
+
+    Python 2's / operator returns int, Python 3's returns float. Many stock EYESY
+    modes calculate line widths like `etc.knob3 * 10` and pass floats to pygame.draw.
+    pygame.draw functions require int for width parameters.
+
+    Call this once at startup before loading any modes.
+    """
+    global _pygame_draw_patched
+    if _pygame_draw_patched:
+        return
+
+    import pygame.draw as draw
+
+    # Functions that take width as the last positional arg
+    funcs_with_width = ['line', 'lines', 'aaline', 'aalines', 'rect', 'polygon',
+                        'circle', 'ellipse', 'arc']
+
+    def make_draw_wrapper(original_func, func_name):
+        """Create a wrapper that converts width/radius args to int."""
+        def wrapper(*args, **kwargs):
+            # Convert width kwarg if present
+            if 'width' in kwargs:
+                kwargs['width'] = int(kwargs['width'])
+            if 'radius' in kwargs:
+                kwargs['radius'] = int(kwargs['radius'])
+
+            # Convert the last positional arg (usually width) for functions that use it
+            # We need to be careful here - not all calls include width
+            new_args = list(args)
+            for i, arg in enumerate(new_args):
+                if isinstance(arg, float):
+                    new_args[i] = int(arg)
+            return original_func(*new_args, **kwargs)
+        return wrapper
+
+    for func_name in funcs_with_width:
+        if hasattr(draw, func_name):
+            original = getattr(draw, func_name)
+            setattr(draw, func_name, make_draw_wrapper(original, func_name))
+
+    _pygame_draw_patched = True
+    print("Patched pygame.draw for Python 2 float compatibility")
+
+
+def patch_random_module():
+    """Patch random.randrange and random.randint to auto-convert float args to int.
+
+    Python 2's / operator returns int, Python 3's returns float. Many stock EYESY
+    modes do calculations like `100*xres/1280` and pass the result to range() or
+    random.randrange(), which require int args.
+
+    Call this once at startup before loading any modes.
+    """
+    global _random_patched
+    if _random_patched:
+        return
+
+    import random
+
+    _original_randrange = random.randrange
+    _original_randint = random.randint
+
+    def _patched_randrange(*args):
+        """randrange wrapper that converts float args to int."""
+        return _original_randrange(*[int(a) for a in args])
+
+    def _patched_randint(a, b):
+        """randint wrapper that converts float args to int."""
+        return _original_randint(int(a), int(b))
+
+    random.randrange = _patched_randrange
+    random.randint = _patched_randint
+
+    _random_patched = True
+    print("Patched random module for Python 2 float compatibility")
+
+
+# Track if imp module has been patched
+_imp_patched = False
+
+
+def patch_imp_module():
+    """Inject a fake 'imp' module into sys.modules for Python 3.12+ compatibility.
+
+    The 'imp' module was deprecated in Python 3.4 and removed in Python 3.12.
+    Some EYESY modes (like Flash Cards) use imp.load_source() to dynamically
+    load Python files.
+
+    Call this once at startup before loading any modes.
+    """
+    global _imp_patched
+    if _imp_patched:
+        return
+
+    import types
+
+    # Create fake imp module
+    imp_module = types.ModuleType('imp')
+
+    def load_source(name, path):
+        """Load a Python source file as a module (imp.load_source compatibility)."""
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None:
+            raise ImportError(f"Cannot load module from {path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+
+    imp_module.load_source = load_source
+
+    # Inject into sys.modules so 'import imp' works
+    sys.modules['imp'] = imp_module
+
+    _imp_patched = True
+    print("Patched imp module for Python 3.12+ compatibility")
+
+
 @dataclass
 class Mode:
     """Represents a loaded EYESY mode."""
@@ -354,9 +478,34 @@ class ModeLoader:
             # Inject Python 2 compatibility builtins
             # These are common Python 2 functions that don't exist in Python 3
             module.__dict__['unichr'] = chr        # Python 2's unichr is Python 3's chr
-            module.__dict__['xrange'] = range      # Python 2's xrange is Python 3's range
+            module.__dict__['unicode'] = str       # Python 2's unicode is Python 3's str
             module.__dict__['long'] = int          # Python 2's long is Python 3's int
             module.__dict__['raw_input'] = input   # Python 2's raw_input is Python 3's input
+
+            # Python 2's / operator returns int, Python 3's returns float
+            # range() and random.randrange() require int args, so wrap them
+            def _py2_range(*args):
+                """range() wrapper that converts float args to int (Python 2 compat)."""
+                return range(*[int(a) for a in args])
+
+            module.__dict__['range'] = _py2_range
+            module.__dict__['xrange'] = _py2_range  # Python 2's xrange
+
+            # Wrap random module to handle float args in randrange/randint
+            import random as _real_random
+
+            class _Py2RandomWrapper:
+                """Wrapper for random module that converts float args to int."""
+                def __getattr__(self, name):
+                    return getattr(_real_random, name)
+
+                def randrange(self, *args):
+                    return _real_random.randrange(*[int(a) for a in args])
+
+                def randint(self, a, b):
+                    return _real_random.randint(int(a), int(b))
+
+            module.__dict__['random'] = _Py2RandomWrapper()
 
             # Inject wrapped pygame with Python 2 compatible gfxdraw
             # This auto-converts float coordinates to int (Python 2 division returned int)

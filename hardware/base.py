@@ -14,6 +14,35 @@ class ConnectionConfig:
     os_version: str  # "v2" or "v3"
 
 
+def detect_hardware_os(sftp) -> str:
+    """Detect EYESY OS version by probing filesystem layout.
+
+    v2 has /sdcard/Modes/Python/ directory.
+    v3 has /sdcard/System/ directory (config.json, palettes.json).
+
+    Args:
+        sftp: Connected paramiko SFTPClient.
+
+    Returns:
+        "v2", "v3", or "unknown" if neither marker found.
+    """
+    # Check for v2-specific path
+    try:
+        sftp.stat("/sdcard/Modes/Python/")
+        return "v2"
+    except (IOError, OSError):
+        pass
+
+    # Check for v3-specific path
+    try:
+        sftp.stat("/sdcard/System/")
+        return "v3"
+    except (IOError, OSError):
+        pass
+
+    return "unknown"
+
+
 class HardwareConnection(ABC):
     """Abstract base for EYESY hardware connections.
 

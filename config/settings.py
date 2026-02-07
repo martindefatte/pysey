@@ -81,7 +81,8 @@ DEFAULT_CONFIG = {
         "modified_to_custom": True      # Import modified versions to Custom/V2 instead of V2
     },
     "video": {
-        "syphon_enabled": False         # Syphon output for VJ apps (macOS only)
+        "syphon_enabled": False,        # DEPRECATED - kept for migration
+        "video_output_method": "disabled"  # "disabled", "syphon", "ndi", "virtualcam"
     }
 }
 
@@ -494,10 +495,26 @@ class Settings:
 
     # Video output settings
     @property
+    def video_output_method(self) -> str:
+        """Active video output method: 'disabled', 'syphon', 'ndi', or 'virtualcam'."""
+        method = self.get("video.video_output_method", "disabled")
+        # Migrate from old syphon_enabled boolean
+        if method == "disabled" and self.get("video.syphon_enabled", False):
+            return "syphon"
+        return method
+
+    @video_output_method.setter
+    def video_output_method(self, value: str) -> None:
+        self.set("video.video_output_method", value)
+        # Clear old setting on migration
+        self.set("video.syphon_enabled", False)
+
+    @property
     def syphon_enabled(self) -> bool:
-        """Whether Syphon video output is enabled (macOS only)."""
-        return self.get("video.syphon_enabled", False)
+        """DEPRECATED: Use video_output_method instead. Kept for backward compat."""
+        return self.video_output_method == "syphon"
 
     @syphon_enabled.setter
     def syphon_enabled(self, value: bool) -> None:
-        self.set("video.syphon_enabled", value)
+        """DEPRECATED: Use video_output_method instead."""
+        self.video_output_method = "syphon" if value else "disabled"

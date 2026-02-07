@@ -39,6 +39,22 @@ try:
 except ImportError:
     SYPHON_AVAILABLE = False
 
+# Optional NDI support (network video output for OBS, Resolume, broadcast)
+try:
+    from cyndilib.sender import Sender as NdiSender
+    from cyndilib.video_frame import VideoSendFrame as NdiVideoFrame
+    from cyndilib import FourCC as NdiFourCC
+    NDI_AVAILABLE = True
+except ImportError:
+    NDI_AVAILABLE = False
+
+# Optional Virtual Camera support (system webcam for Zoom, OBS, streaming)
+try:
+    import pyvirtualcam
+    VIRTUALCAM_AVAILABLE = True
+except ImportError:
+    VIRTUALCAM_AVAILABLE = False
+
 from ui.github_browser import GitHubBrowserDialog, GitHubFetcher, ModeDownloader, GITHUB_REPOS
 from ui.patchstorage_browser import PatchstorageBrowserDialog, RichTextDelegate
 from ui.scene_manager import SceneManager, Scene, SceneCollection
@@ -3500,6 +3516,15 @@ class PyseyMainWindow(QMainWindow):
         self._syphon_texture = None
         self._syphon_enabled = False
 
+        # NDI video output state (network video for OBS, Resolume, broadcast)
+        self._ndi_sender = None
+        self._ndi_frame = None
+        self._ndi_enabled = False
+
+        # Virtual Camera output state (system webcam for Zoom, OBS, streaming)
+        self._virtualcam = None
+        self._virtualcam_enabled = False
+
         # Screen grabs folder
         self._grabs_folder = Path.home() / "EYESY_Grabs"
         self._grabs_folder.mkdir(exist_ok=True)
@@ -3655,30 +3680,50 @@ class PyseyMainWindow(QMainWindow):
 
         # Note: Fullscreen is handled natively by macOS (⌃⌘F, green button, fn+F)
 
-        # Video Output submenu (under View menu - Syphon for VJ apps)
-        self._syphon_menu = view_menu.addMenu("Video Output")
-        self._syphon_actions = {}
+        # Video Output submenu (under View menu)
+        self._video_output_menu = view_menu.addMenu("Video Output")
+        self._video_output_actions = {}
 
         # Disabled option
         disabled_action = QAction("Disabled", self)
         disabled_action.setCheckable(True)
         disabled_action.setChecked(True)
-        disabled_action.triggered.connect(lambda: self._toggle_syphon(False))
-        self._syphon_menu.addAction(disabled_action)
-        self._syphon_actions["disabled"] = disabled_action
+        disabled_action.triggered.connect(lambda: self._set_video_output("disabled"))
+        self._video_output_menu.addAction(disabled_action)
+        self._video_output_actions["disabled"] = disabled_action
 
         # Syphon output option
-        enabled_action = QAction("Syphon Enabled (Pysey)", self)
-        enabled_action.setCheckable(True)
-        enabled_action.setChecked(False)
-        enabled_action.triggered.connect(lambda: self._toggle_syphon(True))
-        self._syphon_menu.addAction(enabled_action)
-        self._syphon_actions["enabled"] = enabled_action
-
-        # Show availability status if Syphon not available
+        syphon_action = QAction("Syphon (Pysey)", self)
+        syphon_action.setCheckable(True)
+        syphon_action.setChecked(False)
+        syphon_action.triggered.connect(lambda: self._set_video_output("syphon"))
         if not SYPHON_AVAILABLE:
-            self._syphon_menu.setEnabled(False)
-            self._syphon_menu.setTitle("Video Output (Syphon not installed)")
+            syphon_action.setEnabled(False)
+            syphon_action.setToolTip("Install syphon-python: pip install syphon-python")
+        self._video_output_menu.addAction(syphon_action)
+        self._video_output_actions["syphon"] = syphon_action
+
+        # NDI output option
+        ndi_action = QAction("NDI (Pysey)", self)
+        ndi_action.setCheckable(True)
+        ndi_action.setChecked(False)
+        ndi_action.triggered.connect(lambda: self._set_video_output("ndi"))
+        if not NDI_AVAILABLE:
+            ndi_action.setEnabled(False)
+            ndi_action.setToolTip("Install cyndilib: pip install cyndilib")
+        self._video_output_menu.addAction(ndi_action)
+        self._video_output_actions["ndi"] = ndi_action
+
+        # Virtual Camera output option
+        vcam_action = QAction("Virtual Camera", self)
+        vcam_action.setCheckable(True)
+        vcam_action.setChecked(False)
+        vcam_action.triggered.connect(lambda: self._set_video_output("virtualcam"))
+        if not VIRTUALCAM_AVAILABLE:
+            vcam_action.setEnabled(False)
+            vcam_action.setToolTip("Install pyvirtualcam: pip install pyvirtualcam (requires OBS 30+)")
+        self._video_output_menu.addAction(vcam_action)
+        self._video_output_actions["virtualcam"] = vcam_action
 
         # Controllers menu
         ctrl_menu = menubar.addMenu("Controllers")
@@ -5145,12 +5190,38 @@ class PyseyMainWindow(QMainWindow):
         status = "enabled" if enabled else "disabled"
         self._status_bar.showMessage(f"Version mismatch warning {status}", 2000)
 
-    def _toggle_syphon(self, enable: bool):
-        """Toggle Syphon video output."""
-        if enable:
-            self._enable_syphon()
-        else:
+    def _set_video_output(self, method: str):
+        """Switch video output method. Disables current, enables new."""
+        # Disable all current outputs
+        if self._syphon_enabled:
             self._disable_syphon()
+        if self._ndi_enabled:
+            self._disable_ndi()
+        if self._virtualcam_enabled:
+            self._disable_virtualcam()
+
+        # Enable selected method
+        if method == "syphon":
+            self._enable_syphon()
+        elif method == "ndi":
+            self._enable_ndi()
+        elif method == "virtualcam":
+            self._enable_virtualcam()
+        else:
+            # "disabled" - save setting and update menu
+            self.emulator.settings.video_output_method = "disabled"
+            self.emulator.settings.save()
+            self._status_bar.showMessage("Video output disabled", 2000)
+
+        # Update menu checkmarks
+        self._update_video_output_menu(method)
+
+    def _update_video_output_menu(self, active_method: str):
+        """Update radio checkmarks on video output menu."""
+        for key, action in self._video_output_actions.items():
+            action.setChecked(key == active_method)
+
+    # --- Syphon ---
 
     def _enable_syphon(self):
         """Enable Syphon video output for VJ apps."""
@@ -5160,6 +5231,7 @@ class PyseyMainWindow(QMainWindow):
                 "Syphon is not available.\n\n"
                 "The syphon-python library could not be loaded."
             )
+            self._update_video_output_menu("disabled")
             return
 
         try:
@@ -5179,12 +5251,8 @@ class PyseyMainWindow(QMainWindow):
 
             self._syphon_enabled = True
 
-            # Update menu checkmarks
-            self._syphon_actions["disabled"].setChecked(False)
-            self._syphon_actions["enabled"].setChecked(True)
-
             # Save setting
-            self.emulator.settings.syphon_enabled = True
+            self.emulator.settings.video_output_method = "syphon"
             self.emulator.settings.save()
 
             self._status_bar.showMessage("Syphon output enabled", 2000)
@@ -5196,6 +5264,7 @@ class PyseyMainWindow(QMainWindow):
                 f"Failed to start Syphon server:\n{e}"
             )
             self._disable_syphon()
+            self._update_video_output_menu("disabled")
 
     def _disable_syphon(self):
         """Disable Syphon video output."""
@@ -5207,24 +5276,207 @@ class PyseyMainWindow(QMainWindow):
 
         # Don't call server.stop() explicitly - it can cause crashes due to
         # Syphon's internal dispatch threads still running during deallocation.
-        # Instead, let the garbage collector handle cleanup when we clear the reference.
         # Use QTimer to delay the reference release, giving Syphon time to settle.
         if self._syphon_server:
             server = self._syphon_server
             self._syphon_server = None
-            # Hold reference briefly to let Syphon's internal dispatch threads finish
-            # before garbage collector deallocates the server
             QTimer.singleShot(500, lambda s=server: None)
 
-        # Update menu checkmarks
-        self._syphon_actions["disabled"].setChecked(True)
-        self._syphon_actions["enabled"].setChecked(False)
+    # --- NDI ---
 
-        # Save setting
-        self.emulator.settings.syphon_enabled = False
-        self.emulator.settings.save()
+    def _enable_ndi(self):
+        """Enable NDI video output for network-based receivers."""
+        if not NDI_AVAILABLE:
+            QMessageBox.warning(
+                self, "NDI Unavailable",
+                "NDI is not available.\n\n"
+                "Install cyndilib: pip install cyndilib"
+            )
+            self._update_video_output_menu("disabled")
+            return
 
-        self._status_bar.showMessage("Syphon output disabled", 2000)
+        try:
+            width = self._pygame_widget._native_width
+            height = self._pygame_widget._native_height
+
+            # Create NDI video frame
+            self._ndi_frame = NdiVideoFrame()
+            self._ndi_frame.set_fourcc(NdiFourCC.RGBA)
+            self._ndi_frame.set_resolution(width, height)
+
+            # Create NDI sender
+            self._ndi_sender = NdiSender("Pysey")
+            self._ndi_sender.set_video_frame(self._ndi_frame)
+            self._ndi_sender.open()
+
+            self._ndi_enabled = True
+
+            # Save setting
+            self.emulator.settings.video_output_method = "ndi"
+            self.emulator.settings.save()
+
+            self._status_bar.showMessage("NDI output enabled", 2000)
+            print(f"NDI sender started: Pysey ({width}x{height})")
+
+        except Exception as e:
+            QMessageBox.critical(
+                self, "NDI Error",
+                f"Failed to start NDI sender:\n{e}"
+            )
+            self._disable_ndi()
+            self._update_video_output_menu("disabled")
+
+    def _disable_ndi(self):
+        """Disable NDI video output."""
+        self._ndi_enabled = False
+
+        if self._ndi_sender:
+            try:
+                self._ndi_sender.close()
+            except Exception:
+                pass
+            self._ndi_sender = None
+        self._ndi_frame = None
+
+    def _send_to_ndi(self, surface):
+        """Send pygame surface to NDI receiver.
+
+        Args:
+            surface: pygame.Surface to send (mode output without OSD)
+        """
+        if not self._ndi_enabled:
+            return
+        sender = self._ndi_sender
+        frame = self._ndi_frame
+        if not sender or not frame:
+            return
+
+        try:
+            import pygame.surfarray
+
+            # Convert pygame surface to numpy array
+            rgb = pygame.surfarray.array3d(surface)
+            rgb = np.transpose(rgb, (1, 0, 2))  # (W,H,3) -> (H,W,3)
+            rgb = np.flipud(rgb)  # Flip for bottom-left origin
+
+            height, width = rgb.shape[:2]
+
+            # Create RGBA array
+            rgba = np.zeros((height, width, 4), dtype=np.uint8)
+            rgba[:, :, :3] = rgb
+            rgba[:, :, 3] = 255
+
+            # Check if resolution changed
+            if width != frame.xres or height != frame.yres:
+                frame.set_resolution(width, height)
+
+            # Write frame data (cyndilib expects flat 1D buffer) and send
+            frame.write_data(rgba.ravel())
+            sender.send_video()
+
+        except Exception as e:
+            if not hasattr(self, '_ndi_error_logged'):
+                print(f"NDI frame error: {e}")
+                self._ndi_error_logged = True
+
+    # --- Virtual Camera ---
+
+    def _enable_virtualcam(self):
+        """Enable Virtual Camera output for Zoom, OBS, streaming apps."""
+        if not VIRTUALCAM_AVAILABLE:
+            QMessageBox.warning(
+                self, "Virtual Camera Unavailable",
+                "pyvirtualcam is not available.\n\n"
+                "Install it: pip install pyvirtualcam\n"
+                "Also requires OBS 30+ installed on macOS."
+            )
+            self._update_video_output_menu("disabled")
+            return
+
+        try:
+            width = self._pygame_widget._native_width
+            height = self._pygame_widget._native_height
+
+            self._virtualcam = pyvirtualcam.Camera(
+                width=width,
+                height=height,
+                fps=30,
+                fmt=pyvirtualcam.PixelFormat.RGB
+            )
+
+            self._virtualcam_enabled = True
+
+            # Save setting
+            self.emulator.settings.video_output_method = "virtualcam"
+            self.emulator.settings.save()
+
+            self._status_bar.showMessage(f"Virtual Camera enabled ({self._virtualcam.device})", 3000)
+            print(f"Virtual Camera started: {self._virtualcam.device} ({width}x{height})")
+
+        except Exception as e:
+            error_msg = str(e)
+            extra = ""
+            if "OBS" in error_msg or "not found" in error_msg.lower():
+                extra = (
+                    "\n\nVirtual Camera requires OBS 30+ installed.\n"
+                    "First-time setup: Launch OBS, click 'Start Virtual Camera', "
+                    "then 'Stop Virtual Camera', then close OBS."
+                )
+            QMessageBox.critical(
+                self, "Virtual Camera Error",
+                f"Failed to start Virtual Camera:\n{e}{extra}"
+            )
+            self._disable_virtualcam()
+            self._update_video_output_menu("disabled")
+
+    def _disable_virtualcam(self):
+        """Disable Virtual Camera output."""
+        self._virtualcam_enabled = False
+
+        if self._virtualcam:
+            try:
+                self._virtualcam.close()
+            except Exception:
+                pass
+            self._virtualcam = None
+
+    def _send_to_virtualcam(self, surface):
+        """Send pygame surface to Virtual Camera.
+
+        Args:
+            surface: pygame.Surface to send (mode output without OSD)
+        """
+        if not self._virtualcam_enabled:
+            return
+        cam = self._virtualcam
+        if not cam:
+            return
+
+        try:
+            import pygame.surfarray
+
+            # Convert pygame surface to numpy array
+            rgb = pygame.surfarray.array3d(surface)
+            rgb = np.transpose(rgb, (1, 0, 2))  # (W,H,3) -> (H,W,3)
+            # Virtual Camera expects top-left origin (same as pygame), no flip needed
+
+            # Check if resolution changed - need to recreate camera
+            height, width = rgb.shape[:2]
+            if width != cam.width or height != cam.height:
+                # pyvirtualcam doesn't support dynamic resize, recreate
+                cam.close()
+                self._virtualcam = pyvirtualcam.Camera(
+                    width=width, height=height, fps=30,
+                    fmt=pyvirtualcam.PixelFormat.RGB
+                )
+                cam = self._virtualcam
+
+            cam.send(rgb)
+
+        except Exception as e:
+            if not hasattr(self, '_virtualcam_error_logged'):
+                print(f"Virtual Camera frame error: {e}")
+                self._virtualcam_error_logged = True
 
     def _send_to_syphon(self, surface):
         """Send pygame surface to Syphon server.
@@ -5552,9 +5804,13 @@ class PyseyMainWindow(QMainWindow):
             # This ensures modes never see OSD content
             self._pygame_widget.composite_for_display()
 
-            # Send to Syphon (before OSD, so VJ apps get clean video)
+            # Send to active video output (before OSD, so receivers get clean video)
             if self._syphon_enabled:
                 self._send_to_syphon(self._pygame_widget.surface)
+            elif self._ndi_enabled:
+                self._send_to_ndi(self._pygame_widget.surface)
+            elif self._virtualcam_enabled:
+                self._send_to_virtualcam(self._pygame_widget.surface)
 
             # Render OSD overlay on display surface (not mode surface)
             if self._show_osd:
@@ -6114,10 +6370,20 @@ class PyseyMainWindow(QMainWindow):
             self._help_visible = True
             self.emulator.settings.help_shown_on_first_run = True
 
-        # Restore Syphon if it was enabled
-        if SYPHON_AVAILABLE and self.emulator.settings.syphon_enabled:
+        # Restore video output method
+        saved_method = self.emulator.settings.video_output_method
+        if saved_method == "syphon" and SYPHON_AVAILABLE:
             self._enable_syphon()
+            self._update_video_output_menu("syphon")
             print("Restored Syphon output")
+        elif saved_method == "ndi" and NDI_AVAILABLE:
+            self._enable_ndi()
+            self._update_video_output_menu("ndi")
+            print("Restored NDI output")
+        elif saved_method == "virtualcam" and VIRTUALCAM_AVAILABLE:
+            self._enable_virtualcam()
+            self._update_video_output_menu("virtualcam")
+            print("Restored Virtual Camera output")
 
         fps = self.emulator.settings.fps
         self._timer.start(1000 // fps)  # Convert FPS to milliseconds
@@ -6483,6 +6749,51 @@ class PyseyMainWindow(QMainWindow):
             self.emulator.settings.save()
             self._status_bar.showMessage(f"Hardware {os_version} settings saved", 2000)
 
+    def _validate_hardware_os(self, connection, expected_os: str) -> bool:
+        """Validate that connected hardware matches expected OS version.
+
+        Probes the device filesystem to detect the actual OS version and
+        compares it against what the emulator expects. Blocks on mismatch
+        to prevent data corruption from using the wrong protocol.
+
+        Args:
+            connection: Connected hardware connection with sftp property.
+            expected_os: The OS version the emulator is configured for ("v2" or "v3").
+
+        Returns:
+            True if OK to proceed, False if mismatch detected or user declined.
+        """
+        from hardware.base import detect_hardware_os
+
+        detected = detect_hardware_os(connection.sftp)
+
+        if detected == "unknown":
+            reply = QMessageBox.question(
+                self, "Unknown Hardware OS",
+                "Could not detect the OS version on the connected device.\n\n"
+                "Proceed anyway?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+            return reply == QMessageBox.StandardButton.Yes
+
+        if detected != expected_os:
+            detected_label = "EYESY OS v3.1" if detected == "v3" else "EYESY OS v2.3"
+            expected_label = "EYESY OS v3.1" if expected_os == "v3" else "EYESY OS v2.3"
+
+            QMessageBox.critical(
+                self, "Hardware Version Mismatch",
+                f"The connected device is running {detected_label}, "
+                f"but the emulator is set to {expected_label}.\n\n"
+                f"Using the wrong protocol could corrupt scenes and modes "
+                f"on the device.\n\n"
+                f"Switch to {detected_label} in View > OS Version, "
+                f"then try again."
+            )
+            return False
+
+        return True
+
     def _test_hardware_connection(self, os_version: str):
         """Test connection to hardware."""
         try:
@@ -6518,13 +6829,34 @@ class PyseyMainWindow(QMainWindow):
         QApplication.processEvents()
 
         if connection.connect(config):
+            # Detect hardware OS version
+            from hardware.base import detect_hardware_os
+            detected = detect_hardware_os(connection.sftp)
+            detected_label = {"v2": "EYESY OS v2.3", "v3": "EYESY OS v3.1"}.get(detected, "Unknown")
+
             if connection.test_connection():
                 modes = connection.list_modes()
-                QMessageBox.information(
-                    self, "Connection Successful",
-                    f"Connected to {config.host}\n\n"
-                    f"Found {len(modes)} modes on device."
-                )
+
+                # Check for version mismatch (warning, not blocking for test)
+                if detected != "unknown" and detected != os_version:
+                    expected_label = "EYESY OS v3.1" if os_version == "v3" else "EYESY OS v2.3"
+                    QMessageBox.warning(
+                        self, "Connection Successful (Version Mismatch)",
+                        f"Connected to {config.host}\n\n"
+                        f"Hardware OS: {detected_label}\n"
+                        f"Emulator OS: {expected_label}\n"
+                        f"Found {len(modes)} modes on device.\n\n"
+                        f"Warning: Push/backup/import operations require matching "
+                        f"OS versions. Switch to {detected_label} in View > OS Version "
+                        f"before transferring data."
+                    )
+                else:
+                    QMessageBox.information(
+                        self, "Connection Successful",
+                        f"Connected to {config.host}\n\n"
+                        f"Hardware OS: {detected_label}\n"
+                        f"Found {len(modes)} modes on device."
+                    )
                 self._status_bar.showMessage("Connection successful", 2000)
             else:
                 # Different paths for v2 vs v3
@@ -6535,6 +6867,7 @@ class PyseyMainWindow(QMainWindow):
                 QMessageBox.warning(
                     self, "Connection Issue",
                     f"Connected but couldn't access {modes_path}\n\n"
+                    f"Hardware OS detected: {detected_label}\n\n"
                     f"Check that the device is running EYESY OS {os_version}."
                 )
                 self._status_bar.showMessage("Connection issue", 2000)
@@ -6661,6 +6994,11 @@ class PyseyMainWindow(QMainWindow):
 
         if not connection.connect(config):
             QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        # Validate hardware OS matches emulator
+        if not self._validate_hardware_os(connection, os_version):
+            connection.disconnect()
             return
 
         try:
@@ -6874,6 +7212,11 @@ class PyseyMainWindow(QMainWindow):
 
         if not connection.connect(config):
             QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        # Validate hardware OS matches emulator
+        if not self._validate_hardware_os(connection, os_version):
+            connection.disconnect()
             return
 
         try:
@@ -7137,6 +7480,11 @@ class PyseyMainWindow(QMainWindow):
             QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
             return
 
+        # Validate hardware OS matches emulator
+        if not self._validate_hardware_os(connection, os_version):
+            connection.disconnect()
+            return
+
         try:
             if connection.backup_scenes(backup_path):
                 QMessageBox.information(
@@ -7199,6 +7547,11 @@ class PyseyMainWindow(QMainWindow):
 
         if not connection.connect(config):
             QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            return
+
+        # Validate hardware OS matches emulator
+        if not self._validate_hardware_os(connection, os_version):
+            connection.disconnect()
             return
 
         try:
@@ -7269,6 +7622,12 @@ class PyseyMainWindow(QMainWindow):
 
         if not connection.connect(config):
             QMessageBox.warning(self, "Connection Failed", f"Could not connect to {config.host}")
+            self._status_bar.clearMessage()
+            return
+
+        # Validate hardware OS matches emulator
+        if not self._validate_hardware_os(connection, os_version):
+            connection.disconnect()
             self._status_bar.clearMessage()
             return
 
@@ -7426,6 +7785,12 @@ class PyseyMainWindow(QMainWindow):
             self._status_bar.clearMessage()
             return
 
+        # Validate hardware OS matches emulator
+        if not self._validate_hardware_os(connection, os_version):
+            connection.disconnect()
+            self._status_bar.clearMessage()
+            return
+
         try:
             # Sync registry with filesystem before import (catches manually added modes)
             modes_path = Path(settings.modes_path)
@@ -7481,11 +7846,24 @@ class PyseyMainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Handle window close."""
-        # Don't explicitly stop Syphon - let process termination handle it.
-        # Calling stop() triggers Syphon's internal cleanup while its dispatch
-        # threads are still running, causing a race condition crash.
-        # Just disable the flag so no more frames are sent.
+        # Disable all video output flags to stop frame sending immediately.
+        # Don't explicitly stop Syphon server - let process termination handle it
+        # (calling stop() causes race condition crash with Syphon dispatch threads).
         self._syphon_enabled = False
+        self._ndi_enabled = False
+        self._virtualcam_enabled = False
+
+        # Clean up NDI and Virtual Camera (safe to close explicitly)
+        if self._ndi_sender:
+            try:
+                self._ndi_sender.close()
+            except Exception:
+                pass
+        if self._virtualcam:
+            try:
+                self._virtualcam.close()
+            except Exception:
+                pass
 
         # Disable Ableton Link to stop the asyncio event loop thread
         if self._link_manager and self._link_enabled:

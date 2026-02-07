@@ -58,6 +58,11 @@ class V3HardwareConnection(HardwareConnection):
         self._sftp: Optional[paramiko.SFTPClient] = None
         self._config: Optional[ConnectionConfig] = None
 
+    @property
+    def sftp(self):
+        """Access SFTP client for OS detection."""
+        return self._sftp
+
     def connect(self, config: ConnectionConfig) -> bool:
         """Connect to v3 hardware via SSH.
 

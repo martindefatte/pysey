@@ -82,6 +82,8 @@ The following "think-like" skills are **strict constraints** for all work on thi
 | **MIDI** (optional) | Any class-compliant USB/Bluetooth MIDI controller |
 | **Ableton Link** (optional) | Any Link-enabled app on the same network |
 | **Syphon** (optional) | macOS 11+ for video output to VJ apps |
+| **NDI** (optional) | Network video output via `cyndilib` (OBS, Resolume, broadcast) |
+| **Virtual Camera** (optional) | System webcam via `pyvirtualcam` (requires OBS 30+) |
 | **Git** (optional) | Required for "Install All Official Modes" (included with Xcode Command Line Tools) |
 
 ---
@@ -201,6 +203,8 @@ See `docs/building.md` for full venv recreation instructions.
 | python-rtmidi | MIT | No | Include copyright notice |
 | pyobjc-framework-Cocoa | MIT | No | Include copyright notice |
 | syphon-python | MIT | No | Include copyright notice |
+| cyndilib | MIT | No | NDI video output (optional) |
+| pyvirtualcam | MIT | No | Virtual camera output (optional, requires OBS 30+) |
 | JetBrains Mono | OFL-1.1 | No | Can bundle; can't sell font standalone |
 
 ### EYESY Content Licenses
@@ -294,10 +298,11 @@ Every Python Link wrapper (`aalink`, `link-python`, `LinkToPy`, `python-link`) i
 - **Palette Manager (v3)** - Manage palette collection: add, rename, delete, import/export (Cmd+Shift+M)
 - **Stereo Audio (v3)** - Separate left/right channels (`audio_in`, `audio_in_r`), stereo input meters in OSD
 - **Video Resolution** - 5 configurable resolutions (both OS versions)
-- **Syphon Video Output** - Stream to VJ apps (EBOsuite, VideoSync 2, Resolume, VDMX, MadMapper)
-  - Menu: View > Video Output > Syphon Enabled (Pysey)
-  - Requires: `pip install syphon-python` (macOS 11+ only, MIT licensed)
-  - Server name: "Pysey" (visible in all Syphon clients)
+- **Video Output** - Multiple output methods (mutually exclusive, one at a time)
+  - **Syphon** - GPU texture sharing for VJ apps (EBOsuite, Resolume, VDMX, MadMapper)
+  - **NDI** - Network video for OBS, Resolume, broadcast hardware (requires `cyndilib`)
+  - **Virtual Camera** - System webcam for Zoom, OBS, streaming (requires `pyvirtualcam` + OBS 30+)
+  - Menu: View > Video Output > Disabled / Syphon / NDI / Virtual Camera
 
 ### What's Partially Working
 - Push 3 / Move mappings (implemented but untested)
@@ -729,7 +734,7 @@ View
 ├── Palette Manager...                Cmd+Shift+M (v3 only)
 ├── ─────────────────────
 ├── Video Resolution                >
-└── Video Output                    > Disabled / Syphon Enabled (Pysey)
+└── Video Output                    > Disabled / Syphon (Pysey) / NDI (Pysey) / Virtual Camera
 
 Controllers
 ├── MIDI Device                     >
@@ -1113,7 +1118,7 @@ Comprehensive UX audit and menu bar restructuring.
 
 **Help overlay (? key):** Added Cmd+B (Mode Manager) to NAVIGATION section. Added PALETTES section (v3 only) with Shift+4/5. Overlay height increased to 380px. Palettes section conditionally shown based on OS version.
 
-**Video Output menu items:** "Disabled" and "Syphon Enabled (Pysey)" — generic menu name allows future output methods.
+**Video Output menu items:** "Disabled", "Syphon (Pysey)", "NDI (Pysey)", and "Virtual Camera" — radio selection, one active at a time.
 
 **Files modified:**
 - `ui/qt_window.py` — All menu changes, help overlay, `_get_hw_os()` helper
