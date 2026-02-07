@@ -392,23 +392,22 @@ Some modes (like `S - Color Bars`) set `eyesy.auto_clear = False` to enable pers
 
 Connect to real EYESY hardware to push scenes and modes directly from the emulator.
 
-### Menu: Hardware > EYESY OS v2.3
+### Menu: Hardware
+
+The Hardware menu is flat — all actions target the currently loaded OS version. A disabled "Target: EYESY OS vX.X" label at the top shows which hardware is being targeted.
 
 | Menu Item | Description |
 |-----------|-------------|
+| Target: EYESY OS vX.X | Disabled label showing current target (updates on OS switch) |
 | Connection Settings... | Configure host, username, password |
 | Test Connection | Verify connectivity and list modes on device |
-| Push Scenes to Hardware | Upload Scenes.csv to device |
+| Push Scenes to Hardware | Upload scenes to device |
 | Push Scenes + Modes to Hardware | Upload scenes and any missing modes |
-| Backup Scenes from Hardware | Download Scenes.csv from device |
-| Backup Scenes + Modes from Hardware | Download Scenes.csv and all mode folders |
+| Backup Scenes from Hardware | Download scenes from device |
+| Backup Scenes + Modes from Hardware | Download scenes and all mode folders |
 | Import Scenes from Hardware... | Import scenes only (warns about missing modes) |
 | Import Scenes + Modes from Hardware... | Full import with mode reconciliation wizard |
-
-### Menu: Hardware (Top-level)
-
-| Menu Item | Description |
-|-----------|-------------|
+| Open Web Interface | Open device web interface in browser |
 | Sync Mode Database... | Sync mode hashes from GitHub and Patchstorage |
 
 ### Credentials
@@ -690,6 +689,92 @@ Setlists and scenes are labeled with their OS version to prevent accidentally mi
 - Setting persists across sessions
 
 **Note:** Even with warnings disabled, scenes still show their correct OS version label. A v2 mode added to a v3 setlist will display `[v2]` on that scene.
+
+---
+
+## Menu Structure (7 top-level menus)
+
+```
+File
+├── Open Modes Folder...              Cmd+O
+├── Set Modes Folder...
+├── ─────────────────────
+├── Browse Official Modes...          Cmd+D
+├── Browse Patchstorage...            Cmd+Shift+D
+├── ─────────────────────
+├── Install All Official Modes...
+├── ─────────────────────
+├── Reload Current Mode               Cmd+R
+├── ─────────────────────
+├── Save Screenshot                   Cmd+Shift+S
+├── View Recent Grabs...              Cmd+G
+└── Open Grabs Folder...
+
+Audio
+├── Input Device                    >
+├── Test Signal                     >
+├── ─────────────────────
+└── Audio Settings...                 Cmd+I
+
+View
+├── OS Version                      > EYESY OS v3.1 / v2.3
+├── ─────────────────────
+├── Toggle OSD Overlay (Tab)
+├── Mode Manager...                   Cmd+B
+├── ─────────────────────
+├── Persist (Trails)                  P
+├── ─────────────────────
+├── Color Palette                   > (v3 only)
+├── Palette Editor...                 Cmd+Shift+P (v3 only)
+├── Palette Manager...                Cmd+Shift+M (v3 only)
+├── ─────────────────────
+├── Video Resolution                >
+└── Video Output                    > Disabled / Syphon Enabled (Pysey)
+
+Controllers
+├── MIDI Device                     >
+├── MIDI Channel                    >
+├── ─────────────────────
+├── Trigger Source                  > Audio, LINK Quarter/Eighth, MIDI Clock Quarter/Eighth, MIDI Notes
+├── ─────────────────────
+├── Enable Ableton Link              (checkable)
+├── ─────────────────────
+└── MIDI CC Settings...
+
+Scenes
+├── Manage Scenes...                  Cmd+L
+├── ─────────────────────
+├── Active Setlist                  >
+├── ─────────────────────
+├── Save Current as Scene
+├── ─────────────────────
+├── MIDI PC Mapping...                Cmd+Shift+N (v3 only)
+├── ─────────────────────
+└── Warn on Version Mismatch         (checkable)
+
+Hardware
+├── Target: EYESY OS vX.X            (disabled label, updates on OS switch)
+├── ─────────────────────
+├── Connection Settings...
+├── Test Connection
+├── ─────────────────────
+├── Push Scenes to Hardware
+├── Push Scenes + Modes to Hardware
+├── ─────────────────────
+├── Backup Scenes from Hardware
+├── Backup Scenes + Modes from Hardware
+├── ─────────────────────
+├── Import Scenes from Hardware...
+├── Import Scenes + Modes from Hardware...
+├── ─────────────────────
+├── Open Web Interface
+├── ─────────────────────
+└── Sync Mode Database...
+
+Help
+├── About Pysey                       (in macOS app menu)
+└── Keyboard Shortcuts (?)
+```
 
 ---
 
@@ -1360,7 +1445,7 @@ Comprehensive cleanup session addressing dead code, documentation accuracy, and 
 Added Syphon video output to stream visuals to professional VJ applications like EBOsuite, VideoSync 2, Resolume, VDMX, and MadMapper.
 
 **Features:**
-- Menu: **Video > Syphon Output > Enabled**
+- Menu: **View > Video Output > Syphon Enabled (Pysey)**
 - Server name: "Pysey" (visible in all Syphon clients)
 - Sends clean mode output (without OSD overlay)
 - Automatic texture recreation on resolution change
