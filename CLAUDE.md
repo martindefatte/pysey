@@ -171,7 +171,7 @@ The final DMG should include:
 
 **Build environment:**
 - Python 3.12.10 from python.org universal2 installer (`/Library/Frameworks/Python.framework/Versions/3.12/`)
-- Packages requiring wheel fusing (via `delocate-merge`): pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi
+- Packages requiring wheel fusing (via `delocate-merge`): pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi, pyvirtualcam
 - One arm64-only dylib: `libmodplug.1.dylib` (MOD music format — no x86_64 version exists upstream, not used by Pysey)
 
 **App bundle size:** ~660MB (up from ~350MB due to dual architecture)

@@ -150,7 +150,7 @@ If you need to recreate the venv from scratch:
    pip install delocate
    ```
 
-3. For packages with separate arm64/x86_64 wheels (pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi, cyndilib, pyvirtualcam), download both architecture wheels and fuse them:
+3. For packages with separate arm64/x86_64 wheels (pygame, numpy, python-rtmidi, aalink, PyQt6-Qt6, cffi, pyvirtualcam), download both architecture wheels and fuse them:
    ```bash
    pip download --platform macosx_11_0_arm64 --only-binary :all: --python-version 3.12 <pkg>==<version>
    pip download --platform macosx_11_0_x86_64 --platform macosx_10_13_x86_64 --platform macosx_10_9_x86_64 --only-binary :all: --python-version 3.12 <pkg>==<version>
@@ -160,7 +160,7 @@ If you need to recreate the venv from scratch:
 
 4. Install remaining packages normally (already universal2 or pure Python):
    ```bash
-   pip install PyQt6 sounddevice mido pyobjc-framework-Cocoa paramiko syphon-python cyndilib pyvirtualcam certifi
+   pip install PyQt6 sounddevice mido pyobjc-framework-Cocoa paramiko syphon-python cyndilib certifi
    pip install setuptools py2app
    ```
    **Note:** `certifi` is required for HTTPS in the packaged app. python.org's Python uses its own OpenSSL (not the macOS keychain), and the hardcoded cert path doesn't exist inside the app bundle. The app sets `SSL_CERT_FILE` at startup to point to the bundled certifi CA bundle.
@@ -168,7 +168,9 @@ If you need to recreate the venv from scratch:
 5. Verify all .so files are universal2:
    ```bash
    find venv/lib -name "*.so" -exec file {} \; | grep -v "universal"
-   # Should return empty
+   # Should return empty except for cyndilib .so files (arm64-only; cannot be
+   # fused because both wheels bundle a universal2 libndi.dylib that conflicts
+   # during lipo merge). NDI output is optional and degrades gracefully on Intel.
    ```
 
 6. Build:
