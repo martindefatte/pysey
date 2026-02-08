@@ -16,75 +16,81 @@ import math
 rotation = 0
 
 
-def setup(eyesy):
+def setup(screen, eyesy):
     """Called once when mode is loaded."""
     global rotation
     rotation = 0
 
 
-def draw(eyesy):
+def draw(screen, eyesy):
     """Called every frame."""
     global rotation
 
     # Get parameters
     grid_size = 3 + int(eyesy.knob1 * 10)  # 3-13 circles per row
-    base_radius = 10 + eyesy.knob2 * 50  # 10-60 base radius
+    base_radius = 10.0 + eyesy.knob2 * 50.0  # 10-60 base radius
     hue = eyesy.knob3
-    audio_react = eyesy.knob4 * 2  # 0-2 reactivity
+    audio_react = eyesy.knob4 * 2.0  # 0-2 reactivity
     rotation_speed = (eyesy.knob5 - 0.5) * 0.1  # -0.05 to 0.05
 
     # Update rotation
     rotation += rotation_speed
 
     # Screen dimensions
-    width = eyesy.screen.get_width()
-    height = eyesy.screen.get_height()
+    w = 1280
+    h = 720
+    hw = 640.0
+    hh = 360.0
 
     # Calculate grid spacing
-    spacing_x = width / (grid_size + 1)
-    spacing_y = height / (grid_size + 1)
+    spacing_x = float(w) / (grid_size + 1)
+    spacing_y = float(h) / (grid_size + 1)
 
-    # Get audio data
+    # Pre-compute rotation
+    cos_r = math.cos(rotation)
+    sin_r = math.sin(rotation)
+
+    # Get audio data (normalize int16 to float if needed)
     audio = eyesy.audio_in
-    audio_level = sum(abs(s) for s in audio) / len(audio) if len(audio) > 0 else 0
+    peak = 0.0
+    for i in range(0, min(100, len(audio)), 10):
+        v = audio[i]
+        if v < 0:
+            v = -v
+        if v > peak:
+            peak = v
+    if peak > 2.0:
+        norm = 1.0 / 32767.0
+        audio = [s * norm for s in audio]
 
     # Draw circles
     for row in range(grid_size):
+        # Color per row
+        cv = (hue + row * 0.05) % 1.0
+        color = eyesy.color_picker(cv)
+        r = int(color[0])
+        g = int(color[1])
+        b = int(color[2])
+
+        cy = spacing_y * (row + 1) - hh
+
         for col in range(grid_size):
-            # Calculate position with rotation
-            cx = spacing_x * (col + 1)
-            cy = spacing_y * (row + 1)
+            cx = spacing_x * (col + 1) - hw
 
-            # Rotate around center
-            dx = cx - width / 2
-            dy = cy - height / 2
-            dist = math.sqrt(dx * dx + dy * dy)
-            angle = math.atan2(dy, dx) + rotation
+            # 2D rotation matrix
+            px = int(hw + cx * cos_r - cy * sin_r)
+            py = int(hh + cx * sin_r + cy * cos_r)
 
-            px = int(width / 2 + dist * math.cos(angle))
-            py = int(height / 2 + dist * math.sin(angle))
-
-            # Calculate radius based on audio
-            index = (row * grid_size + col) % len(audio)
-            sample = abs(audio[index]) if index < len(audio) else 0
+            # Radius from audio
+            index = (row * grid_size + col) % 100
+            sample = abs(float(audio[index]))
             radius = int(base_radius + sample * base_radius * audio_react)
+            if radius < 1:
+                radius = 1
 
-            # Color variation based on position
-            circle_hue = (hue + row * 0.05 + col * 0.03) % 1.0
-            color = eyesy.color_picker(circle_hue)
+            pygame.draw.circle(screen, (r, g, b), (px, py), radius)
 
-            # Draw circle
-            if radius > 0:
-                pygame.draw.circle(eyesy.screen, color, (px, py), radius)
-
-    # Trigger effect: expand all circles briefly
-    trigger = eyesy.trig if hasattr(eyesy, 'trig') else getattr(eyesy, 'audio_trig', False)
-    if trigger:
-        # Draw a flash ring
-        pygame.draw.circle(
-            eyesy.screen,
-            eyesy.color_picker(hue),
-            (width // 2, height // 2),
-            int(min(width, height) * 0.4),
-            3
-        )
+    # Trigger effect: flash ring
+    if eyesy.trig:
+        tc = eyesy.color_picker(hue)
+        pygame.draw.circle(screen, (int(tc[0]), int(tc[1]), int(tc[2])), (640, 360), 288, 3)

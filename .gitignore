@@ -45,6 +45,7 @@ Thumbs.db
 
 # Log files
 *.log
+nohup.out
 
 # Unit test reports
 TEST*.xml

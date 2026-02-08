@@ -1,22 +1,42 @@
-"""Audio Waveform Display
+# BSD 2-Clause License
+#
+# Copyright (c) 2026, Martin Defatte
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
+# Author: Martin Defatte
+# Website: https://guerrilladigital.cc
+# Pysey Video Synthesizer: https://pysey-synth.com
 
-A simple mode that displays the audio waveform.
-Knobs:
-- Knob1: Waveform height
-- Knob2: Line thickness
-- Knob3: Hue
-- Knob4: Vertical position
-- Knob5: Background brightness
-"""
 import pygame
 
 
-def setup(eyesy):
+def setup(screen, eyesy):
     """Called once when mode is loaded."""
     pass
 
 
-def draw(eyesy):
+def draw(screen, eyesy):
     """Called every frame."""
     # Get parameters from knobs
     height_scale = 100 + eyesy.knob1 * 300  # 100-400 pixels
@@ -29,15 +49,25 @@ def draw(eyesy):
     eyesy.bg_color = (bg_brightness, bg_brightness, bg_brightness)
 
     # Get screen dimensions
-    width = eyesy.screen.get_width()
-    height = eyesy.screen.get_height()
+    width = screen.get_width()
+    height = screen.get_height()
     center_y = height // 2 + y_offset
 
     # Get color from color picker
     color = eyesy.color_picker(hue)
 
-    # Get audio samples
+    # Get audio samples (normalize int16 to float if needed)
     audio = eyesy.audio_in
+    peak = 0.0
+    for i in range(0, min(100, len(audio)), 10):
+        v = audio[i]
+        if v < 0:
+            v = -v
+        if v > peak:
+            peak = v
+    if peak > 2.0:
+        norm = 1.0 / 32767.0
+        audio = [s * norm for s in audio]
 
     # Draw waveform
     points = []
@@ -49,17 +79,14 @@ def draw(eyesy):
 
     # Draw as connected lines
     if len(points) >= 2:
-        pygame.draw.lines(eyesy.screen, color, False, points, thickness)
+        pygame.draw.lines(screen, color, False, points, thickness)
 
     # Draw center line (subtle)
     pygame.draw.line(
-        eyesy.screen,
+        screen,
         (50, 50, 50),
         (0, center_y),
         (width, center_y),
         1
     )
 
-    # Flash on trigger
-    if eyesy.trig if hasattr(eyesy, 'trig') else getattr(eyesy, 'audio_trig', False):
-        pygame.draw.rect(eyesy.screen, color, (0, 0, width, 5))
