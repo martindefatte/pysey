@@ -27,7 +27,7 @@ The following "think-like" skills are **strict constraints** for all work on thi
   3. Let the user decide before integration
   4. Update THIRD-PARTY-LICENSES.md after adding
 - **Documentation sync** - When adding or changing user-facing functionality:
-  1. Update `docs/beta-readme.md` (beta tester README, copied to dist/ during build)
+  1. Update `docs/user-guide.md` (user guide, copied to dist/ during build)
   2. This file is separate from the dev README.md and ships with the DMG
 
 ### Code Work Rules
@@ -119,7 +119,7 @@ codesign --force --deep --sign - "dist/Pysey.app"
 
 # Copy extras to dist for inclusion
 cp -r ableton_live_resources dist/
-cp docs/beta-readme.md dist/README.md
+cp docs/user-guide.md dist/README.md
 
 # Create DMG (preserves code signatures - ZIP does NOT)
 cd dist
@@ -1269,7 +1269,7 @@ The `dist/README.md` (simplified README for beta testers) was lost when `rm -rf 
 
 **Fix:**
 - Created `docs/beta-readme.md` as the canonical location (survives rebuilds)
-- Updated build steps in `CLAUDE.md` and `docs/building.md` to include `cp docs/beta-readme.md dist/README.md`
+- Updated build steps in `CLAUDE.md` and `docs/building.md` to include `cp docs/user-guide.md dist/README.md`
 - Updated documentation sync note in CLAUDE.md Core Constraints to reference `docs/beta-readme.md`
 
 ### First-Run Help Overlay

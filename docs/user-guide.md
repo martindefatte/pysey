@@ -165,6 +165,27 @@ Send Pysey's visuals to other applications. Only one output can be active at a t
 
 The included `ableton_live_resources` folder contains an Ableton Live project with pre-configured MIDI CC and Program Change mappings for controlling Pysey. Open it in Ableton Live and route MIDI to Pysey via the macOS IAC Driver.
 
+## Uninstall
+
+### Remove the App
+
+Drag `Pysey.app` from Applications to Trash, then empty Trash.
+
+### Remove User Data (Optional)
+
+To completely remove all Pysey data:
+
+```bash
+rm -rf ~/Library/Application\ Support/Pysey/
+rm -rf ~/Documents/Pysey\ Modes/
+```
+
+To keep your scenes and custom modes for a future reinstall, leave `~/Documents/Pysey Modes/` intact and only remove the settings:
+
+```bash
+rm -rf ~/Library/Application\ Support/Pysey/
+```
+
 ## License
 
 GPL v3 — See the LICENSE file for details.

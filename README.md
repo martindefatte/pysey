@@ -737,6 +737,29 @@ pip install PyQt6
 
 ---
 
+## Uninstall
+
+### Remove the App
+
+Drag `Pysey.app` from Applications to Trash, then empty Trash.
+
+### Remove User Data (Optional)
+
+To completely remove all Pysey data:
+
+```bash
+rm -rf ~/Library/Application\ Support/Pysey/
+rm -rf ~/Documents/Pysey\ Modes/
+```
+
+To keep your scenes and custom modes for a future reinstall, leave `~/Documents/Pysey Modes/` intact and only remove the settings:
+
+```bash
+rm -rf ~/Library/Application\ Support/Pysey/
+```
+
+---
+
 ## Dependencies
 
 ```
