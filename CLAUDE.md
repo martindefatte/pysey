@@ -1026,6 +1026,41 @@ If Link shows 0 peers after a fresh install, the fix is: **System Settings > Pri
 
 ---
 
+## Recent Changes (Session 2026-02-11) - color_picker_bg Hardware-Matching Fix
+
+### Background Color Formula Fix (Critical)
+
+Fixed `color_picker_bg` in both v2 and v3 OS layers to match real EYESY hardware behavior.
+
+**Problem:** The emulator used `colorsys.hsv_to_rgb(h, 0.8, 0.3)` — a simple hue sweep at fixed 30% brightness. This meant background color could never reach true black or white, contradicting the live performance convention where performers depend on K5=0% producing black.
+
+**Root cause:** The original emulator implementation was a simplified approximation. The real C&G hardware (confirmed from `ETC_Mother/etc_system.py` for v2, `EYESY_OS/engines/python/eyesy.py` for v3) uses a cosine-wave formula:
+
+```python
+r = (1 - (cos(val * 3 * pi) * 0.5 + 0.5)) * val
+g = (1 - (cos(val * 7 * pi) * 0.5 + 0.5)) * val
+b = (1 - (cos(val * 11 * pi) * 0.5 + 0.5)) * val
+```
+
+The `* val` multiplier means brightness scales with knob position:
+- **K5 = 0.0 → BLACK** (0, 0, 0) — all channels multiplied by 0
+- **K5 = 1.0 → WHITE** (255, 255, 255) — cosines resolve, channels = 1.0
+- Mid-range → colorful hues that brighten toward 100%
+
+**Files modified:**
+
+| File | Changes |
+|------|---------|
+| `os_layer/os_v2.py` | Replaced `import colorsys` with `import math`; replaced HSV formula with cosine formula in `color_picker_bg()` |
+| `os_layer/os_v3.py` | Replaced HSV formula with cosine formula in `_color_picker_bg_original()` |
+| `docs/color-palettes.md` | Updated v2 vs v3 comparison table; added background color formula section |
+| `docs/EYESY_OS_RESEARCH.md` | Fixed v3 `color_picker_bg` description |
+| `README.md` | Added K5 convention note to mode template |
+
+**Verified:** All v2 modes pass (26/26), all v3 modes pass (16/18, 2 pre-existing Randumbizer failures).
+
+---
+
 ## Recent Changes (Session 2026-02-07) - Video Output Testing, NDI Fix, Adaptive Window Aspect Ratio
 
 ### Video Output Documentation & Menu Rename

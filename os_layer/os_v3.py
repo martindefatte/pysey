@@ -403,18 +403,22 @@ class Eyesy(EyesyOS):
         return color
 
     def _color_picker_bg_original(self, value: float) -> Tuple[int, int, int]:
-        """Legacy v2-style background color picker (for palette 0).
+        """Original EYESY background color picker (for palette 0).
 
-        Similar to v2's bg_color() - produces darker, desaturated colors.
+        Uses the cosine-wave formula from C&G hardware
+        (EYESY_OS/engines/python/eyesy.py). Produces black at 0.0,
+        white at 1.0, with colorful sweep in between.
 
         Args:
-            value: Position (0.0 to 1.0)
+            value: Knob position (0.0 to 1.0)
 
         Returns:
             RGB tuple
         """
-        h = float(value) % 1.0
-        r, g, b = colorsys.hsv_to_rgb(h, 0.8, 0.3)
+        c = float(value)
+        r = (1 - (math.cos(c * 3 * math.pi) * .5 + .5)) * c
+        g = (1 - (math.cos(c * 7 * math.pi) * .5 + .5)) * c
+        b = (1 - (math.cos(c * 11 * math.pi) * .5 + .5)) * c
         return (int(r * 255), int(g * 255), int(b * 255))
 
     def cycle_fg_palette(self, direction: int = 1) -> int:

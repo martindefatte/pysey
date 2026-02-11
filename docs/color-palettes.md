@@ -181,11 +181,27 @@ Loading a scene restores the palette selections.
 
 | Feature | v2.3 | v3.1 |
 |---------|------|------|
-| Algorithm | Hardcoded sine wave | Cosine wave palettes |
+| Foreground algorithm | Sine wave with grey/random ranges | Cosine wave palettes |
+| Background algorithm | Cosine sweep: black(0%) → colors → white(100%) | Palette 0: same cosine sweep; Palettes 1+: cosine wave palettes |
+| `color_picker_bg()` | Setter (returns None, sets `etc.bg_color`) | Getter+setter (returns RGB, also sets `eyesy.bg_color`) |
 | Palettes | Single built-in | 12 built-in + custom |
-| Background color | `color_picker_bg()` sets `etc.bg_color` | Returns color from bg palette |
 | Animated color | Not available | `color_picker_lfo()` |
 | Customization | Not possible | Full parameter control |
+
+### Background Color Formula (Original/Palette 0)
+
+Both v2 and v3 (palette 0) use the same cosine-wave formula from C&G hardware:
+
+```python
+r = (1 - (cos(val * 3 * pi) * 0.5 + 0.5)) * val
+g = (1 - (cos(val * 7 * pi) * 0.5 + 0.5)) * val
+b = (1 - (cos(val * 11 * pi) * 0.5 + 0.5)) * val
+```
+
+The `* val` multiplier at the end means brightness scales with knob position:
+- **val = 0.0 (knob at 0%):** Pure black — all channels multiplied by 0
+- **val = 1.0 (knob at 100%):** White (255, 255, 255)
+- **Mid-range:** Colorful hues that brighten toward 100%
 
 ---
 

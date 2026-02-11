@@ -128,7 +128,7 @@ eyesy.yres  # Vertical resolution
 #### Color Functions
 ```python
 eyesy.color_picker(knob)              # Static color from palette
-eyesy.color_picker_bg(knob)           # Sets background color
+eyesy.color_picker_bg(knob)           # Returns+sets background color from bg palette
 eyesy.color_picker_lfo(knob, rate=0.1)  # Animated color with LFO
                                         # First half of knob: hue
                                         # Second half: LFO rate

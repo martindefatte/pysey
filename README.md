@@ -304,6 +304,7 @@ def draw(eyesy):
     # Trigger: eyesy.trig (bool)
     # Color: eyesy.color_picker(0.5) → (R, G, B) from fg palette
     #        eyesy.color_picker_bg(0.5) → (R, G, B) from bg palette
+    #          Convention: knob5=0.0 → black, knob5=1.0 → white
     #        eyesy.color_picker_lfo(speed) → animated color
     # Screen: eyesy.screen (pygame.Surface)
     # Resolution: eyesy.xres, eyesy.yres

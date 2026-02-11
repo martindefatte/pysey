@@ -1,9 +1,9 @@
 """EYESY OS v2.3 (ETC) implementation.
 
 This implements the ETC class API as used by OSv2/pygame modes.
-Features: mono audio, audio_trig property, simple HSV color_picker.
+Features: mono audio, audio_trig property, hardware-matching color pickers.
 """
-import colorsys
+import math
 from typing import Tuple, List
 import numpy as np
 
@@ -285,11 +285,17 @@ class ETC(EyesyOS):
         This sets the color used when auto_clear fills the screen.
         Modes call this to set a colored background.
 
+        Uses the original EYESY cosine-wave formula from C&G hardware
+        (ETC_Mother/etc_system.py). Produces black at 0.0, white at 1.0,
+        with colorful sweep in between.
+
         Args:
-            value: Hue position (0.0 to 1.0)
+            value: Knob position (0.0 to 1.0)
         """
-        h = value % 1.0
-        r, g, b = colorsys.hsv_to_rgb(h, 0.8, 0.3)
+        c = float(value)
+        r = (1 - (math.cos(c * 3 * math.pi) * .5 + .5)) * c
+        g = (1 - (math.cos(c * 7 * math.pi) * .5 + .5)) * c
+        b = (1 - (math.cos(c * 11 * math.pi) * .5 + .5)) * c
         self._bg_color = (int(r * 255), int(g * 255), int(b * 255))
 
     # xres/yres inherited from base class (settable for meta-modes)
