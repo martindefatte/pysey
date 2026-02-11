@@ -43,10 +43,9 @@ def draw(screen, eyesy):
     thickness = max(1, int(eyesy.knob2 * 5))  # 1-5 pixels
     hue = eyesy.knob3
     y_offset = int((eyesy.knob4 - 0.5) * 400)  # -200 to +200
-    bg_brightness = int(eyesy.knob5 * 40)  # 0-40
 
-    # Background
-    eyesy.bg_color = (bg_brightness, bg_brightness, bg_brightness)
+    # Background color from knob 5 (standard convention)
+    eyesy.color_picker_bg(eyesy.knob5)
 
     # Get screen dimensions
     width = screen.get_width()

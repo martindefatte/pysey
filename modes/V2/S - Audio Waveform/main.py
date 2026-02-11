@@ -44,11 +44,9 @@ def draw(screen, etc):
     thickness = max(1, int(etc.knob2 * 5))  # 1-5 pixels
     hue = etc.knob3
     y_offset = int((etc.knob4 - 0.5) * 400)  # -200 to +200
-    bg_brightness = int(etc.knob5 * 40)  # 0-40
 
-    # Background - only clear if auto_clear is enabled (persist OFF)
-    if etc.auto_clear:
-        screen.fill((bg_brightness, bg_brightness, bg_brightness))
+    # Background color from knob 5 (standard convention)
+    etc.color_picker_bg(etc.knob5)
 
     # Get screen dimensions
     width = screen.get_width()
