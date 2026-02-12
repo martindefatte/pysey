@@ -6,10 +6,14 @@
 #   - Apple Developer ID Application certificate installed in Keychain
 #   - App-specific password stored in Keychain (see below)
 #
+# Environment variables required (add to ~/.zshrc):
+#   export PYSEY_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+#   export PYSEY_KEYCHAIN_PROFILE="pysey-notarize"
+#
 # Store notarization credentials (one-time):
 #   xcrun notarytool store-credentials "pysey-notarize" \
-#       --apple-id "YOUR_APPLE_ID@email.com" \
-#       --team-id "HMJN2TYWMH" \
+#       --apple-id "your@email.com" \
+#       --team-id "TEAMID" \
 #       --password "YOUR_APP_SPECIFIC_PASSWORD"
 #
 # Usage:
@@ -23,8 +27,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 APP_PATH="$PROJECT_DIR/dist/Pysey.app"
 ENTITLEMENTS="$SCRIPT_DIR/entitlements.plist"
-IDENTITY="Developer ID Application: Martin Defatte (HMJN2TYWMH)"
-KEYCHAIN_PROFILE="pysey-notarize"
+IDENTITY="${PYSEY_IDENTITY:?Set PYSEY_IDENTITY env var in ~/.zshrc (see script header)}"
+KEYCHAIN_PROFILE="${PYSEY_KEYCHAIN_PROFILE:-pysey-notarize}"
 SIGN_ONLY=false
 
 if [[ "${1:-}" == "--sign-only" ]]; then
