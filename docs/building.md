@@ -34,7 +34,7 @@ hdiutil create -volname "Pysey" \
   -srcfolder "Pysey.app" \
   -srcfolder "README.md" \
   -srcfolder "ableton_live_resources" \
-  -ov -format UDZO "Pysey 1.0.0.dmg"
+  -ov -format UDZO "Pysey-1.0.0.dmg"
 ```
 
 **Important:**
@@ -43,7 +43,7 @@ hdiutil create -volname "Pysey" \
 
 **Output:**
 - `dist/Pysey.app` (~660MB, universal2)
-- `dist/Pysey 1.0.0.dmg`
+- `dist/Pysey-1.0.0.dmg`
 
 ## What Gets Bundled
 

@@ -221,7 +221,7 @@ fi
 
 # Step 10: Create DMG for notarization
 echo "--- Creating DMG ---"
-DMG_PATH="$PROJECT_DIR/dist/Pysey 1.0.0.dmg"
+DMG_PATH="$PROJECT_DIR/dist/Pysey-1.0.0.dmg"
 # Copy extras to dist
 cp -r "$PROJECT_DIR/ableton_live_resources" "$PROJECT_DIR/dist/" 2>/dev/null || true
 cp "$PROJECT_DIR/docs/user-guide.md" "$PROJECT_DIR/dist/README.md" 2>/dev/null || true

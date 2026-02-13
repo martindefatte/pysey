@@ -127,7 +127,7 @@ hdiutil create -volname "Pysey" \
   -srcfolder "Pysey.app" \
   -srcfolder "README.md" \
   -srcfolder "ableton_live_resources" \
-  -ov -format UDZO "Pysey 1.0.0.dmg"
+  -ov -format UDZO "Pysey-1.0.0.dmg"
 ```
 
 ### Distribution Status: BLOCKED on Code Signing
@@ -1331,7 +1331,7 @@ Added 128x128 app icon to the top of the About dialog (`ui/qt_window.py:AboutDia
 Rebuilt the app with all changes:
 - App icon now appears in Dock and Finder
 - DMG includes: signed app, README, Ableton Live resources
-- Output: `dist/Pysey 1.0.0.dmg` (161MB)
+- Output: `dist/Pysey-1.0.0.dmg` (161MB)
 - Distribution still blocked on Apple Developer account (ad-hoc signing only)
 
 ### EYESY Hardware Flashing (from prior session, not yet documented)
